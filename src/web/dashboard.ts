@@ -8,6 +8,7 @@ import { finalizeBooking } from "../flows";
 import { recentMessages } from "../channels/sms";
 import { escapeHtml as h, money, normalizePhone, prettyDate, slugify, today } from "../lib/util";
 import { LOGO_SVG } from "./brand";
+import { sipStatus } from "../voice/sip/ua";
 
 export const dashboardRoutes = new Hono();
 
@@ -140,7 +141,9 @@ dashboardRoutes.get("/dashboard", (c) => {
     ? msgs.map((m) => `<tr><td class="small muted">${h(m.kind)}</td><td class="small">${h(m.to_phone)}</td><td class="small">${h(m.body)}</td><td class="small muted">${h(m.status)}</td></tr>`).join("")
     : `<tr><td colspan="4" class="muted">No messages yet.</td></tr>`;
 
-  const body = `<h1>${h(p.name)}</h1><p class="sub">${h(p.location)} · Simu Desk number <b>${h(p.at_number || "not set")}</b> · AI desk ${
+  const sip = sipStatus();
+  const voiceMode = sip?.registered ? pill("confirmed", "realtime AI voice") : pill("held", "turn-based voice");
+  const body = `<h1>${h(p.name)}</h1><p class="sub">${h(p.location)} · Simu Desk number <b>${h(p.at_number || "not set")}</b> · ${voiceMode} · AI desk ${
     p.ai_enabled ? pill("confirmed", "on") : pill("cancelled", "off — forwarding to owner")
   }</p>
 <div class="grid g4" style="margin-bottom:16px">
@@ -314,7 +317,19 @@ dashboardRoutes.get("/dashboard/setup", (c) => {
     ["Gemini API key", !!config.ai.geminiApiKey, `agent ${config.ai.agentModel}, voice ${config.voice.tts}`],
     ["M-Pesa", config.mpesa.mode === "daraja" && !!config.mpesa.consumerKey, `mode: ${config.mpesa.mode} (${config.mpesa.environment})`],
     ["SautiKit (optional)", config.sautikit.enabled, config.sautikit.enabled ? `mode: ${config.sautikit.mode}` : "disabled"],
-    ["Realtime SIP agent (optional)", !!config.voice.sipAgent, config.voice.sipAgent || "not set — turn-based voice"],
+    (() => {
+      const sip = sipStatus();
+      return [
+        "Realtime AI voice (built-in SIP phone)",
+        !!sip?.registered && !!config.ai.geminiApiKey,
+        !sip
+          ? "not configured — set SIP_USERNAME + SIP_PASSWORD; calls use turn-based voice"
+          : sip.registered
+            ? `registered as ${sip.address} · ${sip.activeCalls} active call(s) · calls are dialled to it automatically`
+            : `${sip.address} not registered: ${sip.lastError || "connecting…"} — calls fall back to turn-based voice`,
+      ] as const;
+    })(),
+    ["External realtime bridge (optional)", !!config.voice.sipAgent, config.voice.sipAgent || "not set"],
   ] as const;
   const wsKey = config.webhookSecret ? `&key=${encodeURIComponent(config.webhookSecret)}` : "";
   const body = `<h1>Setup</h1><p class="sub">Paste these into your provider dashboards. ${config.webhookSecret ? "URLs include your webhook secret." : "Tip: set WEBHOOK_SECRET to lock these URLs."}</p>

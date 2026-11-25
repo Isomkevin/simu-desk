@@ -1,8 +1,23 @@
 # Simu Desk
 
-**An AI phone-booking desk for small lodges and guesthouses.** A guest calls the lodge's number and speaks Swahili or English. Simu Desk checks live availability and books the room. The guest presses 1 to confirm, and an M-Pesa deposit prompt arrives on their phone during the call. The owner gets an SMS for every booking and call, and runs the lodge from any phone using USSD.
+**An AI phone-booking desk for small lodges and guesthouses.** Guests have a **full, natural conversation** with it. It runs on Gemini Live over Africa's Talking SIP, so callers can interrupt it mid-sentence and there are no turn delays. A guest calls the lodge's number and speaks Swahili or English. Simu Desk checks live availability and books the room. The guest presses 1 to confirm, and an M-Pesa deposit prompt arrives on their phone during the call. The owner gets an SMS for every booking and call, and runs the lodge from any phone using USSD.
 
 Built on **Africa's Talking Voice, SMS and USSD**, **M-Pesa (Daraja STK Push)** and **Google Gemini**. **SautiKit** is supported as an optional, swappable voice provider.
+
+### Realtime mode (default when a SIP phone is configured)
+
+```
+Guest ──PSTN──► AT number ──callback──► /voice/africastalking  →  <Dial phoneNumbers="agent1.app@ke.sip.africastalking.com"/>
+                                                                        │ SIP INVITE
+                                        Simu Desk built-in SIP phone ◄──┘ (registered with your AT SIP credentials)
+                                                │ RTP G.711 8 kHz  ⇄  Gemini Live native audio (16k in / 24k out)
+                                                │ same booking tools · keypad DTMF · barge-in · transcripts
+                                                └─ agent says goodbye → BYE → owner gets the call summary by SMS
+```
+
+No FreeSWITCH or Asterisk is needed. The SIP client (`src/voice/sip/`) is part of the app: digest REGISTER, INVITE/ACK/BYE/CANCEL, SDP, RTP with PCMU/PCMA, RFC 4733 DTMF, and NAT traversal (rport, STUN, keep-alives, symmetric RTP). If the SIP phone isn't registered, calls automatically use the turn-based flow below.
+
+### Turn-based fallback
 
 ```
 Guest ──call──► AT number ──callback──► /voice/africastalking
@@ -49,7 +64,18 @@ The dashboard's **Setup** page shows every URL with your webhook secret already 
 3. **SMS**: uses `AT_USERNAME` + `AT_API_KEY`. Without a key, messages are logged as `dry-run` on the dashboard.
 4. **M-Pesa**: `MPESA_MODE=demo` simulates the deposit (shown as *demo paid*). Use `MPESA_MODE=daraja` with sandbox or production Daraja credentials for a real STK push.
 
-## How a call works
+## Turn on realtime voice (AT SIP)
+
+1. In the AT dashboard, open **Voice → SIP phones** and copy one SIP phone's username, password and SIP domain.
+2. Put them in `.env` as `SIP_USERNAME`, `SIP_PASSWORD` and `SIP_DOMAIN`.
+3. Start the app and look for `SIP: ✅ registered …` in the log, or check the **Setup** page or `/health`.
+4. Call your AT number. The guest talks to Gemini Live in real time.
+
+Running on a laptop: Windows will ask whether Bun may use the network. **Allow** it on private and public networks, otherwise incoming SIP/RTP UDP is blocked. On a VPS, set `SIP_PUBLIC_IP` and open UDP 5060 plus a high UDP range for RTP.
+
+Troubleshooting: if registration fails, first register the same SIP phone in Zoiper to confirm the credentials and domain. If the call connects but there's no audio, your network is blocking UDP media; try another network or run the app on a VPS.
+
+## How a turn-based call works
 
 | Step | What happens |
 |---|---|
@@ -65,7 +91,7 @@ The dashboard's **Setup** page shows every URL with your webhook secret already 
 
 - **Africa's Talking** (default): everything above.
 - **SautiKit** (optional): `SAUTIKIT_ENABLED=true`, then point the number's `voice_callback_url` at `/voice/sautikit`. SautiKit accepts AT-style voice XML, so the same flow runs unchanged (`SAUTIKIT_MODE=turn`). `SAUTIKIT_MODE=stream` answers with SautiKit's Stream action instead and bridges live audio to **Gemini Live** at `/realtime/sautikit` for full-duplex, interruptible conversation. Check the action JSON with SautiKit's `validate_voice_actions` MCP tool before relying on it.
-- **Realtime over AT SIP** (optional): register FreeSWITCH or Asterisk as your AT SIP phone, stream call audio (e.g. `mod_audio_stream`, 16 kHz L16) to `wss://<host>/realtime/sip?property=<slug>&rate=16000`, and set `VOICE_SIP_AGENT=<sip address>`. Inbound calls are then dialled to the realtime agent.
+- **Realtime over AT SIP**: built in (see above). You can also use an external FreeSWITCH or Asterisk bridge instead: stream audio to `wss://<host>/realtime/sip?property=<slug>&rate=16000` and set `VOICE_SIP_AGENT`.
 
 The realtime bridge (`src/voice/realtime.ts`) accepts Twilio-style JSON media streams (µ-law 8 kHz or PCM) and raw binary PCM. It uses the same booking tools, transcripts and owner summaries as the turn-based flow.
 
@@ -89,11 +115,14 @@ src/
   booking.ts           availability, holds, confirm/change/cancel, owner closures
   flows.ts             confirmation → STK push → SMS; payment results; owner summaries
   ai/                  Gemini client, receptionist prompt, tools, agent loop, TTS
-  voice/               AT XML builder, provider normalisation, call flow, realtime bridge, SautiKit adapter
+  voice/               AT XML builder, provider normalisation, turn-based call flow, SautiKit adapter
+  voice/live.ts        Gemini Live conversation (tools, barge-in, transcripts) behind an audio-sink interface
+  voice/sip/           built-in SIP phone: SIP messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
+  voice/realtime.ts    WebSocket media streams (SautiKit Stream, FreeSWITCH) → live.ts
   channels/            SMS (AT), owner USSD menu
   payments/mpesa.ts    Daraja STK Push + callback parsing (demo mode built in)
   web/                 owner dashboard + browser test console
-tests/                 booking engine, end-to-end AT call, USSD
+tests/                 booking engine, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live)
 marketplace/           listing copy, logo
 ```
 

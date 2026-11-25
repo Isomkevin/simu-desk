@@ -14,6 +14,7 @@ import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties } from "./repo";
 import { log, normalizePhone } from "./lib/util";
 import { dashboardRoutes } from "./web/dashboard";
+import { sipStatus } from "./voice/sip/ua";
 
 export const app = new Hono();
 
@@ -23,7 +24,10 @@ const requireWebhookKey = async (c: any, next: () => Promise<void>) => {
   await next();
 };
 
-app.get("/health", (c) => c.json({ ok: true, service: "simu-desk", properties: properties.all().length }));
+app.get("/health", (c) => {
+  const sip = sipStatus();
+  return c.json({ ok: true, service: "simu-desk", properties: properties.all().length, sip: sip ? { registered: sip.registered, address: sip.address, activeCalls: sip.activeCalls, lastError: sip.lastError } : null });
+});
 
 // ── Voice: Africa's Talking (primary) and SautiKit (optional), same flow ──
 app.post("/voice/:provider/:kind?", requireWebhookKey, async (c) => {

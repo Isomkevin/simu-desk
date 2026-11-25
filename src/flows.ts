@@ -112,8 +112,12 @@ export async function notifyCancel(b: Booking) {
     await sendSms(p.owner_phone, `Simu Desk: ${b.ref} (${b.guest_name}, ${prettyDate(b.check_in)}) CANCELLED by guest.`, p.id, "owner-alert");
 }
 
-/** After every call: summarise and text the owner (skips empty/hang-up calls). */
+const summarized = new Set<string>();
+
+/** After every call: summarise and text the owner (once per call; skips calls where the guest never spoke). */
 export async function sendOwnerCallSummary(sessionId: string, summarize: (id: string) => Promise<string>) {
+  if (summarized.has(sessionId)) return;
+  summarized.add(sessionId);
   const call = calls.bySession(sessionId);
   if (!call) return;
   const p = properties.byId(call.property_id);

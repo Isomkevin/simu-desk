@@ -65,6 +65,30 @@ export const config = {
     sipAgent: env("VOICE_SIP_AGENT"),
   },
 
+  /**
+   * Built-in SIP phone for full-duplex AI calls. Use one of the SIP phones Africa's Talking allocated to you
+   * (dashboard → Voice → SIP phones). SIP_USERNAME may be the full address, e.g. agent1.myapp@ke.sip.africastalking.com.
+   */
+  sip: (() => {
+    const rawUser = env("SIP_USERNAME");
+    const [user, domainFromUser] = rawUser.includes("@") ? rawUser.split("@") : [rawUser, ""];
+    const domain = env("SIP_DOMAIN") || domainFromUser || "ke.sip.africastalking.com";
+    return {
+      username: user ?? "",
+      password: env("SIP_PASSWORD"),
+      domain,
+      /** Registrar / outbound proxy host. Defaults to the domain. */
+      proxy: env("SIP_PROXY") || domain,
+      port: num("SIP_PORT", 5060),
+      /** Local UDP port for SIP signalling (0 = random). */
+      localPort: num("SIP_LOCAL_PORT", 0),
+      /** Set on a server with a public IP; leave empty behind NAT (rport + STUN are used). */
+      publicIp: env("SIP_PUBLIC_IP"),
+      stun: env("SIP_STUN", "stun.l.google.com:19302"),
+      expires: num("SIP_EXPIRES", 300),
+    };
+  })(),
+
   sautikit: {
     enabled: flag("SAUTIKIT_ENABLED"),
     apiKey: env("SAUTIKIT_API_KEY"),

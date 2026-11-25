@@ -61,7 +61,8 @@ test("media stream ⇄ Gemini Live with tools", async () => {
   ws.onmessage = (e) => out.push(JSON.parse(String(e.data)));
   await new Promise((r) => (ws.onopen = r));
   ws.send(JSON.stringify({ event: "start", streamSid: "MZ1", start: { callSid: "rt-1", from: "+254712345678", to: "+254711082000", mediaFormat: { encoding: "audio/x-mulaw", sampleRate: 8000 } } }));
-  ws.send(JSON.stringify({ event: "media", streamSid: "MZ1", media: { payload: Buffer.alloc(160, 0xff).toString("base64") } }));
+  for (let i = 0; i < 4; i++) // 4 × 20 ms frames → one batched 60 ms+ chunk to Gemini
+    ws.send(JSON.stringify({ event: "media", streamSid: "MZ1", media: { payload: Buffer.alloc(160, 0xff).toString("base64") } }));
   await Bun.sleep(500);
 
   const setup = live.find((m) => m.setup)?.setup;

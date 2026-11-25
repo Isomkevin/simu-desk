@@ -1,0 +1,70 @@
+// SDP offer parsing and answer building for a single audio stream (G.711 + RFC 4733 telephone-event).
+
+export interface SdpOffer {
+  ip: string;
+  port: number;
+  payloadTypes: number[];
+  rtpmap: Record<number, string>; // pt → "PCMU/8000"
+  telephoneEvent?: number;
+}
+
+export function parseSdp(body: string): SdpOffer | null {
+  let sessionIp = "";
+  let mediaIp = "";
+  let port = 0;
+  let pts: number[] = [];
+  const rtpmap: Record<number, string> = {};
+  let inAudio = false;
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("c=")) {
+      const ip = line.split(/\s+/)[2] ?? "";
+      if (inAudio) mediaIp = ip;
+      else sessionIp = ip;
+    } else if (line.startsWith("m=")) {
+      inAudio = line.startsWith("m=audio");
+      if (inAudio) {
+        const parts = line.slice(2).split(/\s+/);
+        port = Number(parts[1]);
+        pts = parts.slice(3).map(Number).filter((n) => Number.isFinite(n));
+      }
+    } else if (inAudio && line.startsWith("a=rtpmap:")) {
+      const m = /^a=rtpmap:(\d+)\s+(\S+)/.exec(line);
+      if (m) rtpmap[Number(m[1])] = m[2]!;
+    }
+  }
+  if (!port) return null;
+  // Static payload types may omit rtpmap.
+  if (pts.includes(0) && !rtpmap[0]) rtpmap[0] = "PCMU/8000";
+  if (pts.includes(8) && !rtpmap[8]) rtpmap[8] = "PCMA/8000";
+  const te = pts.find((pt) => /^telephone-event\/8000/i.test(rtpmap[pt] ?? ""));
+  return { ip: mediaIp || sessionIp, port, payloadTypes: pts, rtpmap, telephoneEvent: te };
+}
+
+export type Codec = "PCMU" | "PCMA";
+
+export function chooseCodec(offer: SdpOffer): { pt: number; codec: Codec } | null {
+  for (const pt of offer.payloadTypes) {
+    const name = (offer.rtpmap[pt] ?? "").split("/")[0]!.toUpperCase();
+    if (name === "PCMU" || name === "PCMA") return { pt, codec: name };
+  }
+  return null;
+}
+
+export function buildAnswer(opts: { ip: string; port: number; pt: number; codec: Codec; telephoneEvent?: number }): string {
+  const sessId = Date.now();
+  const pts = [opts.pt, ...(opts.telephoneEvent !== undefined ? [opts.telephoneEvent] : [])];
+  const lines = [
+    "v=0",
+    `o=SimuDesk ${sessId} ${sessId} IN IP4 ${opts.ip}`,
+    "s=Simu Desk",
+    `c=IN IP4 ${opts.ip}`,
+    "t=0 0",
+    `m=audio ${opts.port} RTP/AVP ${pts.join(" ")}`,
+    `a=rtpmap:${opts.pt} ${opts.codec}/8000`,
+    ...(opts.telephoneEvent !== undefined ? [`a=rtpmap:${opts.telephoneEvent} telephone-event/8000`, `a=fmtp:${opts.telephoneEvent} 0-16`] : []),
+    "a=ptime:20",
+    "a=sendrecv",
+  ];
+  return lines.join("\r\n") + "\r\n";
+}

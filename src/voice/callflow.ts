@@ -15,6 +15,7 @@ import { greeting } from "../ai/prompt";
 import { finalizeBooking, sendOwnerCallSummary } from "../flows";
 import { log } from "../lib/util";
 import type { VoiceEvent, VoiceProvider } from "./inbound";
+import { expectSipCall, sipAddress, sipReady } from "./sip/ua";
 import { Dial, GetDigits, Play, Record, Redirect, Say, Speak, response, type Action } from "./xml";
 
 const FILLERS = ["Mmh, sawa.", "Okay.", "Alright, sawa."];
@@ -92,6 +93,12 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       return property.owner_phone
         ? response(Dial(property.owner_phone, { callerId: property.at_number || undefined }))
         : response(Say("Thank you for calling. Please call again later."));
+    }
+    if (ev.provider === "africastalking" && sipReady()) {
+      // Full-duplex path: hand the call to Simu Desk's built-in SIP phone (Gemini Live over RTP).
+      calls.setMode(sessionId, "realtime-sip");
+      expectSipCall({ sessionId, caller: ev.caller, propertyId: property.id });
+      return response(Dial(sipAddress(), { callerId: property.at_number || undefined }));
     }
     if (config.voice.sipAgent && ev.provider === "africastalking") {
       // Full-duplex path: hand the call to the realtime SIP agent (FreeSWITCH/Asterisk → /realtime).

@@ -100,3 +100,44 @@ export function mulawEncode(samples: Int16Array): Uint8Array {
 
 export const b64ToBytes = (b64: string) => new Uint8Array(Buffer.from(b64, "base64"));
 export const bytesToB64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+
+// --- G.711 A-law ---
+export function linearToAlaw(sample: number): number {
+  let sign = 0;
+  if (sample < 0) {
+    sample = -sample - 1;
+    sign = 0x80;
+  }
+  if (sample > 32767) sample = 32767;
+  let compressed: number;
+  if (sample >= 256) {
+    let exponent = 7;
+    for (let mask = 0x4000; (sample & mask) === 0 && exponent > 1; exponent--, mask >>= 1);
+    const mantissa = (sample >> (exponent + 3)) & 0x0f;
+    compressed = (exponent << 4) | mantissa;
+  } else {
+    compressed = sample >> 4;
+  }
+  return (compressed ^ (sign ^ 0xd5)) & 0xff;
+}
+
+export function alawToLinear(a: number): number {
+  a ^= 0x55;
+  const sign = a & 0x80;
+  const exponent = (a >> 4) & 0x07;
+  const mantissa = a & 0x0f;
+  let sample = exponent === 0 ? (mantissa << 4) + 8 : ((mantissa << 4) + 0x108) << (exponent - 1);
+  return sign ? sample : -sample;
+}
+
+export function alawDecode(bytes: Uint8Array): Int16Array {
+  const out = new Int16Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) out[i] = alawToLinear(bytes[i]!);
+  return out;
+}
+
+export function alawEncode(samples: Int16Array): Uint8Array {
+  const out = new Uint8Array(samples.length);
+  for (let i = 0; i < samples.length; i++) out[i] = linearToAlaw(samples[i]!);
+  return out;
+}
