@@ -367,9 +367,8 @@ if (TUNNEL) {
   const ngrok = wantsNgrok(args);
   note(`Opening a public address with ${ngrok ? "ngrok" : process.env.TUNNEL_TOKEN ? "your Cloudflare named tunnel" : "a cloudflared quick tunnel"}…`);
   try {
-    tunnel = await startTunnel(PORT, ngrok);
-    const live = await reachable(tunnel.url);
-    console.log(`\n   ${c.bold}🌍 Public: ${tunnel.url}/dashboard${c.reset}  ${live ? `${c.green}reachable from the internet${c.reset}` : `${c.yellow}not answering yet, give it a minute${c.reset}`}`);
+    tunnel = await startTunnel(PORT, ngrok, dataDir);
+    console.log(`\n   ${c.bold}🌍 Public: ${tunnel.url}/dashboard${c.reset}  ${c.dim}(a new address can take a minute to start answering; checked after the scenes)${c.reset}`);
     note(`Anyone with the link signs in as "owner", password "${PASSWORD}"${PASSWORD === "simu-desk" ? " (the default: set DASHBOARD_PASSWORD in .env to change it)" : ""}.`);
     note("On this laptop, localhost needs no password. Open the public link on your phone or share it with the judges.");
   } catch (e) {
@@ -582,7 +581,11 @@ console.log(`   • ${BASE}/dashboard/calendar      two weeks of availability; c
 console.log(`   • ${BASE}/dashboard/calls/1       a full conversation with summary and booking`);
 console.log(`   • ${BASE}/dashboard/console       chat with the stand-in AI yourself`);
 console.log(`   • ${BASE}/dashboard/receptionist  greeting, hand-over rules, missed-call codes`);
-if (tunnel) console.log(`\n   🌍 Same pages on the internet: ${c.bold}${tunnel.url}/dashboard${c.reset}  ${c.dim}(owner / ${PASSWORD})${c.reset}`);
+if (tunnel) {
+  // Checked only now, so the scenes never compete with lookups of a brand-new address.
+  const live = await reachable(tunnel.url, 10);
+  console.log(`\n   🌍 Same pages on the internet: ${c.bold}${tunnel.url}/dashboard${c.reset}  ${c.dim}(owner / ${PASSWORD})${c.reset}  ${live ? `${c.green}✔ reachable${c.reset}` : `${c.yellow}not answering from here yet: try it on your phone${c.reset}`}`);
+}
 console.log(`\n   ${c.dim}For the real AI and real phone calls: fill in .env, run \`bun run tunnel\` and follow docs/03 → docs/05.${c.reset}`);
 console.log(`   Press Ctrl+C to stop.\n`);
 if (args.includes("--exit")) shutdown();

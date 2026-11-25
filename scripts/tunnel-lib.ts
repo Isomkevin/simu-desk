@@ -18,74 +18,78 @@ export const INSTALL_HELP =
   "  then close and reopen the window and run this again.\n" +
   "  Or use ngrok:  winget install ngrok.ngrok  →  ngrok config add-authtoken <token>  →  add --ngrok";
 
-/** Reads a child's stdout+stderr line by line and resolves with the first regex match. */
-function watch(proc: Bun.Subprocess<"ignore", "pipe", "pipe">, re: RegExp, timeoutMs: number, label: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let done = false;
-    const tail: string[] = [];
-    const timer = setTimeout(() => !done && reject(new TunnelError(`${label} did not report a public address within ${timeoutMs / 1000}s.\n${tail.slice(-8).join("\n")}`)), timeoutMs);
-    const read = async (stream: ReadableStream<Uint8Array>) => {
-      const dec = new TextDecoder();
-      const reader = stream.getReader();
-      let buf = "";
-      for (;;) {
-        const { value, done: end } = await reader.read();
-        if (end) break;
-        buf += dec.decode(value, { stream: true });
-        let i: number;
-        while ((i = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, i);
-          buf = buf.slice(i + 1);
-          tail.push(line);
-          if (tail.length > 40) tail.shift();
-          const m = re.exec(line);
-          if (m && !done) {
-            done = true;
-            clearTimeout(timer);
-            resolve(m[0]);
-          }
-        }
-      }
-    };
-    read(proc.stdout).catch(() => {});
-    read(proc.stderr).catch(() => {});
-    proc.exited.then((code) => !done && reject(new TunnelError(`${label} stopped (exit ${code}).\n${tail.slice(-8).join("\n")}`)));
-  });
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * Starts a tool with its output going to log files (never a pipe into this process: on Windows, reading a
+ * chatty child's pipes can starve the event loop of a process that also serves stand-ins, like the showcase),
+ * then polls the files for the first line matching `re`.
+ */
+function launch(cmd: string[], logDir: string, name: string) {
+  mkdirSync(logDir, { recursive: true });
+  const out = join(logDir, `${name}.out.log`);
+  const err = join(logDir, `${name}.err.log`);
+  rmSync(out, { force: true });
+  rmSync(err, { force: true });
+  const proc = Bun.spawn(cmd, { stdout: Bun.file(out), stderr: Bun.file(err), stdin: "ignore" });
+  const text = () => {
+    let t = "";
+    for (const f of [out, err])
+      try {
+        t += readFileSync(f, "utf8") + "\n";
+      } catch {}
+    return t;
+  };
+  return { proc, text };
 }
 
-async function cloudflared(port: number): Promise<Tunnel> {
+async function waitFor(l: ReturnType<typeof launch>, re: RegExp, timeoutMs: number, label: string): Promise<string> {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const m = re.exec(l.text());
+    if (m) return m[0];
+    if (l.proc.exitCode !== null) throw new TunnelError(`${label} stopped (exit ${l.proc.exitCode}).\n${l.text().trim().split("\n").slice(-8).join("\n")}`);
+    await Bun.sleep(300);
+  }
+  throw new TunnelError(`${label} did not report a public address within ${timeoutMs / 1000}s.\n${l.text().trim().split("\n").slice(-8).join("\n")}`);
+}
+
+async function cloudflared(port: number, logDir: string): Promise<Tunnel> {
   const bin = which("cloudflared");
   if (!bin) throw new TunnelError(`cloudflared is not installed.\n  ${INSTALL_HELP}`);
   const token = process.env.TUNNEL_TOKEN;
   if (token) {
     const url = process.env.PUBLIC_BASE_URL?.replace(/\/+$/, "");
     if (!url?.startsWith("https://")) throw new TunnelError("With TUNNEL_TOKEN, also set PUBLIC_BASE_URL to the tunnel's hostname, e.g. https://desk.example.com");
-    const proc = Bun.spawn([bin, "tunnel", "--no-autoupdate", "run", "--token", token], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const l = launch([bin, "tunnel", "--no-autoupdate", "run", "--token", token], logDir, "cloudflared");
     try {
-      await watch(proc, /Registered tunnel connection|Connection [a-f0-9-]+ registered/i, 30_000, "cloudflared");
+      await waitFor(l, /Registered tunnel connection|Connection [a-f0-9-]+ registered/i, 30_000, "cloudflared");
     } catch (e) {
-      proc.kill();
+      l.proc.kill();
       throw e;
     }
-    return { url, provider: "cloudflared", changesEachRun: false, stop: () => proc.kill() };
+    return { url, provider: "cloudflared", changesEachRun: false, stop: () => l.proc.kill() };
   }
-  const proc = Bun.spawn([bin, "tunnel", "--no-autoupdate", "--url", `http://localhost:${port}`], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  const l = launch([bin, "tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], logDir, "cloudflared");
   try {
-    const url = await watch(proc, /https:\/\/[a-z0-9-]+\.trycloudflare\.com/, 45_000, "cloudflared");
-    return { url, provider: "cloudflared", changesEachRun: true, stop: () => proc.kill() };
+    const url = await waitFor(l, /https:\/\/[a-z0-9-]+\.trycloudflare\.com/, 45_000, "cloudflared");
+    return { url, provider: "cloudflared", changesEachRun: true, stop: () => l.proc.kill() };
   } catch (e) {
-    proc.kill();
+    l.proc.kill();
     throw e;
   }
 }
 
-async function ngrok(port: number): Promise<Tunnel> {
+async function ngrok(port: number, logDir: string): Promise<Tunnel> {
   const bin = which("ngrok");
   if (!bin) throw new TunnelError("ngrok is not installed.\n  Install it (PowerShell):  winget install ngrok.ngrok\n  then:  ngrok config add-authtoken <token from dashboard.ngrok.com>");
   const domain = process.env.NGROK_DOMAIN?.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  const proc = Bun.spawn([bin, "http", ...(domain ? [`--domain=${domain}`] : []), String(port), "--log=stdout"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const fromLog = watch(proc, /https:\/\/[a-z0-9.-]+\.ngrok(-free)?\.(app|dev|io)/, 30_000, "ngrok").catch(() => "");
+  const l = launch([bin, "http", ...(domain ? [`--domain=${domain}`] : []), `127.0.0.1:${port}`, "--log=stdout"], logDir, "ngrok");
+  const proc = l.proc;
   for (let i = 0; i < 60; i++) {
+    const m = /https:\/\/[a-z0-9.-]+\.ngrok(-free)?\.(app|dev|io)/.exec(l.text());
+    if (m) return { url: m[0], provider: "ngrok", changesEachRun: !domain, stop: () => proc.kill() };
     await Bun.sleep(500);
     try {
       const j: any = await fetch("http://127.0.0.1:4040/api/tunnels", { signal: AbortSignal.timeout(800) }).then((r) => r.json());
@@ -94,8 +98,6 @@ async function ngrok(port: number): Promise<Tunnel> {
     } catch {}
     if (proc.exitCode !== null) break;
   }
-  const url = await fromLog;
-  if (url) return { url, provider: "ngrok", changesEachRun: !domain, stop: () => proc.kill() };
   proc.kill();
   throw new TunnelError("ngrok started but didn't report an address. Check that your authtoken is set: ngrok config add-authtoken <token>");
 }
@@ -105,8 +107,9 @@ export function wantsNgrok(args: string[]): boolean {
   return args.includes("--ngrok") || process.env.TUNNEL === "ngrok" || (!which("cloudflared") && !!which("ngrok") && !process.env.TUNNEL_TOKEN);
 }
 
-export function startTunnel(port: number, useNgrok: boolean): Promise<Tunnel> {
-  return useNgrok ? ngrok(port) : cloudflared(port);
+/** `logDir` receives the tool's own log (useful when something goes wrong). */
+export function startTunnel(port: number, useNgrok: boolean, logDir = "data"): Promise<Tunnel> {
+  return useNgrok ? ngrok(port, logDir) : cloudflared(port, logDir);
 }
 
 /** Polls <url>/health from the internet side until Simu Desk answers (a new quick tunnel's DNS can take a few seconds). */
