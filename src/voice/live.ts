@@ -4,10 +4,11 @@ import { config } from "../config";
 import type { Property } from "../db";
 import { calls } from "../repo";
 import { summarizeCall } from "../ai/agent";
-import { systemPrompt } from "../ai/prompt";
+import { greetingInstruction, systemPrompt, type GreetingKind } from "../ai/prompt";
 import { executeTool, toolDeclarations, type AgentContext } from "../ai/tools";
 import { sendOwnerCallSummary } from "../flows";
 import { sendSms } from "../channels/sms";
+import { handleCallEnded } from "../callbacks";
 import { b64ToBytes, bytesToB64, bytesToInt16, int16ToBytes, resample } from "../lib/audio";
 import { log } from "../lib/util";
 
@@ -34,6 +35,8 @@ export interface LiveSessionOptions {
   provider: string;
   mode: string;
   sink: AudioSink;
+  greeting?: GreetingKind;
+  callContext?: string;
 }
 
 export class LiveSession {
@@ -49,8 +52,8 @@ export class LiveSession {
   readonly ctx: AgentContext;
 
   constructor(private opts: LiveSessionOptions) {
-    this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime" };
-    calls.start(opts.sessionId, opts.property.id, opts.callerPhone, opts.provider, opts.mode);
+    this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime", callContext: opts.callContext };
+    calls.start(opts.sessionId, opts.property.id, opts.callerPhone, opts.provider, opts.mode, opts.greeting === "callback" ? "callback" : "inbound");
     calls.setMode(opts.sessionId, opts.mode);
   }
 
@@ -80,7 +83,7 @@ export class LiveSession {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ai.liveVoice } } },
             },
-            systemInstruction: { parts: [{ text: systemPrompt(this.ctx.property, "realtime", this.ctx.callerPhone) }] },
+            systemInstruction: { parts: [{ text: systemPrompt(this.ctx.property, "realtime", this.ctx.callerPhone, this.ctx.callContext) }] },
             // BLOCKING: the agent waits for booking results before speaking (3.8 Live defaults to NON_BLOCKING).
             tools: [{ functionDeclarations: toolDeclarations("realtime").map((d) => ({ ...d, behavior: "BLOCKING" })) }],
             inputAudioTranscription: {},
@@ -147,7 +150,12 @@ export class LiveSession {
       this.ws!.send(
         JSON.stringify({
           clientContent: {
-            turns: [{ role: "user", parts: [{ text: "[Phone call connected. Greet the caller warmly and briefly in Swahili and English.]" }] }],
+            turns: [
+              {
+                role: "user",
+                parts: [{ text: greetingInstruction(this.ctx.property, this.opts.greeting ?? (this.ctx.property.forwarding_enabled ? "forwarded" : "standard")) }],
+              },
+            ],
             turnComplete: true,
           },
         }),
@@ -212,6 +220,7 @@ export class LiveSession {
     } catch {}
     const id = this.ctx.sessionId;
     calls.end(id, {});
+    handleCallEnded(id);
     sendOwnerCallSummary(id, summarizeCall).catch((e) => log.error("owner summary", e));
   }
 }

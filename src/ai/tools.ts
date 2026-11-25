@@ -23,6 +23,8 @@ export interface AgentContext {
   sessionId: string;
   callerPhone: string;
   channel: Channel;
+  /** Extra situation for the prompt, e.g. "you are returning a missed call". */
+  callContext?: string;
   /** Set when a hold is waiting for the guest's confirmation. */
   pendingBookingId?: number;
   /** Set by tools to tell the voice layer what to do after speaking. */
@@ -249,7 +251,9 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
       }
       case "transfer_to_owner": {
         ctx.action = { type: "transfer", reason: String(args.reason ?? "") };
-        return { transferring: true, note: "Tell the guest you are connecting them to the owner now." };
+        return p.forwarding_enabled || ctx.channel !== "phone"
+          ? { message_sent: true, note: "Tell the guest the owner has their message and will call back shortly." }
+          : { transferring: true, note: "Tell the guest you are connecting them to the owner now." };
       }
       case "end_call": {
         ctx.action = { type: "hangup" };

@@ -20,6 +20,8 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 >
 > Simu Desk answers every call on the lodge's own Africa's Talking number. The conversation is fully natural and runs in real time over Africa's Talking SIP, so guests can interrupt it like they would a person. It speaks natural Swahili and English, checks live availability, quotes prices, and answers guest questions about breakfast, directions and policies. It takes, changes and cancels bookings. To confirm, the guest presses 1 on the keypad. An M-Pesa deposit prompt then arrives on their phone while they are still on the call, followed by an SMS confirmation.
 >
+> It also covers the owner's own phone. Calls the owner can't answer are forwarded by the network to Simu Desk, which picks up as their assistant. Guests who hang up before speaking are rung back automatically, or sent an SMS if they don't answer.
+>
 > The owner gets an SMS for every booking and a one-line summary of every call. They run the lodge from any phone using the USSD menu: tonight's rooms, today's arrivals, closing a room for a night, and switching the AI desk off so calls forward to them. No smartphone or data is needed. A web dashboard shows bookings, call transcripts and every SMS sent.
 >
 > Simu Desk supports multiple lodges, one number each. It needs no hotel software and is priced for a 5–15 room property.

@@ -13,9 +13,12 @@ import { dropSession, getSession, openingLine, runTurn, summarizeCall, type Turn
 import { synthesize } from "../ai/tts";
 import { greeting } from "../ai/prompt";
 import { finalizeBooking, sendOwnerCallSummary } from "../flows";
+import { callContextForCallback, handleCallEnded, markCallbackAnswered, markCallbackEnded } from "../callbacks";
+import { sendSms } from "../channels/sms";
+import type { GreetingKind } from "../ai/prompt";
 import { log } from "../lib/util";
 import type { VoiceEvent, VoiceProvider } from "./inbound";
-import { expectSipCall, sipAddress, sipReady } from "./sip/ua";
+import { cancelSipHandoff, expectSipCall, sipAddress, sipReady } from "./sip/ua";
 import { Dial, GetDigits, Play, Record, Redirect, Say, Speak, response, type Action } from "./xml";
 
 const FILLERS = ["Mmh, sawa.", "Okay.", "Alright, sawa."];
@@ -59,7 +62,7 @@ function listen(provider: VoiceProvider, before: Action[] = []): Action[] {
 /** Warm the TTS cache for fixed phrases so the first call is snappy. */
 export async function prewarmVoice() {
   const phrases = [...FILLERS, "Press 1 to confirm, or 2 to change. Bonyeza 1 kuthibitisha, au 2 kubadilisha.", "Or just say yes to confirm. Unaweza pia kusema ndiyo."];
-  for (const p of properties.all()) phrases.push(greeting(p));
+  for (const p of properties.all()) phrases.push(greeting(p), greeting(p, "callback"));
   await Promise.allSettled(phrases.map((p) => synthesize(p)));
 }
 
@@ -70,38 +73,56 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
   // ── Call finished ──────────────────────────────────────────────
   if (!ev.isActive) {
     if (calls.bySession(sessionId)) {
+      cancelSipHandoff(sessionId);
       calls.end(sessionId, { duration: ev.durationSeconds, cost: ev.cost });
       state.delete(sessionId);
+      // Guest hung up before speaking / call never reached the agent → ring them back.
+      handleCallEnded(sessionId, { durationSeconds: ev.durationSeconds });
       sendOwnerCallSummary(sessionId, summarizeCall)
         .catch((e) => log.error("owner summary", e))
         .finally(() => dropSession(sessionId));
+    } else if (ev.raw.clientRequestId) {
+      // One of our ring-backs ended without ever being answered.
+      await markCallbackEnded(ev.raw.clientRequestId);
     }
     return response();
   }
 
   let call = calls.bySession(sessionId);
-  // Inbound: guest → lodge number. Outbound (e.g. `bun run doctor --call`): lodge number → guest. Match either way.
+  // Inbound: guest → lodge number. Outbound (ring-backs, `bun run doctor --call`): lodge number → guest.
   const property = call
     ? properties.byId(call.property_id)
     : properties.byNumber(ev.destination) ?? properties.byNumber(ev.caller) ?? properties.forNumber(ev.destination);
   if (!property) return response(Say("This number is not set up yet. Please try again later."));
-  const guestPhone = property.at_number && property.at_number === ev.caller ? ev.destination : ev.caller;
+  let guestPhone = property.at_number && property.at_number === ev.caller ? ev.destination : ev.caller;
 
   // ── New call ───────────────────────────────────────────────────
   if (!call) {
-    call = calls.start(sessionId, property.id, guestPhone, ev.provider, "turn");
-    log.info(`📞 ${ev.provider} ${ev.direction.toLowerCase()} call ${sessionId}: guest ${guestPhone} ↔ ${property.name}`);
+    const callback = ev.raw.clientRequestId ? markCallbackAnswered(ev.raw.clientRequestId, sessionId) : null;
+    if (callback) guestPhone = callback.guest_phone;
+    // Forwarded from the owner's phone without the guest's caller ID: we only see the owner's number.
+    else if (property.forwarding_enabled && property.owner_phone && guestPhone === property.owner_phone) guestPhone = "";
+    const greetingKind: GreetingKind = callback ? "callback" : property.forwarding_enabled ? "forwarded" : "standard";
+    const callContext = callback ? callContextForCallback(callback) : undefined;
+
+    call = calls.start(sessionId, property.id, guestPhone, ev.provider, "turn", callback ? "callback" : "inbound");
+    log.info(`📞 ${ev.provider} ${callback ? "ring-back" : ev.direction.toLowerCase()} call ${sessionId}: guest ${guestPhone || "unknown"} ↔ ${property.name}`);
     if (!property.ai_enabled) {
+      calls.appendLine(sessionId, "system", "AI desk is off.");
+      if (property.forwarding_enabled || !property.owner_phone) {
+        // The owner's phone forwards missed calls here — dialling it back would loop. Take a message instead.
+        calls.setMode(sessionId, "message");
+        if (property.owner_phone)
+          await sendSms(property.owner_phone, `Simu Desk: missed call from ${guestPhone || "unknown number"} (AI desk is off). Please call back.`, property.id, "owner-alert");
+        return response(Say(`Thank you for calling ${property.name}. We will call you back shortly. Asante!`));
+      }
       calls.setMode(sessionId, "forwarded");
-      calls.appendLine(sessionId, "system", "AI desk is off — forwarded to owner.");
-      return property.owner_phone
-        ? response(Dial(property.owner_phone, { callerId: property.at_number || undefined }))
-        : response(Say("Thank you for calling. Please call again later."));
+      return response(Dial(property.owner_phone, { callerId: property.at_number || undefined }));
     }
     if (ev.provider === "africastalking" && sipReady()) {
       // Full-duplex path: hand the call to Simu Desk's built-in SIP phone (Gemini Live over RTP).
       calls.setMode(sessionId, "realtime-sip");
-      expectSipCall({ sessionId, caller: guestPhone, propertyId: property.id });
+      expectSipCall({ sessionId, caller: guestPhone, propertyId: property.id, greeting: greetingKind, callContext });
       return response(Dial(sipAddress(), { callerId: property.at_number || undefined }));
     }
     if (config.voice.sipAgent && ev.provider === "africastalking") {
@@ -109,8 +130,8 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       calls.setMode(sessionId, "realtime-sip");
       return response(Dial(config.voice.sipAgent, { callerId: property.at_number || undefined }));
     }
-    const session = getSession(sessionId, property, guestPhone, "phone");
-    const hello = openingLine(session);
+    const session = getSession(sessionId, property, guestPhone, "phone", callContext);
+    const hello = openingLine(session, greetingKind);
     calls.appendLine(sessionId, "agent", hello);
     return response(...listen(ev.provider, [await speak(hello)]));
   }
@@ -205,10 +226,15 @@ async function buildTurnResponse(provider: VoiceProvider, session: ReturnType<ty
       );
     }
     case "transfer":
-      calls.appendLine(session.ctx.sessionId, "system", `Transferred to owner: ${result.action.reason}`);
-      return p.owner_phone
-        ? response(said, Dial(p.owner_phone, { callerId: p.at_number || undefined }))
-        : response(said, ...listen(provider));
+      if (p.owner_phone && !p.forwarding_enabled) {
+        calls.appendLine(session.ctx.sessionId, "system", `Transferred to owner: ${result.action.reason}`);
+        return response(said, Dial(p.owner_phone, { callerId: p.at_number || undefined }));
+      }
+      // Owner's phone forwards missed calls here, so dialling it could loop: pass the message by SMS instead.
+      if (p.owner_phone)
+        await sendSms(p.owner_phone, `Simu Desk: please call back ${session.ctx.callerPhone || "the caller"} - ${result.action.reason}`, p.id, "owner-alert");
+      calls.appendLine(session.ctx.sessionId, "system", `Message for owner: ${result.action.reason}`);
+      return response(...listen(provider, [said]));
     case "hangup":
       return response(said);
     default:

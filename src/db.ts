@@ -18,6 +18,12 @@ export interface Property {
   deposit_percent: number;
   currency: string;
   ai_enabled: number;
+  /** Owner's own phone forwards unanswered/busy/off calls to the Simu Desk number. */
+  forwarding_enabled: number;
+  /** Seconds the owner's phone rings before the network forwards (for the setup codes). */
+  ring_seconds: number;
+  /** Ring back guests whose call was missed (hung up before speaking, dropped, or not connected). */
+  auto_callback: number;
   created_at: string;
 }
 
@@ -88,6 +94,25 @@ export interface CallRecord {
   summary: string;
   booking_id: number | null;
   cost: string;
+  /** inbound | callback */
+  origin: string;
+}
+
+export type CallbackStatus = "scheduled" | "dialing" | "answered" | "no_answer" | "failed" | "cancelled";
+
+export interface CallbackRecord {
+  id: number;
+  property_id: number;
+  guest_phone: string;
+  reason: string;
+  status: CallbackStatus;
+  client_request_id: string;
+  source_session_id: string;
+  callback_session_id: string;
+  attempts: number;
+  scheduled_for: string;
+  updated_at: string;
+  created_at: string;
 }
 
 const SCHEMA = `
@@ -185,6 +210,22 @@ CREATE TABLE IF NOT EXISTS calls (
 );
 CREATE INDEX IF NOT EXISTS idx_calls_property ON calls(property_id, started_at);
 
+CREATE TABLE IF NOT EXISTS callbacks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  guest_phone TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  client_request_id TEXT NOT NULL UNIQUE,
+  source_session_id TEXT NOT NULL DEFAULT '',
+  callback_session_id TEXT NOT NULL DEFAULT '',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  scheduled_for TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_callbacks_due ON callbacks(status, scheduled_for);
+
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   property_id INTEGER,
@@ -212,7 +253,20 @@ function open(path: string): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true, strict: true });
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** Additive migrations for databases created by earlier versions. */
+function migrate(db: Database) {
+  const addColumn = (table: string, column: string, ddl: string) => {
+    const cols = db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  };
+  addColumn("properties", "forwarding_enabled", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("properties", "ring_seconds", "INTEGER NOT NULL DEFAULT 20");
+  addColumn("properties", "auto_callback", "INTEGER NOT NULL DEFAULT 1");
+  addColumn("calls", "origin", "TEXT NOT NULL DEFAULT 'inbound'");
 }
 
 // `bun test` sets NODE_ENV=test: always use an in-memory database there.

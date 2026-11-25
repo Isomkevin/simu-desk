@@ -4,6 +4,7 @@ import { arrivalsOn, closedUnits, occupancy, setClosedUnits } from "../booking";
 import type { Property } from "../db";
 import { calls, properties, roomTypes } from "../repo";
 import { addDays, today } from "../lib/util";
+import { forwardingCodes } from "../callbacks";
 
 const CON = (s: string) => `CON ${s}`;
 const END = (s: string) => `END ${s}`;
@@ -44,7 +45,7 @@ export function handleUssd(input: { phoneNumber: string; text: string }): string
 
   if (!choice)
     return CON(
-      `Simu Desk - ${clip(property.name, 30)}\n1. Tonight's rooms\n2. Arrivals today\n3. Close rooms\n4. Reopen rooms\n5. AI desk: ${property.ai_enabled ? "ON (turn off)" : "OFF (turn on)"}\n6. Recent calls`,
+      `Simu Desk - ${clip(property.name, 30)}\n1. Tonight's rooms\n2. Arrivals today\n3. Close rooms\n4. Reopen rooms\n5. AI desk: ${property.ai_enabled ? "ON (turn off)" : "OFF (turn on)"}\n6. Recent calls\n7. Missed-call setup`,
     );
 
   switch (choice) {
@@ -100,6 +101,12 @@ export function handleUssd(input: { phoneNumber: string; text: string }): string
       const recent = calls.recent(property.id, 3);
       if (!recent.length) return END("No calls yet.");
       return END(clip(recent.map((r) => `${r.caller.slice(-4)}: ${r.summary || r.status}`).join("\n"), 180));
+    }
+    case "7": {
+      if (!property.at_number) return END("Set your Simu Desk number in the dashboard first.");
+      const c = forwardingCodes(property);
+      properties.update(property.id, { forwarding_enabled: 1 });
+      return END(`Dial on this phone:\nNo answer: ${c.noAnswer}\nBusy: ${c.busy}\nOff: ${c.unreachable}\nStop: ${c.cancelAll}`);
     }
     default:
       return END("Invalid choice.");

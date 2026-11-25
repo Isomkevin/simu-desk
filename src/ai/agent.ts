@@ -6,7 +6,7 @@ import type { Property } from "../db";
 import { calls } from "../repo";
 import { log } from "../lib/util";
 import { firstContent, generateWithFallback, quickText, textOf, type GeminiContent, type GenerateRequest, type GenerateResponse } from "./gemini";
-import { greeting, systemPrompt } from "./prompt";
+import { greeting, systemPrompt, type GreetingKind } from "./prompt";
 import { executeTool, toolDeclarations, type AgentContext, type Channel } from "./tools";
 
 type ModelCaller = (model: string, body: GenerateRequest) => Promise<GenerateResponse>;
@@ -27,10 +27,10 @@ interface Session {
 const sessions = new Map<string, Session>();
 const MAX_TOOL_ROUNDS = 6;
 
-export function getSession(sessionId: string, property: Property, callerPhone: string, channel: Channel): Session {
+export function getSession(sessionId: string, property: Property, callerPhone: string, channel: Channel, callContext?: string): Session {
   let s = sessions.get(sessionId);
   if (!s) {
-    s = { ctx: { property, sessionId, callerPhone, channel }, history: [], lastActive: Date.now() };
+    s = { ctx: { property, sessionId, callerPhone, channel, callContext }, history: [], lastActive: Date.now() };
     sessions.set(sessionId, s);
   }
   s.lastActive = Date.now();
@@ -48,8 +48,8 @@ setInterval(() => {
 }, 10 * 60_000).unref?.();
 
 /** Seeds the conversation with the greeting the caller already heard, so the model has context. */
-export function openingLine(session: Session): string {
-  const line = greeting(session.ctx.property);
+export function openingLine(session: Session, kind?: GreetingKind): string {
+  const line = greeting(session.ctx.property, kind);
   if (!session.history.length) session.history.push({ role: "model", parts: [{ text: line }] });
   return line;
 }
@@ -82,7 +82,7 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
   const transcription = input.audio ? transcribe(input.audio).catch(() => "") : Promise.resolve(input.text ?? "");
 
   const request = (): GenerateRequest => ({
-    systemInstruction: { parts: [{ text: systemPrompt(ctx.property, ctx.channel, ctx.callerPhone) }] },
+    systemInstruction: { parts: [{ text: systemPrompt(ctx.property, ctx.channel, ctx.callerPhone, ctx.callContext) }] },
     contents: session.history,
     tools: [{ functionDeclarations: toolDeclarations(ctx.channel) }],
     generationConfig: {
@@ -131,6 +131,7 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
     };
   }
   if (heard) calls.appendLine(ctx.sessionId, "guest", heard);
+  else if (input.audio) calls.appendLine(ctx.sessionId, "guest", "(spoke — transcript unavailable)");
   const action = ctx.action as AgentContext["action"]; // set by tools during the turn
   if (!reply && action?.type === "hangup") reply = "Asante sana. Thank you for calling, goodbye!";
   if (!reply) reply = "Sorry, could you say that again?";

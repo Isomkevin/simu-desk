@@ -6,8 +6,11 @@
 //
 // Scenario A — turn-based call over AT voice XML: greeting audio, filler + redirect, availability, hold,
 //   keypad confirm, M-Pesa deposit (demo), SMS via the AT SMS API, hang-up, owner summary, USSD, dashboard.
+// Scenario A also covers missed calls: forwarded pickup, silent hang-up → automatic ring-back (answered and
+//   unanswered → SMS), owner USSD forwarding codes.
 // Scenario B — realtime call: built-in SIP phone registers (digest auth), AT callback dials it, INVITE/ACK,
-//   RTP both ways ⇄ Gemini Live, booking tool call, agent hangs up with BYE, owner summary.
+//   RTP both ways ⇄ Gemini Live, booking tool call, agent hangs up with BYE, owner summary; then a dropped call
+//   is rung back and the realtime agent opens with "returning your call".
 // Both scenarios also prove model fallback: the primary TTS and Live models are "retired" by the fake Gemini.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -118,6 +121,7 @@ const fakeGemini = Bun.serve({
 
 // ───────────────────────── Fake Africa's Talking (SMS API + recordings) ─────────────────────────
 const sms: { to: string; message: string }[] = [];
+const outboundCalls: Record<string, string>[] = [];
 const fakeAt = Bun.serve({
   port: 0,
   async fetch(req) {
@@ -127,6 +131,12 @@ const fakeAt = Bun.serve({
       const f = await req.formData();
       sms.push({ to: String(f.get("to")), message: String(f.get("message")) });
       return Response.json({ SMSMessageData: { Message: "Sent to 1/1", Recipients: [{ status: "Success", messageId: `ATXid_${sms.length}`, number: f.get("to") }] } });
+    }
+    if (url.pathname === "/call") {
+      if (req.headers.get("apiKey") !== "e2e-at-key") return new Response("unauthorized", { status: 401 });
+      const f = Object.fromEntries((await req.formData()).entries()) as Record<string, string>;
+      outboundCalls.push(f);
+      return Response.json({ entries: [{ phoneNumber: f.to, status: "Queued", sessionId: `ATVId_out_${outboundCalls.length}` }], errorMessage: "None" });
     }
     if (url.pathname.startsWith("/recordings/")) return new Response(new Uint8Array(6000), { headers: { "Content-Type": "audio/mpeg" } });
     return new Response("not found", { status: 404 });
@@ -150,6 +160,8 @@ async function startServer(extraEnv: Record<string, string>) {
     AT_PHONE_NUMBER: AT_NUMBER,
     DEMO_OWNER_PHONE: OWNER,
     AT_SMS_URL: `http://127.0.0.1:${fakeAt.port}/version1/messaging`,
+    AT_VOICE_API_BASE: `http://127.0.0.1:${fakeAt.port}`,
+    CALLBACK_DELAY_SECONDS: "1",
     GEMINI_API_KEY: "e2e-gemini-key",
     GEMINI_API_BASE: `http://127.0.0.1:${fakeGemini.port}/v1beta`,
     GEMINI_LIVE_URL: `ws://127.0.0.1:${fakeGemini.port}/live`,
@@ -256,6 +268,32 @@ console.log("\n── Scenario A: turn-based call over Africa's Talking voice XM
   for (const page of ["/dashboard/settings", "/dashboard/setup", "/dashboard/console"])
     check(`page ${page}`, (await fetch(`${s.base}${page}`, { headers: auth })).status === 200);
   check("dashboard requires password", (await fetch(`${s.base}/dashboard`)).status === 401);
+
+  // ── Missed calls (turn-based) ──
+  const MISSED = "+254799000111";
+  const fwd = await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_e2e_miss", direction: "Inbound", callerNumber: MISSED, destinationNumber: AT_NUMBER, isActive: "1" })).then((r) => r.text());
+  check("forwarded missed call answered (assistant greeting)", fwd.includes("<Record") && fwd.includes("<Play"));
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_e2e_miss", isActive: "0", durationInSeconds: "5" }));
+  for (let i = 0; i < 80 && !outboundCalls.some((c) => c.to === MISSED); i++) await sleep(100);
+  const ring = outboundCalls.find((c) => c.to === MISSED);
+  check("guest hung up silently → ring-back placed via AT voice API", !!ring && ring.from === AT_NUMBER && !!ring.clientRequestId, ring ? `clientRequestId ${ring.clientRequestId.slice(0, 12)}…` : "");
+  const back = await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_out_back", direction: "Outbound", callerNumber: AT_NUMBER, destinationNumber: MISSED, clientRequestId: ring?.clientRequestId ?? "", isActive: "1" })).then((r) => r.text());
+  check("ring-back answered → AI greets 'returning your call'", back.includes("<Record"));
+  const missedPage = await fetch(`${s.base}/dashboard`, { headers: auth }).then((r) => r.text());
+  check("dashboard: missed call recovered", missedPage.includes("1 recovered") && missedPage.includes(MISSED));
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_out_back", isActive: "0", durationInSeconds: "30" }));
+
+  const NOANS = "+254799000222";
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_e2e_miss2", direction: "Inbound", callerNumber: NOANS, destinationNumber: AT_NUMBER, isActive: "1" }));
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_e2e_miss2", isActive: "0", durationInSeconds: "3" }));
+  for (let i = 0; i < 80 && !outboundCalls.some((c) => c.to === NOANS); i++) await sleep(100);
+  const ring2 = outboundCalls.find((c) => c.to === NOANS);
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_out_noans", direction: "Outbound", clientRequestId: ring2?.clientRequestId ?? "", isActive: "0", hangupCause: "NO_ANSWER" }));
+  await sleep(300);
+  check("ring-back not answered → 'sorry we missed your call' SMS", sms.some((m) => m.to === NOANS && m.message.includes("sorry we missed your call")));
+  check("only one ring-back per guest", outboundCalls.filter((c) => c.to === MISSED).length === 1 && outboundCalls.filter((c) => c.to === NOANS).length === 1);
+  const ussd7 = await ussd("7");
+  check("USSD: owner gets call-forwarding codes", ussd7.includes(`**61*${AT_NUMBER}*11*20#`));
 
   s.proc.kill();
   await s.proc.exited;
@@ -378,6 +416,35 @@ console.log("\n── Scenario B: realtime call over Africa's Talking SIP + Gemi
   check("realtime call logged on dashboard", callsPage.includes("realtime-sip") && callsPage.includes("+254733444555"));
   const summaries = sms.filter((m) => m.to === OWNER && m.message.includes("+254733444555"));
   check("exactly one owner call-summary SMS", summaries.length === 1, `${summaries.length}`);
+
+  // ── Missed call over SIP: AT dialled the SIP phone but the guest hung up before it connected ──
+  const LOST = "+254788000333";
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_e2e_lost", direction: "Inbound", callerNumber: LOST, destinationNumber: AT_NUMBER, isActive: "1" }));
+  await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_e2e_lost", isActive: "0", durationInSeconds: "6" }));
+  for (let i = 0; i < 80 && !outboundCalls.some((c) => c.to === LOST); i++) await sleep(100);
+  const rb = outboundCalls.find((c) => c.to === LOST);
+  check("dropped realtime call → ring-back placed", !!rb);
+  const rbXml = await fetch(`${s.base}/voice/africastalking?key=hook`, form({ sessionId: "ATVId_out_rt", direction: "Outbound", callerNumber: AT_NUMBER, destinationNumber: LOST, clientRequestId: rb?.clientRequestId ?? "", isActive: "1" })).then((r) => r.text());
+  check("ring-back routed to the realtime SIP phone", rbXml.includes("<Dial phoneNumbers=\"agent1.lesom_AT@"));
+  const before = liveMsgs.length;
+  const callId2 = "e2e-rb@at";
+  registrar.send(
+    buildSip(`INVITE sip:agent1.lesom_AT@${contact!.ip}:${contact!.port} SIP/2.0`, [
+      ["Via", `SIP/2.0/UDP 127.0.0.1:${registrar.port};branch=z9hG4bKrb`],
+      ["From", `<sip:${AT_NUMBER}@ke.sip.africastalking.com>;tag=r1`],
+      ["To", `<sip:agent1.lesom_AT@ke.sip.africastalking.com>`],
+      ["Call-ID", callId2],
+      ["CSeq", "1 INVITE"],
+      ["Contact", `<sip:at@127.0.0.1:${registrar.port}>`],
+      ["Content-Type", "application/sdp"],
+    ], sdp),
+    contact!.port,
+    contact!.ip,
+  );
+  for (let i = 0; i < 60 && !liveMsgs.slice(before).some((m) => m.clientContent); i++) await sleep(50);
+  const opener = JSON.stringify(liveMsgs.slice(before).find((m) => m.clientContent) ?? {});
+  const setupMsg = JSON.stringify(liveMsgs.slice(before).find((m) => m.setup) ?? {});
+  check("realtime ring-back: agent opens with 'returning your call'", opener.includes("returning your call") && setupMsg.includes("OUTBOUND call"));
 
   s.proc.kill();
   await s.proc.exited;

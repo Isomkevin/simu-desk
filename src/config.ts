@@ -130,6 +130,13 @@ export const config = {
     },
   },
 
+  callbacks: {
+    /** Seconds to wait before ringing back a missed caller (they often call again themselves). */
+    delaySeconds: num("CALLBACK_DELAY_SECONDS", 45),
+    /** At most one ring-back per guest in this window. */
+    windowMinutes: num("CALLBACK_WINDOW_MINUTES", 120),
+  },
+
   /** Minutes a booking is held while the guest confirms and pays the deposit. */
   holdMinutes: num("BOOKING_HOLD_MINUTES", 20),
 };

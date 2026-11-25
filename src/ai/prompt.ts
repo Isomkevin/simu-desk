@@ -15,7 +15,9 @@ function dateContext(): string {
   return lines.join("\n");
 }
 
-export function systemPrompt(property: Property, channel: Channel, callerPhone: string): string {
+export type GreetingKind = "standard" | "forwarded" | "callback";
+
+export function systemPrompt(property: Property, channel: Channel, callerPhone: string, callContext = ""): string {
   const rooms = roomTypes
     .forProperty(property.id)
     .map((r) => `- ${r.name} (room_type_id ${r.id}): sleeps ${r.capacity}, ${money(r.price_per_night, property.currency)} per night. ${r.description}`)
@@ -51,10 +53,14 @@ RULES:
 - Never invent availability, prices, policies or facilities. Never promise discounts.
 - Convert relative dates ("this Friday", "kesho", "wikendi hii") to exact dates using the calendar below and confirm them aloud.
 - A stay from Friday to Sunday means check_in Friday, check_out Sunday (2 nights).
-- The caller's phone number is ${callerPhone || "unknown"}; use it for the booking unless they give another.
+- The caller's phone number is ${callerPhone || "unknown — ask for a phone number before holding a booking"}; use it for the booking unless they give another.
 - When the guest is done, say a warm goodbye and call end_call.
 
-LODGE FACTS:
+${
+    property.forwarding_enabled
+      ? `MISSED CALLS: ${property.owner_name || "The owner"}'s own phone forwards calls they cannot answer to you, so some callers expect to reach ${property.owner_name || "the owner"} personally. Explain kindly that you are the lodge's assistant, help with whatever you can, and for anything personal take a short message with transfer_to_owner (the owner gets it by SMS and calls back).\n\n`
+      : ""
+  }${callContext ? `CALL CONTEXT: ${callContext}\n\n` : ""}LODGE FACTS:
 Name: ${property.name}
 Location: ${property.location}
 About: ${property.description}
@@ -71,6 +77,16 @@ CALENDAR (timezone ${config.timezone}):
 ${dateContext()}`;
 }
 
-export function greeting(property: Property): string {
+export function greeting(property: Property, kind: GreetingKind = property.forwarding_enabled ? "forwarded" : "standard"): string {
+  const owner = property.owner_name || "the owner";
+  if (kind === "callback")
+    return `Habari! Hii ni ${property.name}, tunarudisha simu yako. Hello, this is ${property.name} returning your call — sorry we missed you. How can I help?`;
+  if (kind === "forwarded")
+    return `Habari! Karibu ${property.name}. ${owner} hawezi kupokea simu sasa hivi, mimi ni msaidizi wake. Hello, ${owner} can't pick up right now — I'm the lodge's assistant. How can I help you?`;
   return `Habari! Karibu ${property.name}. Hello and welcome. Ninaweza kukusaidia vipi? How can I help you today?`;
+}
+
+/** Instruction for the realtime model's first words. */
+export function greetingInstruction(property: Property, kind: GreetingKind): string {
+  return `[Phone call connected. Greet the caller warmly and briefly in Swahili and English, along these lines: "${greeting(property, kind)}"]`;
 }

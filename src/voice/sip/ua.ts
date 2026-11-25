@@ -14,6 +14,7 @@ import { properties } from "../../repo";
 import { log, normalizePhone } from "../../lib/util";
 import { resample } from "../../lib/audio";
 import { LiveSession, type AudioSink } from "../live";
+import type { GreetingKind } from "../../ai/prompt";
 import { digestHeader, parseChallenge } from "./digest";
 import { buildSip, header, headersAll, newBranch, paramOf, parseSip, randomToken, tagOf, uriOf, userOf, type SipMessage } from "./message";
 import { RtpSession } from "./rtp";
@@ -26,6 +27,8 @@ interface Handoff {
   sessionId: string;
   caller: string;
   propertyId: number;
+  greeting?: GreetingKind;
+  callContext?: string;
   at: number;
 }
 const handoffs: Handoff[] = [];
@@ -33,10 +36,18 @@ export function expectSipCall(h: Omit<Handoff, "at">) {
   handoffs.push({ ...h, at: Date.now() });
   while (handoffs.length > 20) handoffs.shift();
 }
-function takeHandoff(): Handoff | undefined {
+/** The AT call ended before its SIP leg arrived: forget it so it can't be matched to a later call. */
+export function cancelSipHandoff(sessionId: string) {
+  const i = handoffs.findIndex((h) => h.sessionId === sessionId);
+  if (i >= 0) handoffs.splice(i, 1);
+}
+/** Match the INVITE to the AT call that dialled it: same caller if visible, otherwise the oldest pending. */
+function takeHandoff(fromUser: string): Handoff | undefined {
   const cutoff = Date.now() - 60_000;
   while (handoffs.length && handoffs[0]!.at < cutoff) handoffs.shift();
-  return handoffs.shift();
+  const from = normalizePhone(fromUser);
+  const i = from ? handoffs.findIndex((h) => h.caller === from) : -1;
+  return handoffs.splice(i >= 0 ? i : 0, 1)[0];
 }
 
 interface Dialog {
@@ -323,7 +334,7 @@ export class SipUserAgent {
       this.respond(req, ip, port, 488, "Not Acceptable Here", [], "", localTag);
       return;
     }
-    const handoff = takeHandoff();
+    const handoff = takeHandoff(userOf(header(req, "from")));
     const property =
       (handoff && properties.byId(handoff.propertyId)) || properties.forNumber(userOf(header(req, "to"))) || properties.all()[0];
     if (!property || !config.ai.geminiApiKey) {
@@ -393,7 +404,7 @@ export class SipUserAgent {
 
     // Media + AI.
     const sessionId = handoff?.sessionId ?? `sip-${callId.slice(0, 24)}`;
-    const caller = handoff?.caller || normalizePhone(userOf(dialog.remoteFrom));
+    const caller = handoff ? handoff.caller : normalizePhone(userOf(dialog.remoteFrom));
     const sink: AudioSink = {
       play: (pcm, rate) => rtp.play(resample(pcm, rate, 8000)),
       clear: () => rtp.clear(),
@@ -404,7 +415,16 @@ export class SipUserAgent {
         this.hangup(dialog);
       },
     };
-    const live = new LiveSession({ property, sessionId, callerPhone: caller, provider: "africastalking-sip", mode: "realtime-sip", sink });
+    const live = new LiveSession({
+      property,
+      sessionId,
+      callerPhone: caller,
+      provider: "africastalking-sip",
+      mode: "realtime-sip",
+      sink,
+      greeting: handoff?.greeting,
+      callContext: handoff?.callContext,
+    });
     dialog.live = live;
     rtp.onAudio = (pcm) => live.pushAudio(pcm, 8000);
     rtp.onDtmf = (digit) => live.pushNote(`The guest pressed ${digit} on the keypad`);

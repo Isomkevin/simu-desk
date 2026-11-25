@@ -24,6 +24,10 @@ export function seedDemo(opts: { atNumber?: string; ownerPhone?: string } = {}):
     deposit_percent: 30,
     currency: "KES",
     ai_enabled: 1,
+    // Demo: Wanjiku's own phone forwards calls she can't answer to the Simu Desk number.
+    forwarding_enabled: 1,
+    ring_seconds: 20,
+    auto_callback: 1,
   });
 
   roomTypes.create({

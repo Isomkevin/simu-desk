@@ -31,15 +31,18 @@ export const properties = {
     for (const k of keys) params[k] = patch[k] as string | number;
     db.query(`UPDATE properties SET ${sets} WHERE id = $id`).run(params);
   },
-  create(p: Omit<Property, "id" | "created_at">): number {
+  create(
+    p: Omit<Property, "id" | "created_at" | "forwarding_enabled" | "ring_seconds" | "auto_callback"> &
+      Partial<Pick<Property, "forwarding_enabled" | "ring_seconds" | "auto_callback">>,
+  ): number {
     const r = db
       .query(
         `INSERT INTO properties (name, slug, at_number, owner_name, owner_phone, location, description, directions,
-          checkin_time, checkout_time, deposit_percent, currency, ai_enabled)
+          checkin_time, checkout_time, deposit_percent, currency, ai_enabled, forwarding_enabled, ring_seconds, auto_callback)
          VALUES ($name, $slug, $at_number, $owner_name, $owner_phone, $location, $description, $directions,
-          $checkin_time, $checkout_time, $deposit_percent, $currency, $ai_enabled)`,
+          $checkin_time, $checkout_time, $deposit_percent, $currency, $ai_enabled, $forwarding_enabled, $ring_seconds, $auto_callback)`,
       )
-      .run({ ...p });
+      .run({ forwarding_enabled: 0, ring_seconds: 20, auto_callback: 1, ...p });
     return Number(r.lastInsertRowid);
   },
 };
@@ -83,12 +86,12 @@ export const calls = {
     db
       .query<CallRecord, [number, number]>("SELECT * FROM calls WHERE property_id = ? ORDER BY id DESC LIMIT ?")
       .all(propertyId, limit),
-  start(sessionId: string, propertyId: number, caller: string, provider: string, mode: string): CallRecord {
+  start(sessionId: string, propertyId: number, caller: string, provider: string, mode: string, origin = "inbound"): CallRecord {
     const existing = calls.bySession(sessionId);
     if (existing) return existing;
     db.query(
-      "INSERT INTO calls (session_id, property_id, caller, provider, mode, started_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).run(sessionId, propertyId, normalizePhone(caller), provider, mode, nowIso());
+      "INSERT INTO calls (session_id, property_id, caller, provider, mode, started_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(sessionId, propertyId, normalizePhone(caller), provider, mode, nowIso(), origin);
     return calls.bySession(sessionId)!;
   },
   transcript(call: CallRecord): TranscriptLine[] {
@@ -105,6 +108,15 @@ export const calls = {
     lines.push({ role, text: text.trim(), at: nowIso() });
     db.query("UPDATE calls SET transcript = ? WHERE id = ?").run(JSON.stringify(lines), call.id);
   },
+  /** Did the guest say anything on this call? */
+  guestSpoke(call: CallRecord): boolean {
+    return calls.transcript(call).some((l) => l.role === "guest");
+  },
+  /** Most recent call from/to this guest at this lodge (for callback de-duplication). */
+  lastForGuest: (propertyId: number, phone: string) =>
+    db
+      .query<CallRecord, [number, string]>("SELECT * FROM calls WHERE property_id = ? AND caller = ? ORDER BY id DESC LIMIT 1")
+      .get(propertyId, normalizePhone(phone)) ?? null,
   setMode: (sessionId: string, mode: string) => db.query("UPDATE calls SET mode = ? WHERE session_id = ?").run(mode, sessionId),
   linkBooking: (sessionId: string, bookingId: number) =>
     db.query("UPDATE calls SET booking_id = ? WHERE session_id = ?").run(bookingId, sessionId),

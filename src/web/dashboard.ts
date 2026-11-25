@@ -9,6 +9,8 @@ import { recentMessages } from "../channels/sms";
 import { escapeHtml as h, money, normalizePhone, prettyDate, slugify, today } from "../lib/util";
 import { LOGO_SVG } from "./brand";
 import { sipStatus } from "../voice/sip/ua";
+import { callbackRepo, forwardingCodes, forwardingSms } from "../callbacks";
+import { sendSms } from "../channels/sms";
 
 export const dashboardRoutes = new Hono();
 
@@ -101,6 +103,24 @@ dashboardRoutes.get("/dashboard", (c) => {
   const revenue = bookings.filter((b) => b.status === "confirmed").reduce((s, b) => s + b.total, 0);
   const deposits = bookings.filter((b) => b.payment_status === "paid" || b.payment_status === "demo_paid").reduce((s, b) => s + b.deposit, 0);
   const msgs = recentMessages(p.id, 12);
+  const cbs = callbackRepo.recent(p.id, 10);
+  const recovered = cbs.filter((x) => x.status === "answered").length;
+  const cbLabel: Record<string, [string, string]> = {
+    scheduled: ["held", "ringing back soon"],
+    dialing: ["pending", "ringing"],
+    answered: ["confirmed", "answered"],
+    no_answer: ["cancelled", "no answer · SMS sent"],
+    failed: ["cancelled", "failed · SMS sent"],
+    cancelled: ["expired", "guest called again"],
+  };
+  const cbRows = cbs.length
+    ? cbs
+        .map((x) => {
+          const [cls, label] = cbLabel[x.status] ?? ["held", x.status];
+          return `<tr><td class="small">${h(new Date(x.created_at).toLocaleString("en-GB", { timeZone: config.timezone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</td><td>${h(x.guest_phone)}</td><td class="small">${h(x.reason)}</td><td>${pill(cls, label)}</td></tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="4" class="muted">No missed calls. When a guest hangs up before speaking, Simu Desk rings them back automatically.</td></tr>`;
 
   const occRows = occ
     .map((o) => {
@@ -148,14 +168,21 @@ dashboardRoutes.get("/dashboard", (c) => {
   }</p>
 <div class="grid g4" style="margin-bottom:16px">
  <div class="card kpi"><div class="n">${bookedTonight}/${totalUnits}</div><div class="l">rooms booked tonight</div></div>
- <div class="card kpi"><div class="n">${callsToday}</div><div class="l">calls answered today</div></div>
+ <div class="card kpi"><div class="n">${callsToday}</div><div class="l">calls answered today${recovered ? ` · ${recovered} missed calls recovered` : ""}</div></div>
  <div class="card kpi"><div class="n">${money(revenue, p.currency)}</div><div class="l">confirmed upcoming revenue</div></div>
  <div class="card kpi"><div class="n">${money(deposits, p.currency)}</div><div class="l">deposits collected via M-Pesa</div></div>
 </div>
 <div class="card" style="margin-bottom:16px"><h2>Tonight · ${prettyDate(t)}</h2><table>${occRows}</table></div>
 <div class="card" style="margin-bottom:16px"><h2>Upcoming bookings</h2><table><tr><th>Ref</th><th>Guest</th><th>Room</th><th>Dates</th><th>Amount</th><th>Status</th><th></th></tr>${bookingRows}</table></div>
 <div class="grid g2"><div class="card"><h2>Recent calls</h2><table><tr><th>When</th><th>Caller</th><th>Summary</th><th></th></tr>${callRows}</table></div>
-<div class="card"><h2>SMS sent</h2><table><tr><th>Type</th><th>To</th><th>Message</th><th>Status</th></tr>${msgRows}</table></div></div>`;
+<div class="card"><h2>SMS sent</h2><table><tr><th>Type</th><th>To</th><th>Message</th><th>Status</th></tr>${msgRows}</table></div></div>
+<div class="card" style="margin-top:16px"><h2>Missed calls &amp; ring-backs ${recovered ? `<span class="pill confirmed">${recovered} recovered</span>` : ""}</h2>
+<p class="small muted" style="margin-top:-6px">${
+    p.forwarding_enabled
+      ? `Calls ${h(p.owner_name || "the owner")} doesn't answer within ${forwardingCodes(p).seconds}s forward here and the AI picks up.`
+      : `Missed-call pickup is off. <a href="/dashboard/settings?p=${h(p.slug)}#missed">Set it up</a>.`
+  } ${p.auto_callback ? "Guests who hang up before speaking are rung back automatically." : ""}</p>
+<table><tr><th>When</th><th>Guest</th><th>What happened</th><th>Ring-back</th></tr>${cbRows}</table></div>`;
   return c.html(layout("Overview", body, p, "overview", { live: true }));
 });
 
@@ -228,10 +255,49 @@ ${field("owner_name", "Owner name")}${field("deposit_percent", "Deposit %", "num
 <div><label>New room type</label><input name="name" required placeholder="e.g. Tent with view"></div><div style="flex:2"><label>Description</label><input name="description"></div>
 <div style="flex:.6"><label>Sleeps</label><input name="capacity" type="number" min="1" value="2"></div><div style="flex:.8"><label>Price/night</label><input name="price_per_night" type="number" min="0" required></div>
 <div style="flex:.6"><label>Rooms</label><input name="total_units" type="number" min="1" value="1"></div><div style="flex:0"><button class="btn sm">Add</button></div></form></div>
+${missedCard(p)}
 <div class="card"><h2>Guest questions (FAQs)</h2><table>${faqRows}</table>
 <form method="post" action="/dashboard/settings/faq${q}" class="row" style="margin-top:12px"><div><label>Question</label><input name="question" required></div><div style="flex:2"><label>Answer</label><input name="answer" required></div><div style="flex:0"><button class="btn sm">Add</button></div></form></div>
 <div class="card" style="margin-top:16px"><h2>Add another lodge</h2><form method="post" action="/dashboard/settings/new" class="row"><div><label>Lodge name</label><input name="name" required></div><div><label>Phone number</label><input name="at_number"></div><div><label>Owner phone</label><input name="owner_phone"></div><div style="flex:0"><button class="btn sm sec">Create</button></div></form></div>`;
   return c.html(layout("Settings", body, p, "settings"));
+});
+
+function missedCard(p: Property): string {
+  const c = forwardingCodes(p);
+  const q = `?p=${h(p.slug)}`;
+  const code = (label: string, v: string) => `<tr><td>${label}</td><td><code>${h(v)}</code></td></tr>`;
+  return `<div class="card" id="missed" style="margin-bottom:16px"><h2>Missed calls</h2>
+<p class="small">Guests keep calling ${h(p.owner_name || "the owner")}'s usual number. If nobody answers, the phone network forwards the call to Simu Desk${
+    p.at_number ? ` (<b>${h(p.at_number)}</b>)` : ""
+  } and the AI picks up, introducing itself as the lodge's assistant.</p>
+<form method="post" action="/dashboard/settings/missed${q}">
+<label><input type="checkbox" name="forwarding_enabled" value="1" ${p.forwarding_enabled ? "checked" : ""} style="width:auto"> The owner's phone forwards missed calls to Simu Desk (greeting: "${h(p.owner_name || "The owner")} can't pick up, I'm the assistant")</label>
+<label><input type="checkbox" name="auto_callback" value="1" ${p.auto_callback ? "checked" : ""} style="width:auto"> Ring back guests who hang up before speaking or whose call drops (SMS if they don't answer)</label>
+<div class="row" style="max-width:420px"><div><label>Owner's phone rings for (seconds) before forwarding</label><input name="ring_seconds" type="number" min="5" max="30" step="5" value="${c.seconds}"></div><div style="flex:0"><button class="btn sm">Save</button></div></div></form>
+${
+  p.at_number
+    ? `<p class="small" style="margin-top:14px"><b>Turn it on:</b> dial these once on the owner's phone (${h(p.owner_phone || "owner phone")}). These are standard GSM call-forwarding codes; the phone shows a confirmation for each.</p>
+<table style="max-width:560px">${code("Forward when not answered", c.noAnswer)}${code("Forward when busy", c.busy)}${code("Forward when off / no network", c.unreachable)}${code("Turn all forwarding off", c.cancelAll)}</table>
+<form method="post" action="/dashboard/settings/missed/sms${q}" style="margin-top:10px"><button class="btn sm sec" ${p.owner_phone ? "" : "disabled"}>Text these codes to the owner</button></form>`
+    : `<p class="small muted">Set the Simu Desk phone number above to get the forwarding codes.</p>`
+}</div>`;
+}
+
+dashboardRoutes.post("/dashboard/settings/missed", async (c) => {
+  const p = current(c)!;
+  const f = await c.req.parseBody();
+  properties.update(p.id, {
+    forwarding_enabled: f.forwarding_enabled ? 1 : 0,
+    auto_callback: f.auto_callback ? 1 : 0,
+    ring_seconds: Math.max(5, Math.min(30, Number(f.ring_seconds || 20))),
+  });
+  return c.redirect(`/dashboard/settings?p=${p.slug}#missed`);
+});
+
+dashboardRoutes.post("/dashboard/settings/missed/sms", async (c) => {
+  const p = current(c)!;
+  if (p.owner_phone && p.at_number) await sendSms(p.owner_phone, forwardingSms(p), p.id, "setup");
+  return c.redirect(`/dashboard/settings?p=${p.slug}#missed`);
 });
 
 dashboardRoutes.post("/dashboard/settings/property", async (c) => {

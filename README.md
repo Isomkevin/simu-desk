@@ -77,6 +77,17 @@ The dashboard's **Setup** page shows every URL with your webhook secret already 
 3. **SMS**: uses `AT_USERNAME` + `AT_API_KEY`. Without a key, messages are logged as `dry-run` on the dashboard.
 4. **M-Pesa**: `MPESA_MODE=demo` simulates the deposit (shown as *demo paid*). Use `MPESA_MODE=daraja` with sandbox or production Daraja credentials for a real STK push.
 
+## Missed calls: Simu Desk picks up
+
+Guests keep calling the owner's usual number. If the owner doesn't answer, is busy or has their phone off, the phone network forwards the call to the Simu Desk number. The AI answers as the owner's assistant: *"Wanjiku can't pick up right now, I'm the lodge's assistant"*. It can book a room or take a message for the owner.
+
+1. **Lodge & rooms → Missed calls**: tick *The owner's phone forwards missed calls* and choose how long it rings (20 s by default).
+2. On the owner's phone, dial the codes shown there once. These are standard GSM codes, e.g. `**61*+2547…*11*20#` for no answer, `**67*…#` for busy and `**62*…#` for switched off. `##002#` turns forwarding off. The owner can also get the codes from the USSD menu (option 7) or with **Text these codes to the owner**.
+
+**Automatic ring-backs.** If a guest hangs up before speaking, the call drops, or it never reaches the AI, Simu Desk calls them back from the lodge number about 45 s later (`CALLBACK_DELAY_SECONDS`). It opens with *"this is Kijani Lakeview Cottages returning your call"*. If they don't answer, they get a "sorry we missed your call" SMS. There's at most one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's own number. Ring-backs go through the realtime SIP agent when it's registered.
+
+Two safeguards against loops: when forwarding is on, *transfer to owner* and *AI desk off* send the owner an SMS asking them to call back instead of dialling the owner's phone, which would bounce straight back to Simu Desk.
+
 ## Turn on realtime voice (AT SIP)
 
 1. In the AT dashboard, open **Voice → SIP phones** and copy one SIP phone's username, password and SIP domain.
@@ -98,7 +109,7 @@ Troubleshooting: if registration fails, first register the same SIP phone in Zoi
 | Speech | Gemini TTS renders natural Swahili/English to an 8 kHz WAV and serves it with `<Play>`. `VOICE_TTS=say` falls back to AT `<Say>`. |
 | Booking | `hold_booking` reserves inventory for 20 minutes. Then `<GetDigits>`: **1** confirms (STK push + SMS), **2** releases the hold. Saying "yes" also works. |
 | Transfer | Complaints, groups, discounts or emergencies are passed to the owner with `<Dial>`. |
-| Hang-up | AT posts `isActive=0`. Duration and cost are saved, Gemini writes a one-line summary, and the owner gets it by SMS. |
+| Hang-up | AT posts `isActive=0`. Duration and cost are saved, Gemini writes a one-line summary, and the owner gets it by SMS. If the guest never spoke, a ring-back is scheduled. |
 
 ## Voice providers (no lock-in)
 
