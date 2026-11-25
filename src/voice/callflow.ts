@@ -80,13 +80,17 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
   }
 
   let call = calls.bySession(sessionId);
-  const property = call ? properties.byId(call.property_id) : properties.forNumber(ev.destination);
+  // Inbound: guest → lodge number. Outbound (e.g. `bun run doctor --call`): lodge number → guest. Match either way.
+  const property = call
+    ? properties.byId(call.property_id)
+    : properties.byNumber(ev.destination) ?? properties.byNumber(ev.caller) ?? properties.forNumber(ev.destination);
   if (!property) return response(Say("This number is not set up yet. Please try again later."));
+  const guestPhone = property.at_number && property.at_number === ev.caller ? ev.destination : ev.caller;
 
   // ── New call ───────────────────────────────────────────────────
   if (!call) {
-    call = calls.start(sessionId, property.id, ev.caller, ev.provider, "turn");
-    log.info(`📞 ${ev.provider} call ${sessionId} from ${ev.caller} to ${property.name}`);
+    call = calls.start(sessionId, property.id, guestPhone, ev.provider, "turn");
+    log.info(`📞 ${ev.provider} ${ev.direction.toLowerCase()} call ${sessionId}: guest ${guestPhone} ↔ ${property.name}`);
     if (!property.ai_enabled) {
       calls.setMode(sessionId, "forwarded");
       calls.appendLine(sessionId, "system", "AI desk is off — forwarded to owner.");
@@ -97,7 +101,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     if (ev.provider === "africastalking" && sipReady()) {
       // Full-duplex path: hand the call to Simu Desk's built-in SIP phone (Gemini Live over RTP).
       calls.setMode(sessionId, "realtime-sip");
-      expectSipCall({ sessionId, caller: ev.caller, propertyId: property.id });
+      expectSipCall({ sessionId, caller: guestPhone, propertyId: property.id });
       return response(Dial(sipAddress(), { callerId: property.at_number || undefined }));
     }
     if (config.voice.sipAgent && ev.provider === "africastalking") {
@@ -105,7 +109,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       calls.setMode(sessionId, "realtime-sip");
       return response(Dial(config.voice.sipAgent, { callerId: property.at_number || undefined }));
     }
-    const session = getSession(sessionId, property, ev.caller, "phone");
+    const session = getSession(sessionId, property, guestPhone, "phone");
     const hello = openingLine(session);
     calls.appendLine(sessionId, "agent", hello);
     return response(...listen(ev.provider, [await speak(hello)]));

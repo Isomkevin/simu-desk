@@ -9,7 +9,9 @@
     "start": "bun src/server.ts",
     "seed": "bun src/seed.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "doctor": "bun scripts/doctor.ts",
+    "e2e": "bun scripts/e2e.ts"
   },
   "dependencies": {
     "hono": "^4.13.22"

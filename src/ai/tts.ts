@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { config } from "../config";
 import { b64ToBytes, bytesToInt16, int16ToBytes, pcm16ToWav, resample } from "../lib/audio";
 import { log } from "../lib/util";
-import { generateContent } from "./gemini";
+import { generateWithFallback } from "./gemini";
 
 export const mediaDir = join(dirname(config.databasePath === ":memory:" ? "./data/x" : config.databasePath), "media");
 mkdirSync(mediaDir, { recursive: true });
@@ -24,8 +24,8 @@ export async function synthesize(text: string): Promise<string | null> {
   if (inflight.has(id)) return inflight.get(id)!;
   const job = (async () => {
     try {
-      const res = await generateContent(
-        config.ai.ttsModel,
+      const res = await generateWithFallback(
+        "tts",
         {
           contents: [
             {

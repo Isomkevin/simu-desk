@@ -6,6 +6,11 @@ export const properties = {
   all: () => db.query<Property, []>("SELECT * FROM properties ORDER BY id").all(),
   byId: (id: number) => db.query<Property, [number]>("SELECT * FROM properties WHERE id = ?").get(id) ?? null,
   bySlug: (slug: string) => db.query<Property, [string]>("SELECT * FROM properties WHERE slug = ?").get(slug) ?? null,
+  /** Exact match on the lodge's phone number. */
+  byNumber(number: string): Property | null {
+    const n = normalizePhone(number);
+    return n ? (db.query<Property, [string]>("SELECT * FROM properties WHERE at_number = ?").get(n) ?? null) : null;
+  },
   /** Finds the lodge a call was made to. Falls back to the first property so a single-lodge install always answers. */
   forNumber(number: string): Property | null {
     const n = normalizePhone(number);

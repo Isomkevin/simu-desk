@@ -7,6 +7,10 @@ const flag = (key: string, fallback = false): boolean => {
   if (!v) return fallback;
   return ["1", "true", "yes", "on"].includes(v.toLowerCase());
 };
+const list = (key: string, fallback: string[]): string[] => {
+  const v = env(key);
+  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : fallback;
+};
 const num = (key: string, fallback: number): number => {
   const v = Number(env(key));
   return Number.isFinite(v) && env(key) !== "" ? v : fallback;
@@ -29,6 +33,10 @@ export const config = {
     phoneNumber: env("AT_PHONE_NUMBER"),
     smsSenderId: env("AT_SMS_SENDER_ID"),
     ussdServiceCode: env("AT_USSD_CODE", "*384*1234#"),
+    /** API hosts (override only for testing). */
+    smsUrl: env("AT_SMS_URL"),
+    voiceApiBase: env("AT_VOICE_API_BASE", "https://voice.africastalking.com"),
+    userApiBase: env("AT_USER_API_BASE"),
     get sandbox() {
       return config.at.username === "sandbox";
     },
@@ -36,13 +44,23 @@ export const config = {
 
   ai: {
     geminiApiKey: env("GEMINI_API_KEY"),
+    /** REST base URL (override only for testing). */
+    apiBase: env("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta"),
     /** Model that listens to the caller's recorded turn and decides what to say / which tool to call. */
     agentModel: env("GEMINI_AGENT_MODEL", "gemini-2.5-flash"),
     /** Cheap model for transcripts and call summaries. */
     utilityModel: env("GEMINI_UTILITY_MODEL", "gemini-2.5-flash-lite"),
-    ttsModel: env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+    // Gemini 2.5 TTS and 2.5/3.1 Live previews were scheduled for shutdown on 17 Nov 2026 → 3.8 models by default.
+    ttsModel: env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
     ttsVoice: env("GEMINI_TTS_VOICE", "Kore"),
-    liveModel: env("GEMINI_LIVE_MODEL", "gemini-2.5-flash-native-audio-preview-12-2025"),
+    liveModel: env("GEMINI_LIVE_MODEL", "gemini-3.8-live"),
+    /** Tried in order when a model is unavailable (404 / not found / retired). */
+    fallbacks: {
+      agent: list("GEMINI_AGENT_FALLBACKS", ["gemini-3.8-flash", "gemini-3.5-flash-lite"]),
+      utility: list("GEMINI_UTILITY_FALLBACKS", ["gemini-3.5-flash-lite", "gemini-3.8-flash"]),
+      tts: list("GEMINI_TTS_FALLBACKS", ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]),
+      live: list("GEMINI_LIVE_FALLBACKS", ["gemini-3.8-live", "gemini-3.1-flash-live-preview"]),
+    },
     liveVoice: env("GEMINI_LIVE_VOICE", "Kore"),
   },
 

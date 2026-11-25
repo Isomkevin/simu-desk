@@ -43,7 +43,8 @@ Owner ──web───► /dashboard: live bookings, transcripts, SMS log, roo
 bun install
 cp .env.example .env        # fill in PUBLIC_BASE_URL, AT_*, GEMINI_API_KEY at minimum
 bun run dev                 # http://localhost:3000/dashboard  (user: owner, password: DASHBOARD_PASSWORD)
-bun test                    # booking engine, full AT call flow, USSD
+bun test                    # unit + integration tests
+bun run e2e                 # full end-to-end run against the real server process
 ```
 
 On first boot an empty database is seeded with a demo lodge, **Kijani Lakeview Cottages** in Naivasha, with three room types and ten FAQs. It is mapped to `AT_PHONE_NUMBER` with `DEMO_OWNER_PHONE` as the owner. Edit everything under **Lodge & rooms**.
@@ -54,6 +55,18 @@ Expose the app over HTTPS so Africa's Talking can reach it:
 cloudflared tunnel --url http://localhost:3000     # or: ngrok http 3000
 # then set PUBLIC_BASE_URL to the https URL and restart
 ```
+
+## Check everything before a live call
+
+```bash
+bun run e2e        # whole system, no credentials needed: boots the real server and drives it like AT, a guest,
+                   # the owner and Gemini would (turn-based call, realtime SIP call, M-Pesa, SMS, USSD, dashboard)
+bun run doctor     # YOUR setup, with real credentials: Gemini (agent, voice, Live), AT account + balance,
+                   # public URL, SIP registration, UDP/STUN media path, M-Pesa
+bun run doctor --call +2547XXXXXXXX   # AT rings that phone from your AT number. Answer it and talk to Simu Desk.
+```
+
+Gemini models: the defaults are `gemini-2.5-flash` (agent), `gemini-3.8-flash-tts` (voice) and `gemini-3.8-live` (realtime). Each has fallbacks (`GEMINI_*_FALLBACKS`), so a retired or unavailable model is skipped automatically. The doctor reports which model actually answered.
 
 ## Connect Africa's Talking
 

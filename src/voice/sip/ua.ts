@@ -127,6 +127,16 @@ export class SipUserAgent {
     await this.register();
   }
 
+  /** Remove our registration (Expires: 0) — used by the doctor so it never steals the live server's binding. */
+  async unregister() {
+    const saved = this.opts.expires;
+    this.opts.expires = 0;
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    await this.register().catch(() => {});
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.opts.expires = saved;
+  }
+
   stop() {
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     if (this.keepAlive) clearInterval(this.keepAlive);

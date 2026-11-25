@@ -5,16 +5,17 @@ import { config } from "../config";
 import type { Property } from "../db";
 import { calls } from "../repo";
 import { log } from "../lib/util";
-import { firstContent, generateContent, quickText, textOf, type GeminiContent, type GenerateRequest, type GenerateResponse } from "./gemini";
+import { firstContent, generateWithFallback, quickText, textOf, type GeminiContent, type GenerateRequest, type GenerateResponse } from "./gemini";
 import { greeting, systemPrompt } from "./prompt";
 import { executeTool, toolDeclarations, type AgentContext, type Channel } from "./tools";
 
 type ModelCaller = (model: string, body: GenerateRequest) => Promise<GenerateResponse>;
-let callModel: ModelCaller = (model, body) => generateContent(model, body, { timeoutMs: 25_000 });
+const defaultCaller: ModelCaller = (_model, body) => generateWithFallback("agent", body, { timeoutMs: 25_000 });
+let callModel: ModelCaller = defaultCaller;
 
 /** Tests swap in a scripted model. */
 export function setModelCaller(fn: ModelCaller | null) {
-  callModel = fn ?? ((model, body) => generateContent(model, body, { timeoutMs: 25_000 }));
+  callModel = fn ?? defaultCaller;
 }
 
 interface Session {
@@ -88,7 +89,8 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
       temperature: 0.4,
       maxOutputTokens: 600,
       // Phone turns need speed: switch thinking off on 2.5 models (3.x models manage thinking themselves).
-      ...(config.ai.agentModel.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      // (dropped automatically for non-2.5 fallback models).
+      thinkingConfig: { thinkingBudget: 0 },
     },
   });
 

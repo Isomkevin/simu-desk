@@ -4,7 +4,8 @@ import { db, nowIso, type MessageRecord } from "../db";
 import { log, normalizePhone } from "../lib/util";
 
 const smsUrl = () =>
-  config.at.sandbox ? "https://api.sandbox.africastalking.com/version1/messaging" : "https://api.africastalking.com/version1/messaging";
+  config.at.smsUrl ||
+  (config.at.sandbox ? "https://api.sandbox.africastalking.com/version1/messaging" : "https://api.africastalking.com/version1/messaging");
 
 export async function sendSms(to: string, message: string, propertyId: number | null = null, kind = "sms"): Promise<MessageRecord> {
   const phone = normalizePhone(to);

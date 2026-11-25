@@ -34,9 +34,16 @@ export interface GenerateResponse {
   error?: { message: string };
 }
 
-const BASE = "https://generativelanguage.googleapis.com/v1beta";
+export class GeminiError extends Error {
+  constructor(message: string, public status = 0) {
+    super(message);
+  }
+}
 
-export class GeminiError extends Error {}
+/** True when the error means "this model doesn't exist / was retired", so another model should be tried. */
+export const isModelUnavailable = (err: unknown) =>
+  err instanceof GeminiError &&
+  (err.status === 404 || /not found|not supported|is not available|deprecated|shut ?down|retired|unknown model/i.test(err.message));
 
 export async function generateContent(model: string, body: GenerateRequest, opts: { timeoutMs?: number; retries?: number } = {}) {
   if (!config.ai.geminiApiKey) throw new GeminiError("GEMINI_API_KEY is not set.");
@@ -44,7 +51,7 @@ export async function generateContent(model: string, body: GenerateRequest, opts
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const res = await fetch(`${BASE}/models/${model}:generateContent`, {
+      const res = await fetch(`${config.ai.apiBase}/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": config.ai.geminiApiKey },
         body: JSON.stringify(body),
@@ -55,11 +62,11 @@ export async function generateContent(model: string, body: GenerateRequest, opts
         const msg = json.error?.message ?? `HTTP ${res.status}`;
         // Retry only on overload / transient errors.
         if ((res.status === 429 || res.status >= 500) && attempt < retries) {
-          lastErr = new GeminiError(msg);
+          lastErr = new GeminiError(msg, res.status);
           await Bun.sleep(400 * (attempt + 1));
           continue;
         }
-        throw new GeminiError(msg);
+        throw new GeminiError(msg, res.status);
       }
       return json;
     } catch (err) {
@@ -69,6 +76,46 @@ export async function generateContent(model: string, body: GenerateRequest, opts
     }
   }
   throw lastErr instanceof Error ? lastErr : new GeminiError(String(lastErr));
+}
+
+export type ModelKind = "agent" | "utility" | "tts";
+const primary = (kind: ModelKind) =>
+  kind === "agent" ? config.ai.agentModel : kind === "utility" ? config.ai.utilityModel : config.ai.ttsModel;
+/** The model that last worked for each kind, so a retired default is skipped after the first failure. */
+const working: Partial<Record<ModelKind, string>> = {};
+
+export function modelChain(kind: ModelKind): string[] {
+  const chain = [working[kind], primary(kind), ...config.ai.fallbacks[kind]].filter((m): m is string => !!m);
+  return [...new Set(chain)];
+}
+
+/** generateContent with automatic fallback to the next configured model if one is unavailable. */
+export async function generateWithFallback(kind: ModelKind, body: GenerateRequest, opts: { timeoutMs?: number; retries?: number } = {}) {
+  let lastErr: unknown;
+  for (const model of modelChain(kind)) {
+    try {
+      const res = await generateContent(model, adaptForModel(model, body), opts);
+      if (working[kind] !== model) {
+        if (working[kind] || model !== primary(kind)) console.warn(`[gemini] using ${model} for ${kind}`);
+        working[kind] = model;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (!isModelUnavailable(err)) throw err;
+      console.warn(`[gemini] ${model} unavailable for ${kind}: ${(err as Error).message}`);
+      if (working[kind] === model) delete working[kind];
+    }
+  }
+  throw lastErr;
+}
+
+/** thinkingBudget is a Gemini 2.5 setting; drop it for other model families. */
+function adaptForModel(model: string, body: GenerateRequest): GenerateRequest {
+  const gc = body.generationConfig as Record<string, unknown> | undefined;
+  if (!gc?.thinkingConfig || model.startsWith("gemini-2.5")) return body;
+  const { thinkingConfig: _drop, ...rest } = gc;
+  return { ...body, generationConfig: rest };
 }
 
 export function firstContent(res: GenerateResponse): GeminiContent {
@@ -84,8 +131,8 @@ export function textOf(content: GeminiContent): string {
 }
 
 /** One-shot text helper for summaries and transcripts. */
-export async function quickText(prompt: string, parts: GeminiPart[] = [], model = config.ai.utilityModel): Promise<string> {
-  const res = await generateContent(model, {
+export async function quickText(prompt: string, parts: GeminiPart[] = []): Promise<string> {
+  const res = await generateWithFallback("utility", {
     contents: [{ role: "user", parts: [...parts, { text: prompt }] }],
     generationConfig: { temperature: 0.2 },
   });

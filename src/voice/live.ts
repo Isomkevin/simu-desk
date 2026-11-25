@@ -54,6 +54,9 @@ export class LiveSession {
     calls.setMode(opts.sessionId, opts.mode);
   }
 
+  private models: string[] = [...new Set([config.ai.liveModel, ...config.ai.fallbacks.live])];
+  private modelIndex = 0;
+
   start() {
     if (!config.ai.geminiApiKey) {
       log.error("realtime: GEMINI_API_KEY missing");
@@ -61,19 +64,25 @@ export class LiveSession {
       return;
     }
     log.info(`🎙️ realtime ${this.opts.mode} call ${this.opts.sessionId} from ${this.opts.callerPhone} → ${this.opts.property.name}`);
+    this.connect();
+  }
+
+  private connect() {
+    const model = this.models[this.modelIndex]!;
     const ws = new WebSocket(`${liveUrl()}?key=${encodeURIComponent(config.ai.geminiApiKey)}`);
     this.ws = ws;
     ws.onopen = () => {
       ws.send(
         JSON.stringify({
           setup: {
-            model: `models/${config.ai.liveModel}`,
+            model: `models/${model}`,
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ai.liveVoice } } },
             },
             systemInstruction: { parts: [{ text: systemPrompt(this.ctx.property, "realtime", this.ctx.callerPhone) }] },
-            tools: [{ functionDeclarations: toolDeclarations("realtime") }],
+            // BLOCKING: the agent waits for booking results before speaking (3.8 Live defaults to NON_BLOCKING).
+            tools: [{ functionDeclarations: toolDeclarations("realtime").map((d) => ({ ...d, behavior: "BLOCKING" })) }],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
           },
@@ -84,6 +93,14 @@ export class LiveSession {
     ws.onerror = (e) => log.error("gemini live error", String((e as ErrorEvent).message ?? e));
     ws.onclose = (e) => {
       log.info(`gemini live closed (${e.code}) ${e.reason ?? ""}`);
+      if (this.ws !== ws) return;
+      // Rejected before setup completed (e.g. model retired / not found): try the next live model.
+      if (!this.ready && !this.closed && this.modelIndex < this.models.length - 1) {
+        this.modelIndex++;
+        log.warn(`gemini live: ${model} unavailable (${e.code} ${e.reason ?? ""}) — trying ${this.models[this.modelIndex]}`);
+        this.connect();
+        return;
+      }
       if (!this.closed) this.opts.sink.hangup();
       this.close();
     };
