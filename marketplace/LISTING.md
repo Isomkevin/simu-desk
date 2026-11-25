@@ -1,0 +1,66 @@
+# Africa's Talking Marketplace listing: Simu Desk
+
+Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.png` (512×512) or `logo.svg`.
+
+## Basics
+
+| Field | Value |
+|---|---|
+| **Name** | Simu Desk |
+| **Slug** | `simu-desk` |
+| **AT products** | Voice, SMS, USSD |
+| **Industry tags** | Hospitality & Tourism · Booking & Reservations · Concierge Automation · Guest Payments |
+| **Container** | Built from this repo's `Dockerfile` (port 3000, health check `GET /health`) |
+
+**Short description (≤140 chars)**
+> An AI receptionist on your lodge's phone number. Answers in Swahili and English, books rooms, and collects M-Pesa deposits around the clock.
+
+**Long description**
+> Most small lodges and guesthouses in Kenya take bookings by phone, but nobody can staff a front desk around the clock. Every missed call is a booking lost to an online travel agent at 15–25% commission.
+>
+> Simu Desk answers every call on the lodge's own Africa's Talking number. It speaks natural Swahili and English, checks live availability, quotes prices, and answers guest questions about breakfast, directions and policies. It takes, changes and cancels bookings. To confirm, the guest presses 1 on the keypad. An M-Pesa deposit prompt then arrives on their phone while they are still on the call, followed by an SMS confirmation.
+>
+> The owner gets an SMS for every booking and a one-line summary of every call. They run the lodge from any phone using the USSD menu: tonight's rooms, today's arrivals, closing a room for a night, and switching the AI desk off so calls forward to them. No smartphone or data is needed. A web dashboard shows bookings, call transcripts and every SMS sent.
+>
+> Simu Desk supports multiple lodges, one number each. It needs no hotel software and is priced for a 5–15 room property.
+
+## Environment variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `PUBLIC_BASE_URL` | yes | Public HTTPS URL of the deployed container |
+| `AT_USERNAME` | yes | Africa's Talking app username |
+| `AT_API_KEY` | yes | Africa's Talking API key (SMS) |
+| `AT_PHONE_NUMBER` | yes | Voice number mapped to the app (+254…) |
+| `GEMINI_API_KEY` | yes | Google Gemini key for the AI receptionist and speech |
+| `DASHBOARD_PASSWORD` | yes | Owner dashboard password (user `owner`) |
+| `DEMO_OWNER_PHONE` | recommended | Owner phone: SMS alerts, transfers, USSD access |
+| `WEBHOOK_SECRET` | recommended | Locks webhook URLs with `?key=` |
+| `AT_USSD_CODE` | optional | Owner USSD service code |
+| `AT_SMS_SENDER_ID` | optional | Registered sender ID |
+| `MPESA_MODE` | optional | `demo` (default) or `daraja` |
+| `MPESA_ENV`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY` | for `daraja` | Daraja STK Push credentials |
+| `VOICE_TTS` | optional | `gemini` (Swahili + English voice) or `say` |
+| `VOICE_SIP_AGENT` | optional | SIP address of a realtime media bridge |
+| `SAUTIKIT_ENABLED`, `SAUTIKIT_API_KEY`, `SAUTIKIT_MODE` | optional | SautiKit as an extra voice provider |
+
+## Database / storage
+
+- **SQLite** at `DATABASE_PATH` (default `/data/simu-desk.sqlite`). Mount a **persistent volume at `/data`**, which also holds the cached speech audio (`/data/media`).
+- No external database is required.
+
+## Callback URLs (shown on the dashboard **Setup** page)
+
+- Voice callback: `{PUBLIC_BASE_URL}/voice/africastalking`
+- USSD callback: `{PUBLIC_BASE_URL}/ussd`
+- M-Pesa STK callback: `{PUBLIC_BASE_URL}/payments/mpesa/callback` (set automatically)
+
+## Pricing plans
+
+| Plan | Currency | Amount | Frequency | Description |
+|---|---|---|---|---|
+| **Lodge** | KES | 2,500 | Monthly | One lodge, one number, up to 300 AI-answered minutes, unlimited bookings, owner SMS and USSD. Voice and SMS usage billed at Africa's Talking rates. |
+| **Lodge Plus** | KES | 4,500 | Monthly | Up to 3 lodges, 1,000 AI minutes, M-Pesa deposits via your own Daraja shortcode, priority support. |
+| **Pay as you go** | KES | 8 | Per AI-answered minute | No monthly fee. Pay only for minutes the AI desk answers. |
+
+> Why it pays: one recovered direct booking a month (≈ KES 9,000 at a Lake View Cottage rate) covers the Lodge plan several times over, before counting the 15–25% OTA commission avoided.

@@ -1,0 +1,103 @@
+// Central configuration. Every value comes from the environment so the same
+// image runs on a laptop, a VPS, or the Africa's Talking Marketplace.
+
+const env = (key: string, fallback = ""): string => (process.env[key] ?? fallback).trim();
+const flag = (key: string, fallback = false): boolean => {
+  const v = env(key);
+  if (!v) return fallback;
+  return ["1", "true", "yes", "on"].includes(v.toLowerCase());
+};
+const num = (key: string, fallback: number): number => {
+  const v = Number(env(key));
+  return Number.isFinite(v) && env(key) !== "" ? v : fallback;
+};
+
+export const config = {
+  port: num("PORT", 3000),
+  /** Public HTTPS base URL that Africa's Talking / SautiKit can reach, e.g. https://simu.example.com */
+  publicBaseUrl: env("PUBLIC_BASE_URL", `http://localhost:${env("PORT", "3000")}`).replace(/\/+$/, ""),
+  databasePath: env("DATABASE_PATH", "./data/simu-desk.sqlite"),
+  /** Optional shared secret appended to webhook URLs as ?key=... and checked on every callback. */
+  webhookSecret: env("WEBHOOK_SECRET"),
+  dashboardPassword: env("DASHBOARD_PASSWORD", "simu-desk"),
+  timezone: env("TZ_PROPERTY", "Africa/Nairobi"),
+
+  at: {
+    username: env("AT_USERNAME", "sandbox"),
+    apiKey: env("AT_API_KEY"),
+    /** The Africa's Talking voice number mapped to this app, in +254... format. Used by the demo seed. */
+    phoneNumber: env("AT_PHONE_NUMBER"),
+    smsSenderId: env("AT_SMS_SENDER_ID"),
+    ussdServiceCode: env("AT_USSD_CODE", "*384*1234#"),
+    get sandbox() {
+      return config.at.username === "sandbox";
+    },
+  },
+
+  ai: {
+    geminiApiKey: env("GEMINI_API_KEY"),
+    /** Model that listens to the caller's recorded turn and decides what to say / which tool to call. */
+    agentModel: env("GEMINI_AGENT_MODEL", "gemini-2.5-flash"),
+    /** Cheap model for transcripts and call summaries. */
+    utilityModel: env("GEMINI_UTILITY_MODEL", "gemini-2.5-flash-lite"),
+    ttsModel: env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts"),
+    ttsVoice: env("GEMINI_TTS_VOICE", "Kore"),
+    liveModel: env("GEMINI_LIVE_MODEL", "gemini-2.5-flash-native-audio-preview-12-2025"),
+    liveVoice: env("GEMINI_LIVE_VOICE", "Kore"),
+  },
+
+  voice: {
+    /**
+     * How the agent speaks on turn-based calls:
+     *  - "gemini": natural Gemini TTS audio played with <Play> (Swahili + English)
+     *  - "say": the voice provider's built-in <Say> (fastest, English only)
+     */
+    tts: env("VOICE_TTS", "gemini") as "gemini" | "say",
+    sayVoice: env("VOICE_SAY_VOICE", "woman"),
+    /** Seconds of silence that end a caller's turn. */
+    turnSilenceSeconds: num("VOICE_TURN_SILENCE", 2),
+    maxTurnSeconds: num("VOICE_MAX_TURN_SECONDS", 25),
+    /**
+     * Optional SIP address of a realtime agent (FreeSWITCH/Asterisk bridged to /realtime).
+     * When set, inbound calls are dialled to it for full-duplex conversation; the turn-based
+     * flow remains the automatic fallback.
+     */
+    sipAgent: env("VOICE_SIP_AGENT"),
+  },
+
+  sautikit: {
+    enabled: flag("SAUTIKIT_ENABLED"),
+    apiKey: env("SAUTIKIT_API_KEY"),
+    /** "turn" = same AT-style XML Record/Play flow (default, known-good); "stream" = full-duplex AI via the Stream action. */
+    mode: env("SAUTIKIT_MODE", "turn") as "stream" | "turn",
+    streamSampleRate: num("SAUTIKIT_STREAM_RATE", 16000),
+  },
+
+  mpesa: {
+    /** "daraja" sends real STK pushes; "demo" marks deposits as paid after a short delay. */
+    mode: env("MPESA_MODE", "demo") as "daraja" | "demo",
+    environment: env("MPESA_ENV", "sandbox") as "sandbox" | "production",
+    consumerKey: env("MPESA_CONSUMER_KEY"),
+    consumerSecret: env("MPESA_CONSUMER_SECRET"),
+    shortcode: env("MPESA_SHORTCODE", "174379"),
+    passkey: env("MPESA_PASSKEY"),
+    get baseUrl() {
+      return config.mpesa.environment === "production"
+        ? "https://api.safaricom.co.ke"
+        : "https://sandbox.safaricom.co.ke";
+    },
+  },
+
+  /** Minutes a booking is held while the guest confirms and pays the deposit. */
+  holdMinutes: num("BOOKING_HOLD_MINUTES", 20),
+};
+
+export type Config = typeof config;
+
+/** Builds an absolute webhook URL, carrying the shared secret when one is configured. */
+export function webhookUrl(path: string, params: Record<string, string> = {}): string {
+  const url = new URL(path, config.publicBaseUrl + "/");
+  if (config.webhookSecret) url.searchParams.set("key", config.webhookSecret);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  return url.toString();
+}

@@ -1,0 +1,46 @@
+// Africa's Talking SMS. Every message is logged to the `messages` table so the dashboard shows what went out.
+import { config } from "../config";
+import { db, nowIso, type MessageRecord } from "../db";
+import { log, normalizePhone } from "../lib/util";
+
+const smsUrl = () =>
+  config.at.sandbox ? "https://api.sandbox.africastalking.com/version1/messaging" : "https://api.africastalking.com/version1/messaging";
+
+export async function sendSms(to: string, message: string, propertyId: number | null = null, kind = "sms"): Promise<MessageRecord> {
+  const phone = normalizePhone(to);
+  const r = db
+    .query("INSERT INTO messages (property_id, to_phone, body, kind, status, created_at) VALUES (?, ?, ?, ?, 'queued', ?)")
+    .run(propertyId, phone, message, kind, nowIso());
+  const id = Number(r.lastInsertRowid);
+  let status = "dry-run";
+  let ref = "";
+  if (!phone) status = "no-recipient";
+  else if (config.at.apiKey) {
+    try {
+      const body = new URLSearchParams({ username: config.at.username, to: phone, message });
+      if (config.at.smsSenderId) body.set("from", config.at.smsSenderId);
+      const res = await fetch(smsUrl(), {
+        method: "POST",
+        headers: { apiKey: config.at.apiKey, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      });
+      const json: any = await res.json().catch(() => ({}));
+      const recipient = json?.SMSMessageData?.Recipients?.[0];
+      status = recipient?.status ?? (res.ok ? "sent" : `error ${res.status}`);
+      ref = recipient?.messageId ?? json?.SMSMessageData?.Message ?? "";
+    } catch (err) {
+      status = "error";
+      log.error("SMS send failed", err);
+    }
+  } else {
+    log.info(`SMS (dry-run, no AT_API_KEY) to ${phone}: ${message}`);
+  }
+  db.query("UPDATE messages SET status = ?, provider_ref = ? WHERE id = ?").run(status, String(ref), id);
+  return db.query<MessageRecord, [number]>("SELECT * FROM messages WHERE id = ?").get(id)!;
+}
+
+export const recentMessages = (propertyId: number, limit = 30) =>
+  db
+    .query<MessageRecord, [number, number]>("SELECT * FROM messages WHERE property_id = ? ORDER BY id DESC LIMIT ?")
+    .all(propertyId, limit);

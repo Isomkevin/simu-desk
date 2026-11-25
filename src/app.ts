@@ -1,0 +1,113 @@
+// HTTP routes. Exported separately from server.ts so tests can call app.fetch() directly.
+import { Hono } from "hono";
+import { basicAuth } from "hono/basic-auth";
+import { existsSync } from "node:fs";
+import { config } from "./config";
+import { readBody, normalizeVoiceEvent, type VoiceProvider } from "./voice/inbound";
+import { handleVoice } from "./voice/callflow";
+import { streamActions, verifySautikitSignature, wantsStream } from "./voice/sautikit";
+import { handleUssd } from "./channels/ussd";
+import { parseStkCallback } from "./payments/mpesa";
+import { handlePaymentResult } from "./flows";
+import { mediaPath } from "./ai/tts";
+import { getSession, openingLine, runTurn } from "./ai/agent";
+import { calls, properties } from "./repo";
+import { log, normalizePhone } from "./lib/util";
+import { dashboardRoutes } from "./web/dashboard";
+
+export const app = new Hono();
+
+// ── Webhook guard: when WEBHOOK_SECRET is set, provider callbacks must carry ?key=<secret> ──
+const requireWebhookKey = async (c: any, next: () => Promise<void>) => {
+  if (config.webhookSecret && c.req.query("key") !== config.webhookSecret) return c.text("forbidden", 403);
+  await next();
+};
+
+app.get("/health", (c) => c.json({ ok: true, service: "simu-desk", properties: properties.all().length }));
+
+// ── Voice: Africa's Talking (primary) and SautiKit (optional), same flow ──
+app.post("/voice/:provider/:kind?", requireWebhookKey, async (c) => {
+  const provider = (c.req.param("provider") === "sautikit" ? "sautikit" : "africastalking") as VoiceProvider;
+  if (provider === "sautikit" && !config.sautikit.enabled) return c.text("SautiKit is not enabled", 404);
+  const kind = c.req.param("kind") ?? "call";
+  let req = c.req.raw;
+  if (provider === "sautikit" && process.env.SAUTIKIT_WEBHOOK_SECRET) {
+    const raw = await req.clone().text();
+    if (!verifySautikitSignature(raw, req.headers.get("x-sautikit-signature"))) return c.text("bad signature", 401);
+  }
+  const body = await readBody(req);
+  const ev = normalizeVoiceEvent(provider, body);
+  if (wantsStream(ev)) {
+    const prop = properties.forNumber(ev.destination);
+    if (prop) calls.start(ev.sessionId, prop.id, ev.caller, "sautikit", "realtime");
+    return c.json(streamActions(ev));
+  }
+  try {
+    const xml = await handleVoice(kind, ev, c.req.query());
+    return c.body(xml, 200, { "Content-Type": "application/xml" });
+  } catch (err) {
+    log.error("voice handler failed", err);
+    return c.body(
+      `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, we are having a technical problem. Please call again in a few minutes.</Say></Response>`,
+      200,
+      { "Content-Type": "application/xml" },
+    );
+  }
+});
+
+// Voice events callback (AT "events callback URL"): just acknowledge; call end is handled on isActive=0.
+app.post("/voice-events", requireWebhookKey, async (c) => {
+  const ev = normalizeVoiceEvent("africastalking", await readBody(c.req.raw));
+  if (!ev.isActive && ev.sessionId && calls.bySession(ev.sessionId)) calls.end(ev.sessionId, { duration: ev.durationSeconds, cost: ev.cost });
+  return c.text("ok");
+});
+
+// ── Owner USSD ──
+app.post("/ussd", requireWebhookKey, async (c) => {
+  const body = await readBody(c.req.raw);
+  const reply = handleUssd({ phoneNumber: body.phoneNumber ?? "", text: body.text ?? "" });
+  return c.text(reply);
+});
+
+// ── M-Pesa STK callback ──
+app.post("/payments/mpesa/callback", requireWebhookKey, async (c) => {
+  const payload = await c.req.json().catch(() => null);
+  const cb = parseStkCallback(payload);
+  if (cb) await handlePaymentResult(cb);
+  return c.json({ ResultCode: 0, ResultDesc: "Accepted" });
+});
+
+// ── Generated speech for <Play> ──
+app.get("/media/:id", async (c) => {
+  const path = mediaPath(c.req.param("id"));
+  if (!existsSync(path)) return c.text("not found", 404);
+  return new Response(Bun.file(path), { headers: { "Content-Type": "audio/wav", "Cache-Control": "public, max-age=86400" } });
+});
+
+// ── Dashboard + web test console (password protected) ──
+const auth = basicAuth({ username: "owner", password: config.dashboardPassword });
+app.use("/dashboard/*", auth);
+app.use("/dashboard", auth);
+app.use("/api/*", auth);
+
+app.post("/api/console", async (c) => {
+  const { sessionId, message, slug, caller } = (await c.req.json()) as { sessionId: string; message?: string; slug?: string; caller?: string };
+  const property = (slug && properties.bySlug(slug)) || properties.all()[0];
+  if (!property) return c.json({ error: "No property configured" }, 400);
+  const id = `web-${sessionId}`;
+  const phone = normalizePhone(caller) || "+254700000000";
+  calls.start(id, property.id, phone, "web-console", "web");
+  const session = getSession(id, property, phone, "web");
+  if (!message) {
+    const hello = openingLine(session);
+    if (!calls.transcript(calls.bySession(id)!).length) calls.appendLine(id, "agent", hello);
+    return c.json({ reply: hello });
+  }
+  const result = await runTurn(session, { text: message });
+  if (result.action?.type === "hangup") calls.end(id, {});
+  return c.json({ reply: result.reply, action: result.action ?? null });
+});
+
+app.route("/", dashboardRoutes);
+
+app.notFound((c) => c.text("Simu Desk: not found", 404));

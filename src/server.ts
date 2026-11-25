@@ -1,0 +1,36 @@
+import { app } from "./app";
+import { config } from "./config";
+import { properties } from "./repo";
+import { seedDemo } from "./seed";
+import { prewarmVoice } from "./voice/callflow";
+import { realtimeHandlers, type RealtimeData } from "./voice/realtime";
+import { expireStaleHolds } from "./booking";
+import { log } from "./lib/util";
+
+if (!properties.all().length && process.env.SEED_DEMO !== "false") {
+  seedDemo();
+  log.info("Seeded demo lodge: Kijani Lakeview Cottages");
+}
+
+const server = Bun.serve<RealtimeData>({
+  port: config.port,
+  idleTimeout: 60,
+  fetch(req, srv) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith("/realtime/")) {
+      if (config.webhookSecret && url.searchParams.get("key") !== config.webhookSecret) return new Response("forbidden", { status: 403 });
+      const provider = url.pathname.split("/")[2] || "stream";
+      const ok = srv.upgrade(req, { data: { provider, query: Object.fromEntries(url.searchParams) } });
+      return ok ? undefined : new Response("WebSocket upgrade required", { status: 426 });
+    }
+    return app.fetch(req, srv);
+  },
+  websocket: { ...realtimeHandlers, maxPayloadLength: 1 << 20 },
+});
+
+setInterval(() => expireStaleHolds(), 60_000);
+prewarmVoice().catch(() => {});
+
+log.info(`Simu Desk listening on :${server.port} — dashboard ${config.publicBaseUrl}/dashboard (user "owner")`);
+if (!config.ai.geminiApiKey) log.warn("GEMINI_API_KEY is not set — the AI receptionist cannot answer until it is.");
+if (!config.at.apiKey) log.warn("AT_API_KEY is not set — SMS will be logged but not sent.");

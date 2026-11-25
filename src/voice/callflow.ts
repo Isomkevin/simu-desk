@@ -1,0 +1,226 @@
+// Turn-based phone conversation over Africa's Talking voice XML (also served to SautiKit, which accepts AT XML).
+//
+//   call in ─► greeting + <Record>  ─► guest speaks ─► recordingUrl ─► Gemini hears audio + calls booking tools
+//        ◄── <Play reply> + <Record> ◄── Gemini TTS ◄──────────────────────┘
+//   hold placed ─► <GetDigits> "press 1 to confirm, 2 to change" ─► M-Pesa STK push + SMS
+//
+// While Gemini thinks, the caller hears a short filler and AT follows a <Redirect> that waits for the answer,
+// so there is no dead air.
+import { config, webhookUrl } from "../config";
+import { cancelBooking, getBooking } from "../booking";
+import { calls, properties } from "../repo";
+import { dropSession, getSession, openingLine, runTurn, summarizeCall, type TurnResult } from "../ai/agent";
+import { synthesize } from "../ai/tts";
+import { greeting } from "../ai/prompt";
+import { finalizeBooking, sendOwnerCallSummary } from "../flows";
+import { log } from "../lib/util";
+import type { VoiceEvent, VoiceProvider } from "./inbound";
+import { Dial, GetDigits, Play, Record, Redirect, Say, Speak, response, type Action } from "./xml";
+
+const FILLERS = ["Mmh, sawa.", "Okay.", "Alright, sawa."];
+const MAX_SILENT_TURNS = 2;
+
+interface CallState {
+  silentTurns: number;
+  turns: number;
+  pending?: Promise<string>;
+}
+const state = new Map<string, CallState>();
+const st = (id: string) => {
+  let s = state.get(id);
+  if (!s) state.set(id, (s = { silentTurns: 0, turns: 0 }));
+  return s;
+};
+
+const mediaUrl = (id: string | null) => (id ? `${config.publicBaseUrl}/media/${id}` : null);
+
+async function speak(text: string): Promise<Action> {
+  return Speak(text, mediaUrl(await synthesize(text)), config.voice.sayVoice);
+}
+
+const route = (provider: VoiceProvider, kind: string, params: Record<string, string> = {}) =>
+  webhookUrl(`/voice/${provider}/${kind}`, params);
+
+/** Listen for the guest's next turn. Whatever we say is nested inside <Record> as its prompt (AT style). */
+function listen(provider: VoiceProvider, before: Action[] = []): Action[] {
+  return [
+    Record(before, {
+      finishOnKey: "#",
+      maxLength: config.voice.maxTurnSeconds,
+      timeout: config.voice.turnSilenceSeconds,
+      trimSilence: true,
+      playBeep: false,
+      callbackUrl: route(provider, "turn"),
+    }),
+  ];
+}
+
+/** Warm the TTS cache for fixed phrases so the first call is snappy. */
+export async function prewarmVoice() {
+  const phrases = [...FILLERS, "Press 1 to confirm, or 2 to change. Bonyeza 1 kuthibitisha, au 2 kubadilisha.", "Or just say yes to confirm. Unaweza pia kusema ndiyo."];
+  for (const p of properties.all()) phrases.push(greeting(p));
+  await Promise.allSettled(phrases.map((p) => synthesize(p)));
+}
+
+export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<string, string>): Promise<string> {
+  const sessionId = ev.sessionId || query.session || "";
+  if (!sessionId) return response(Say("Sorry, something went wrong. Please call again."));
+
+  // ── Call finished ──────────────────────────────────────────────
+  if (!ev.isActive) {
+    if (calls.bySession(sessionId)) {
+      calls.end(sessionId, { duration: ev.durationSeconds, cost: ev.cost });
+      state.delete(sessionId);
+      sendOwnerCallSummary(sessionId, summarizeCall)
+        .catch((e) => log.error("owner summary", e))
+        .finally(() => dropSession(sessionId));
+    }
+    return response();
+  }
+
+  let call = calls.bySession(sessionId);
+  const property = call ? properties.byId(call.property_id) : properties.forNumber(ev.destination);
+  if (!property) return response(Say("This number is not set up yet. Please try again later."));
+
+  // ── New call ───────────────────────────────────────────────────
+  if (!call) {
+    call = calls.start(sessionId, property.id, ev.caller, ev.provider, "turn");
+    log.info(`📞 ${ev.provider} call ${sessionId} from ${ev.caller} to ${property.name}`);
+    if (!property.ai_enabled) {
+      calls.setMode(sessionId, "forwarded");
+      calls.appendLine(sessionId, "system", "AI desk is off — forwarded to owner.");
+      return property.owner_phone
+        ? response(Dial(property.owner_phone, { callerId: property.at_number || undefined }))
+        : response(Say("Thank you for calling. Please call again later."));
+    }
+    if (config.voice.sipAgent && ev.provider === "africastalking") {
+      // Full-duplex path: hand the call to the realtime SIP agent (FreeSWITCH/Asterisk → /realtime).
+      calls.setMode(sessionId, "realtime-sip");
+      return response(Dial(config.voice.sipAgent, { callerId: property.at_number || undefined }));
+    }
+    const session = getSession(sessionId, property, ev.caller, "phone");
+    const hello = openingLine(session);
+    calls.appendLine(sessionId, "agent", hello);
+    return response(...listen(ev.provider, [await speak(hello)]));
+  }
+
+  const session = getSession(sessionId, property, call.caller, "phone");
+  const s = st(sessionId);
+
+  // ── Waiting on a turn that is still being processed (after filler + Redirect) ──
+  if (kind === "next") {
+    if (!s.pending) return response(...listen(ev.provider));
+    try {
+      return await s.pending;
+    } finally {
+      s.pending = undefined;
+    }
+  }
+
+  // ── Keypad confirmation of a held booking ──────────────────────
+  if (kind === "confirm" && ev.dtmfDigits) {
+    const bookingId = Number(query.booking);
+    const digit = ev.dtmfDigits[0];
+    if (digit === "1") {
+      try {
+        const b = await finalizeBooking(bookingId);
+        session.ctx.pendingBookingId = undefined;
+        return respondWithTurn(ev.provider, session, {
+          systemNote: `Guest pressed 1. Booking ${b.ref} is CONFIRMED. M-Pesa deposit request for ${b.deposit} sent to ${b.guest_phone} and SMS confirmation sent. Tell them the reference (spell it), ask them to enter their M-Pesa PIN, and ask if there is anything else.`,
+        });
+      } catch (err) {
+        return respondWithTurn(ev.provider, session, {
+          systemNote: `Guest pressed 1 but confirmation failed: ${(err as Error).message}. Apologise and offer to check availability again.`,
+        });
+      }
+    }
+    if (digit === "2") {
+      const b = getBooking(bookingId);
+      if (b?.status === "held") cancelBooking(b.id, "guest chose to change before confirming");
+      session.ctx.pendingBookingId = undefined;
+      return respondWithTurn(ev.provider, session, {
+        systemNote: "Guest pressed 2: they want to change something. The hold was released. Ask what they would like to change.",
+      });
+    }
+  }
+
+  // ── Guest spoke (recording ready) ──────────────────────────────
+  if (ev.recordingUrl || kind === "turn") {
+    const audio = ev.recordingUrl ? await fetchRecording(ev.recordingUrl) : null;
+    if (!audio) {
+      s.silentTurns++;
+      if (s.silentTurns > MAX_SILENT_TURNS) {
+        calls.appendLine(sessionId, "agent", "(ended after silence)");
+        return response(await speak("I can't hear you, so I'll end the call now. Please call back anytime. Kwaheri!"));
+      }
+      return response(...listen(ev.provider, [await speak("Hello? Are you still there? Uko hapo?")]));
+    }
+    s.silentTurns = 0;
+    s.turns++;
+    if (s.turns > 40) return response(await speak("Let me have the owner call you back to finish this. Asante!"));
+
+    const work = buildTurnResponse(ev.provider, session, { audio });
+    if (config.voice.tts === "gemini" && config.ai.geminiApiKey) {
+      // Filler now, real answer on the redirect — hides model latency from the caller.
+      s.pending = work;
+      work.catch(() => {});
+      const filler = FILLERS[s.turns % FILLERS.length]!;
+      const fillerUrl = mediaUrl(await synthesize(filler));
+      return response(...(fillerUrl ? [Play(fillerUrl)] : []), Redirect(route(ev.provider, "next", { session: sessionId })));
+    }
+    return work;
+  }
+
+  // Anything else (e.g. GetDigits timed out with no key): keep listening.
+  return response(...listen(ev.provider));
+}
+
+async function respondWithTurn(provider: VoiceProvider, session: ReturnType<typeof getSession>, input: Parameters<typeof runTurn>[1]) {
+  return buildTurnResponse(provider, session, input);
+}
+
+async function buildTurnResponse(provider: VoiceProvider, session: ReturnType<typeof getSession>, input: Parameters<typeof runTurn>[1]): Promise<string> {
+  const result: TurnResult = await runTurn(session, input);
+  const said = await speak(result.reply);
+  const p = session.ctx.property;
+  switch (result.action?.type) {
+    case "confirm": {
+      const prompt = await speak("Press 1 to confirm, or 2 to change. Bonyeza 1 kuthibitisha, au 2 kubadilisha.");
+      return response(
+        said,
+        GetDigits([prompt], { numDigits: 1, timeout: 12, callbackUrl: route(provider, "confirm", { booking: String(result.action.bookingId) }) }),
+        // No key pressed: fall back to listening — the guest can also just say "yes".
+        ...listen(provider, [await speak("Or just say yes to confirm. Unaweza pia kusema ndiyo.")]),
+      );
+    }
+    case "transfer":
+      calls.appendLine(session.ctx.sessionId, "system", `Transferred to owner: ${result.action.reason}`);
+      return p.owner_phone
+        ? response(said, Dial(p.owner_phone, { callerId: p.at_number || undefined }))
+        : response(said, ...listen(provider));
+    case "hangup":
+      return response(said);
+    default:
+      return response(...listen(provider, [said]));
+  }
+}
+
+async function fetchRecording(url: string): Promise<{ mimeType: string; data: string } | null> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+      if (res.ok) {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (buf.byteLength < 1800) return null; // effectively silence
+        const type = res.headers.get("content-type") ?? "";
+        const mimeType = type.startsWith("audio/") ? type.split(";")[0]! : url.endsWith(".wav") ? "audio/wav" : "audio/mp3";
+        return { mimeType: mimeType === "audio/mpeg" ? "audio/mp3" : mimeType, data: Buffer.from(buf).toString("base64") };
+      }
+    } catch {
+      /* retry */
+    }
+    await Bun.sleep(350 * (attempt + 1));
+  }
+  log.warn(`could not fetch recording ${url}`);
+  return null;
+}

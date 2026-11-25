@@ -1,0 +1,227 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { config } from "./config";
+
+export interface Property {
+  id: number;
+  name: string;
+  slug: string;
+  at_number: string;
+  owner_name: string;
+  owner_phone: string;
+  location: string;
+  description: string;
+  directions: string;
+  checkin_time: string;
+  checkout_time: string;
+  deposit_percent: number;
+  currency: string;
+  ai_enabled: number;
+  created_at: string;
+}
+
+export interface RoomType {
+  id: number;
+  property_id: number;
+  name: string;
+  description: string;
+  capacity: number;
+  price_per_night: number;
+  total_units: number;
+}
+
+export type BookingStatus = "held" | "confirmed" | "cancelled" | "expired";
+export type PaymentStatus = "none" | "pending" | "paid" | "failed" | "demo_paid";
+
+export interface Booking {
+  id: number;
+  ref: string;
+  property_id: number;
+  room_type_id: number;
+  guest_name: string;
+  guest_phone: string;
+  check_in: string;
+  check_out: string;
+  units: number;
+  guests: number;
+  nights: number;
+  total: number;
+  deposit: number;
+  status: BookingStatus;
+  payment_status: PaymentStatus;
+  mpesa_checkout_id: string | null;
+  mpesa_receipt: string | null;
+  source: string;
+  call_id: number | null;
+  notes: string;
+  hold_expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Faq {
+  id: number;
+  property_id: number;
+  question: string;
+  answer: string;
+}
+
+export interface TranscriptLine {
+  role: "guest" | "agent" | "system";
+  text: string;
+  at: string;
+}
+
+export interface CallRecord {
+  id: number;
+  session_id: string;
+  property_id: number;
+  provider: string;
+  mode: string;
+  caller: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  status: string;
+  transcript: string; // JSON TranscriptLine[]
+  summary: string;
+  booking_id: number | null;
+  cost: string;
+}
+
+const SCHEMA = `
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS properties (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  at_number TEXT NOT NULL DEFAULT '',
+  owner_name TEXT NOT NULL DEFAULT '',
+  owner_phone TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  directions TEXT NOT NULL DEFAULT '',
+  checkin_time TEXT NOT NULL DEFAULT '14:00',
+  checkout_time TEXT NOT NULL DEFAULT '10:00',
+  deposit_percent INTEGER NOT NULL DEFAULT 30,
+  currency TEXT NOT NULL DEFAULT 'KES',
+  ai_enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_properties_number ON properties(at_number);
+
+CREATE TABLE IF NOT EXISTS room_types (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  capacity INTEGER NOT NULL DEFAULT 2,
+  price_per_night INTEGER NOT NULL,
+  total_units INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS inventory_blocks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_type_id INTEGER NOT NULL REFERENCES room_types(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  units_closed INTEGER NOT NULL,
+  reason TEXT NOT NULL DEFAULT 'owner',
+  UNIQUE(room_type_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL UNIQUE,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  room_type_id INTEGER NOT NULL REFERENCES room_types(id),
+  guest_name TEXT NOT NULL,
+  guest_phone TEXT NOT NULL,
+  check_in TEXT NOT NULL,
+  check_out TEXT NOT NULL,
+  units INTEGER NOT NULL DEFAULT 1,
+  guests INTEGER NOT NULL DEFAULT 1,
+  nights INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  deposit INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'held',
+  payment_status TEXT NOT NULL DEFAULT 'none',
+  mpesa_checkout_id TEXT,
+  mpesa_receipt TEXT,
+  source TEXT NOT NULL DEFAULT 'phone',
+  call_id INTEGER,
+  notes TEXT NOT NULL DEFAULT '',
+  hold_expires_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_bookings_dates ON bookings(room_type_id, check_in, check_out);
+CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings(guest_phone);
+
+CREATE TABLE IF NOT EXISTS faqs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL UNIQUE,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL DEFAULT 'africastalking',
+  mode TEXT NOT NULL DEFAULT 'turn',
+  caller TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ended_at TEXT,
+  duration_seconds INTEGER,
+  status TEXT NOT NULL DEFAULT 'active',
+  transcript TEXT NOT NULL DEFAULT '[]',
+  summary TEXT NOT NULL DEFAULT '',
+  booking_id INTEGER,
+  cost TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_calls_property ON calls(property_id, started_at);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER,
+  to_phone TEXT NOT NULL,
+  body TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'sms',
+  status TEXT NOT NULL DEFAULT 'queued',
+  provider_ref TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`;
+
+export interface MessageRecord {
+  id: number;
+  property_id: number | null;
+  to_phone: string;
+  body: string;
+  kind: string;
+  status: string;
+  provider_ref: string;
+  created_at: string;
+}
+
+function open(path: string): Database {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path, { create: true, strict: true });
+  db.exec(SCHEMA);
+  return db;
+}
+
+// `bun test` sets NODE_ENV=test: always use an in-memory database there.
+export let db = open(process.env.NODE_ENV === "test" ? ":memory:" : config.databasePath);
+
+/** Test helper: swap in a fresh database (e.g. ":memory:"). */
+export function resetDatabase(path = ":memory:"): Database {
+  db = open(path);
+  return db;
+}
+
+export const nowIso = () => new Date().toISOString();
