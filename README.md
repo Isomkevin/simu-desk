@@ -34,7 +34,7 @@ Guest ──call──► AT number ──callback──► /voice/africastalkin
      (deposit, live)            (ref + directions)        (new booking, call summary)
 
 Owner ──USSD──► /ussd: tonight's rooms · arrivals · close/reopen rooms · AI desk on/off · recent calls
-Owner ──web───► /dashboard: live bookings, transcripts, SMS log, rooms/prices/FAQs, calendar sync, test console
+Owner ──web───► /dashboard: Today, bookings, calendar, calls + transcripts, messages, receptionist, knowledge, rooms & rates, test chat
 Booking.com / Airbnb ◄──iCal──► /dashboard/integrations: imported nights come off sale; phone bookings close online
 ```
 
@@ -50,7 +50,7 @@ bun test                    # unit + integration tests
 bun run e2e                 # full end-to-end run against the real server process
 ```
 
-On first boot an empty database is seeded with a demo lodge, **Kijani Lakeview Cottages** in Naivasha, with three room types and ten FAQs. It is mapped to `AT_PHONE_NUMBER` with `DEMO_OWNER_PHONE` as the owner. Edit everything under **Lodge & rooms**.
+On first boot an empty database is seeded with a demo lodge, **Kijani Lakeview Cottages** in Naivasha, with three room types and ten FAQs. It is mapped to `AT_PHONE_NUMBER` with `DEMO_OWNER_PHONE` as the owner. Edit it under **Settings**, **Rooms & rates** and **What it knows**.
 
 Expose the app over HTTPS so Africa's Talking can reach it:
 
@@ -58,6 +58,26 @@ Expose the app over HTTPS so Africa's Talking can reach it:
 cloudflared tunnel --url http://localhost:3000     # or: ngrok http 3000
 # then set PUBLIC_BASE_URL to the https URL and restart
 ```
+
+## The owner dashboard
+
+Built for a lodge owner on a phone as much as on a laptop: a sidebar on desktop, a bottom tab bar on mobile, and side sheets that become bottom sheets on small screens. Pages refresh in place when a call, booking or payment comes in.
+
+| Page | What it's for |
+|---|---|
+| **Today** | What needs the owner (unconfirmed holds, failed deposits, double bookings, sync errors, missed guests, follow-ups), tonight's rooms as a key board, guests arriving and leaving, latest calls, ring-backs |
+| **Bookings** | Search and filter every stay; booking detail with stay, payment, the call it came from and every SMS; add a walk-in booking, change dates or room (re-priced), text the guest, cancel |
+| **Calendar** | Two weeks of free rooms per room type; pick a night for arrivals, departures and who's in; close or reopen rooms; book a night |
+| **Calls** | Every call with its outcome (booked, needs you, answered, hung up early, ring-back) and language; the conversation as a chat with the AI's actions in plain words |
+| **Messages** | Every SMS to guests and to the owner, with delivery status |
+| **Receptionist** | On/off, numbers, the exact greetings callers hear, what it does and when it hands over, voice mode, missed-call forwarding codes |
+| **What it knows** | Lodge facts and FAQ answers, a completeness check, and the exact briefing the AI reads before each call |
+| **Try it out** | Chat with the same AI as a guest would, with ready-made scenarios in English and Swahili |
+| **Rooms & rates** | Room types, rates, capacity, how many of each, the deposit rule |
+| **Connections** | Booking.com / Airbnb calendar sync per room type, and the status of Africa's Talking, Gemini, M-Pesa, realtime voice and SautiKit |
+| **Settings** / **Go-live checklist** | Lodge details, provider links, more lodges; a step-by-step checklist from first setup to live calls |
+
+No frontend framework: server-rendered HTML from Hono with one small progressive-enhancement script (sheets, confirmations, toasts, filters, live refresh). Headings use Bricolage Grotesque (SIL OFL), self-hosted in `src/web/assets`.
 
 ## Check everything before a live call
 
@@ -73,19 +93,19 @@ Gemini models: the defaults are `gemini-2.5-flash` (agent), `gemini-3.8-flash-tt
 
 ## Connect Africa's Talking
 
-The dashboard's **Setup** page shows every URL with your webhook secret already included.
+The dashboard's **Settings → Links for your phone provider** shows every URL with your webhook secret already included, each with a Copy button.
 
 1. **Voice**: Voice → Phone numbers → your number → **Callback URL** = `https://<host>/voice/africastalking`
 2. **USSD**: create a service code → callback = `https://<host>/ussd`. Dial it from the owner phone.
-3. **SMS**: uses `AT_USERNAME` + `AT_API_KEY`. Without a key, messages are logged as `dry-run` on the dashboard.
+3. **SMS**: uses `AT_USERNAME` + `AT_API_KEY`. Without a key, messages are logged on the dashboard's **Messages** page as *Logged only*.
 4. **M-Pesa**: `MPESA_MODE=demo` simulates the deposit (shown as *demo paid*). Use `MPESA_MODE=daraja` with sandbox or production Daraja credentials for a real STK push.
 
 ## Missed calls: Simu Desk picks up
 
 Guests keep calling the owner's usual number. If the owner doesn't answer, is busy or has their phone off, the phone network forwards the call to the Simu Desk number. The AI answers as the owner's assistant: *"Wanjiku can't pick up right now, I'm the lodge's assistant"*. It can book a room or take a message for the owner.
 
-1. **Lodge & rooms → Missed calls**: tick *The owner's phone forwards missed calls* and choose how long it rings (20 s by default).
-2. On the owner's phone, dial the codes shown there once. These are standard GSM codes, e.g. `**61*+2547…*11*20#` for no answer, `**67*…#` for busy and `**62*…#` for switched off. `##002#` turns forwarding off. The owner can also get the codes from the USSD menu (option 7) or with **Text these codes to the owner**.
+1. **Receptionist → Missed calls**: switch on *Catch the calls you miss on your own phone* and choose how long it rings (20 s by default).
+2. On the owner's phone, dial the codes shown there once. These are standard GSM codes, e.g. `**61*+2547…*11*20#` for no answer, `**67*…#` for busy and `**62*…#` for switched off. `##002#` turns forwarding off. The owner can also get the codes from the USSD menu (option 7) or with **Text these codes to my phone**.
 
 **Automatic ring-backs.** If a guest hangs up before speaking, the call drops, or it never reaches the AI, Simu Desk calls them back from the lodge number about 45 s later (`CALLBACK_DELAY_SECONDS`). It opens with *"this is Kijani Lakeview Cottages returning your call"*. If they don't answer, they get a "sorry we missed your call" SMS. There's at most one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's own number. Ring-backs go through the realtime SIP agent when it's registered.
 
@@ -93,12 +113,12 @@ Two safeguards against loops: when forwarding is on, *transfer to owner* and *AI
 
 ## Integrations: sync with Booking.com, Airbnb and other booking tools
 
-Most lodges also sell rooms online. Simu Desk keeps its availability in step with those channels using calendar links (iCal/.ics), which Booking.com, Airbnb, Expedia/Vrbo, Google Calendar and most booking tools support. Set it up under **Integrations** in the dashboard. Each room type has two links:
+Most lodges also sell rooms online. Simu Desk keeps its availability in step with those channels using calendar links (iCal/.ics), which Booking.com, Airbnb, Expedia/Vrbo, Google Calendar and most booking tools support. Set it up under **Connections** in the dashboard. Each room type has two links:
 
 - **Import:** paste each listing's calendar export link (Booking.com: *Rates & availability → Sync calendars*; Airbnb: *Calendar → Availability → Connect to another website*). Simu Desk downloads it every `CALENDAR_SYNC_MINUTES` (10 by default) and takes those nights off sale, so the AI never offers a room that was sold online. Each imported booking takes one room of that type for each night it covers.
 - **Export:** paste the room type's private Simu Desk link into the same screen. It lists the nights that type is sold out (phone bookings, owner closures and other channels), so rooms booked by phone close online too.
 
-If a download fails, the last good copy stays in force and the error shows on the Integrations page. When a night ends up sold twice anyway (for example, a guest booked online and by phone before the next sync), the page lists it under **Double bookings to sort out**. **New export links** replaces the private links if one leaks.
+If a download fails, the last good copy stays in force and the error shows on the Connections page and on Today. When a night ends up sold twice anyway (for example, a guest booked online and by phone before the next sync), the page lists it under **Double bookings to sort out**. **New export links** replaces the private links if one leaks.
 
 Owner's own system instead of a calendar link? `src/booking.ts` is the only place availability is decided, so a connector for a specific system can feed the same `calendar_blocks` table.
 
@@ -160,7 +180,8 @@ src/
   channels/            SMS (AT), owner USSD menu
   integrations/        calendar sync (iCal import/export) with Booking.com, Airbnb, Google Calendar
   payments/mpesa.ts    Daraja STK Push + callback parsing (demo mode built in)
-  web/                 owner dashboard + browser test console
+  web/                 owner dashboard: ui.ts (design system + app shell), pages/ (one file per page),
+                       data.ts (read-only queries), parts.ts (bookings, calls, room key board)
 tests/                 booking engine, calendar sync, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live)
 marketplace/           listing copy, logo
 ```
@@ -174,4 +195,4 @@ marketplace/           listing copy, logo
 5. On the owner phone, **dial the USSD code → 3 Close rooms → Tonight → Lake View → 2**.
 6. A second caller asks for the Lake View tonight and is offered the Garden Cottage or other dates.
 
-Backup if the phone network misbehaves: **Test console** in the dashboard (same agent, same tools, real bookings).
+Backup if the phone network misbehaves: **Try it out** in the dashboard (same agent, same tools, real bookings).

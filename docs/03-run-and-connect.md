@@ -33,7 +33,7 @@ To make a random `WEBHOOK_SECRET`:
 [guid]::NewGuid().ToString("N")
 ```
 
-> `DEMO_OWNER_PHONE` and `AT_PHONE_NUMBER` are only used to create the demo lodge on first start. If the database already exists (`data\simu-desk.sqlite`), change them in the dashboard under **Lodge & rooms** instead. You can also delete the `data` folder to start fresh.
+> `DEMO_OWNER_PHONE` and `AT_PHONE_NUMBER` are only used to create the demo lodge on first start. If the database already exists (`data\simu-desk.sqlite`), change them in the dashboard under **Settings → Lodge details** instead. You can also delete the `data` folder to start fresh.
 
 `PUBLIC_BASE_URL` comes from the next step.
 
@@ -90,12 +90,12 @@ No `✅ registered` line? Go to [Troubleshooting → SIP](08-troubleshooting.md#
 
 ## 3.6 Make the lodge yours (optional, good for the pitch)
 
-The dashboard's **Lodge & rooms** page controls everything the AI knows:
-- **Lodge details**: name, location, directions, check-in times, deposit %, the Simu Desk number, and the owner phone (which gets SMS, USSD access and transfers).
-- **Room types**: name, sleeps, price per night, how many rooms.
-- **Guest questions (FAQs)**: breakfast, parking, pets, activities… The AI only answers from these.
-- **Missed calls**: forwarding settings and codes (see [guide 5](05-first-calls.md#56-missed-calls-ai-picks-up-and-rings-back)).
+Four dashboard pages control everything the AI knows and does:
+- **Settings → Lodge details**: name, location, the Simu Desk number and the owner phone (which gets SMS, USSD access and transfers). **Settings → Links for your phone provider** has the URLs to paste into Africa's Talking, each with a Copy button.
+- **Rooms & rates**: room types with name, description, sleeps, price per night and how many rooms, plus the deposit %.
+- **What it knows**: description, directions, check-in times and the answers to common guest questions (breakfast, parking, pets, activities…). The AI only answers from these, and the page shows how complete they are and the exact briefing the AI reads.
+- **Receptionist**: on/off, numbers, the greetings callers hear, and **Missed calls** (forwarding settings and codes, see [guide 5](05-first-calls.md#56-missed-calls-ai-picks-up-and-rings-back)).
 
-✅ **Done when:** the **Setup** page shows ✅ on the first four rows and the AT number's callback URL is saved.
+✅ **Done when:** the **Go-live checklist** shows every essential step ticked (the "Point your number at Simu Desk" step ticks after the first real call).
 
 Next: [4. Verify everything →](04-verify.md)

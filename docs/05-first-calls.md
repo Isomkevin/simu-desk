@@ -10,7 +10,7 @@ What you'll hear depends on the mode:
 
 | Mode | When | What it feels like |
 |---|---|---|
-| **Realtime** | SIP phone shows *registered* (log or Setup page) | A natural conversation. You can interrupt it, and it replies in about a second. Dashboard pill: *realtime AI voice*. |
+| **Realtime** | SIP phone shows *registered* (log, or Connections page) | A natural conversation. You can interrupt it, and it replies in about a second. The dashboard sidebar shows *Realtime voice*. |
 | **Turn-based** | No SIP, or SIP dropped | The AI greets you, you speak and pause, a short "Mmh, sawa" plays, then it answers. Dashboard pill: *turn-based voice*. |
 
 ## 5.2 Book a room (script)
@@ -56,14 +56,14 @@ What happens next:
 
 ## 5.5 Web test console (no phone needed)
 
-**Dashboard → Test console** talks to the same AI with the same tools and books real bookings. Tick *Speak replies* to hear them. Use it to practise, and as your **backup** if the phone network fails on stage.
+**Dashboard → Try it out** talks to the same AI with the same tools and books real bookings. Turn on *Read replies aloud* to hear them. Use it to practise, and as your **backup** if the phone network fails on stage.
 
 ## 5.6 Missed calls: AI picks up and rings back
 
 You need **two phones**: the *owner* phone (`DEMO_OWNER_PHONE`) and a *guest* phone.
 
 **A. AI picks up calls the owner misses**
-1. Dashboard → **Lodge & rooms → Missed calls**: make sure *The owner's phone forwards missed calls* is ticked, then **Save**.
+1. Dashboard → **Receptionist → Missed calls**: make sure *Catch the calls you miss on your own phone* is switched on, then **Save**.
 2. On the **owner phone**, dial the three codes shown there, one at a time (each shows a confirmation on screen):
    - `**61*<AT number>*11*20#`: forward if not answered within 20 s
    - `**67*<AT number>#`: forward if busy

@@ -39,7 +39,7 @@
 | `AT_API_KEY` | none | API key (SMS, outbound ring-backs, doctor) |
 | `AT_PHONE_NUMBER` | none | Voice number of the demo lodge |
 | `AT_SMS_SENDER_ID` | none | Registered sender ID (optional) |
-| `AT_USSD_CODE` | `*384*1234#` | Shown on the Setup page |
+| `AT_USSD_CODE` | `*384*1234#` | Shown on the Receptionist page |
 
 **Gemini**
 
@@ -83,7 +83,7 @@
 | `CALLBACK_DELAY_SECONDS` | `45` | Delay before ringing back a guest who hung up before speaking |
 | `CALLBACK_WINDOW_MINUTES` | `120` | At most one ring-back per guest in this window |
 
-Per-lodge settings live in the dashboard (**Lodge & rooms → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
+Per-lodge settings live in the dashboard (**Receptionist → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
 
 **Integrations (calendar sync)**
 
@@ -126,8 +126,10 @@ Calendar links per room type are managed in the dashboard (**Integrations**).
 | GET | `/media/:id.wav` | Generated speech for `<Play>` |
 | GET | `/calendar/:token/:roomTypeId.ics` | Booking.com / Airbnb read a room type's sold-out nights (private link) |
 | WS | `/realtime/:provider` | Media streams (SautiKit Stream, FreeSWITCH) |
-| GET | `/dashboard`, `/dashboard/settings`, `/dashboard/setup`, `/dashboard/console`, `/dashboard/integrations`, `/dashboard/calls/:id` | Owner (password) |
-| POST | `/api/console` | Test console (password) |
+| GET | `/dashboard` (Today), `/dashboard/bookings[/:id]`, `/dashboard/calendar`, `/dashboard/calls[/:id]`, `/dashboard/messages`, `/dashboard/receptionist`, `/dashboard/knowledge`, `/dashboard/console`, `/dashboard/rooms`, `/dashboard/integrations`, `/dashboard/settings`, `/dashboard/setup` | Owner (password) |
+| POST | `/dashboard/bookings`, `/dashboard/bookings/:id/{confirm,cancel,change,sms}`, `/dashboard/block`, `/dashboard/ai`, `/dashboard/settings/*`, `/dashboard/integrations/*` | Owner actions (password) |
+| POST | `/api/console` | Try it out chat (password) |
+| GET | `/assets/bricolage.woff2` | Dashboard font (Bricolage Grotesque, SIL Open Font License) |
 
 ## How a call flows
 

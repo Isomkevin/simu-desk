@@ -7,7 +7,7 @@ Start with `bun run doctor`. It usually names the problem. The server log (Power
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Call fails or rings out immediately | AT wallet empty | Top up; check the balance with `bun run doctor` |
-| *"This number is not set up yet"* | No lodge in the database matches the number | Dashboard → **Lodge & rooms** → set the *Simu Desk phone number* to your AT number |
+| *"This number is not set up yet"* | No lodge in the database matches the number | Dashboard → **Settings → Lodge details** → set the *Simu Desk number* to your AT number |
 | Silence, then the call drops | AT can't reach your callback URL | Tunnel stopped or its URL changed → restart the tunnel, update `PUBLIC_BASE_URL`, restart the server, re-paste the Voice callback URL |
 | *"Sorry, we are having a technical problem"* | The server threw an error | Read the log in window 2; run `bun run doctor` |
 | `403 forbidden` in the tunnel log | Callback URL without `?key=` | Copy the URL again from **Setup** (it includes the key) |
@@ -49,7 +49,7 @@ New-NetFirewallRule -DisplayName "Simu Desk (Bun) UDP" -Direction Inbound -Progr
 | SMS show `dry-run` on the dashboard | `AT_API_KEY` is not set |
 | SMS status `InsufficientBalance` | Top up the AT wallet |
 | SMS status `InvalidSenderId` | Clear `AT_SMS_SENDER_ID` (uses AT's default sender) |
-| USSD: *"not registered as a Simu Desk owner"* | The simulator number must equal the lodge's **owner phone** (Lodge & rooms) |
+| USSD: *"not registered as a Simu Desk owner"* | The simulator number must equal the lodge's **owner phone** (Settings → Lodge details) |
 | USSD shows nothing | Sandbox channel callback URL missing or wrong: copy it from **Setup** |
 | M-Pesa stays *pending* (Daraja) | The callback can't reach you (tunnel), or the guest didn't enter their PIN. Check the log for `STK push failed`. |
 | Want a guaranteed stage demo | `MPESA_MODE=demo` (labelled *demo paid*) |

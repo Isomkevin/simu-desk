@@ -30,8 +30,8 @@ Africa's Talking Open Hackathon: Hospitality & Tourism, **Thursday 26 Nov, 8:00 
 - [ ] `bun run doctor` → all ✅
 - [ ] Quick test call (30 s), then **Cancel** that booking on the dashboard
 - [ ] Image pushed to the registry; plugin submitted ([guide 6](06-marketplace.md))
-- [ ] Dashboard open on **Overview**, zoomed to 125% so the room can read it
-- [ ] Second tab: **Test console**, ready as a backup
+- [ ] Dashboard open on **Today**, zoomed to 125% so the room can read it
+- [ ] Second tab: **Try it out**, ready as a backup
 - [ ] Phone volume up, ringtone on, Do Not Disturb off on the owner phone
 
 ## The 3-minute demo
@@ -61,8 +61,8 @@ Africa's Talking Open Hackathon: Hospitality & Tourism, **Thursday 26 Nov, 8:00 
 | What fails | Do this, without apologising, just switch |
 |---|---|
 | Realtime SIP not registered | Nothing: calls automatically use turn-based voice. Say "this is the turn-based mode, it works on any network". |
-| Call connects but there's no audio | Hang up, switch the laptop to the phone hotspot, restart, call again. Or use the Test console. |
-| AT number doesn't answer / wallet issue | Dashboard → **Test console** (same AI, real bookings, *Speak replies* ticked). |
+| Call connects but there's no audio | Hang up, switch the laptop to the phone hotspot, restart, call again. Or use **Try it out**. |
+| AT number doesn't answer / wallet issue | Dashboard → **Try it out** (same AI, real bookings, *Read replies aloud* on). |
 | Gemini errors | Doctor showed a fallback model? It's automatic. Otherwise play the **backup video**. |
 | Venue internet down | Play the backup video, then show the dashboard and code. |
 | SMS not arriving | Show the **SMS sent** panel on the dashboard (every message and its status). |

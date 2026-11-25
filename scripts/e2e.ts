@@ -235,13 +235,13 @@ console.log("\n── Scenario A: turn-based call over Africa's Talking voice XM
   // Press 1.
   const a3 = await fetch(confirmUrl!, form({ ...call, dtmfDigits: "1" })).then((r) => r.text());
   check("keypad 1 → confirmation spoken", a3.includes("<Play") || a3.includes("Imethibitishwa"));
-  const dash1 = await fetch(`${s.base}/dashboard`, { headers: auth }).then((r) => r.text());
+  const dash1 = await fetch(`${s.base}/dashboard/bookings`, { headers: auth }).then((r) => r.text());
   const ref = /SD-[2-9A-HJ-NP-Z]{4}/.exec(dash1)?.[0];
   check("booking confirmed on dashboard", !!ref && dash1.includes("confirmed"), ref);
-  check("M-Pesa deposit requested", dash1.includes(">pending<"));
+  check("M-Pesa deposit requested", dash1.includes("Deposit requested"));
   await sleep(6800);
-  const dash2 = await fetch(`${s.base}/dashboard`, { headers: auth }).then((r) => r.text());
-  check("deposit paid (demo STK) → dashboard updated", dash2.includes("demo paid"));
+  const dash2 = await fetch(`${s.base}/dashboard/bookings`, { headers: auth }).then((r) => r.text());
+  check("deposit paid (demo STK) → dashboard updated", dash2.includes("Deposit paid (demo)"));
 
   // Turn 3: goodbye → hang up, then AT's final isActive=0 callback.
   const t3 = await voice("/voice/africastalking/turn", { recordingUrl: `http://127.0.0.1:${fakeAt.port}/recordings/3.mp3` });
@@ -257,7 +257,7 @@ console.log("\n── Scenario A: turn-based call over Africa's Talking voice XM
   check("owner SMS: new booking + deposit paid + call summary", toOwner.some((m) => m.includes("NEW BOOKING")) && toOwner.some((m) => m.includes("PAID")) && toOwner.some((m) => m.includes("Amina booked")), `${toOwner.length} SMS`);
 
   const callPage = await fetch(`${s.base}/dashboard/calls/1`, { headers: auth }).then((r) => r.text());
-  check("call transcript + summary on dashboard", callPage.includes("Habari, mna chumba") && callPage.includes("Amina booked") && callPage.includes("84s"));
+  check("call transcript + summary on dashboard", callPage.includes("Habari, mna chumba") && callPage.includes("Amina booked") && callPage.includes("1m 24s"));
 
   // Owner USSD.
   const ussd = (text: string) => fetch(`${s.base}/ussd?key=hook`, form({ sessionId: "u1", serviceCode: "*384*1234#", phoneNumber: OWNER, text })).then((r) => r.text());
@@ -265,7 +265,7 @@ console.log("\n── Scenario A: turn-based call over Africa's Talking voice XM
   check("USSD: close 2 Garden Cottages tomorrow", (await ussd("3*2*1*2")).includes("2 x Garden Cottage closed"));
   const occ = await fetch(`${s.base}/dashboard`, { headers: auth }).then((r) => r.text());
   check("dashboard loads with live data", occ.includes("Kijani Lakeview Cottages") && occ.includes(ref ?? "SD-"));
-  for (const page of ["/dashboard/settings", "/dashboard/setup", "/dashboard/console"])
+  for (const page of ["/dashboard/bookings", "/dashboard/bookings/1", "/dashboard/calendar", "/dashboard/calls", "/dashboard/messages", "/dashboard/rooms", "/dashboard/knowledge", "/dashboard/receptionist", "/dashboard/integrations", "/dashboard/settings", "/dashboard/setup", "/dashboard/console"])
     check(`page ${page}`, (await fetch(`${s.base}${page}`, { headers: auth })).status === 200);
   check("dashboard requires password", (await fetch(`${s.base}/dashboard`)).status === 401);
 

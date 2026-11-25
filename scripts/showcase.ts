@@ -530,7 +530,7 @@ scene("4/6", "A guest hangs up before speaking → automatic ring-back");
   await guestTurn(back, "Asante, nitapiga tena baadaye. Kwaheri!");
   await post("/voice/africastalking", { ...back, isActive: "0", durationInSeconds: "40" });
   await fetch(`${BASE}/debug/realtime/on`, { method: "POST" });
-  ok("Missed call recovered — see “Missed calls & ring-backs” on the dashboard");
+  ok("Missed call recovered — see “Missed calls” on the Today page");
   await sleep(2000);
 }
 
@@ -555,10 +555,11 @@ scene("6/6", "SMS the guests and the owner received (sent through the AT SMS API
 for (const m of smsOut) console.log(`   ${c.dim}→ ${m.to}${c.reset}  ${m.message.slice(0, 150)}${m.message.length > 150 ? "…" : ""}`);
 
 console.log(`\n${c.bold}${c.green}✔ Showcase complete.${c.reset} The server is still running — explore:`);
-console.log(`   • ${BASE}/dashboard            bookings, deposits, calls, missed calls, SMS`);
-console.log(`   • ${BASE}/dashboard/calls/1    a full call transcript + summary`);
-console.log(`   • ${BASE}/dashboard/console    chat with the stand-in AI yourself`);
-console.log(`   • ${BASE}/dashboard/settings   rooms, prices, FAQs, missed-call codes, calendar sync`);
+console.log(`   • ${BASE}/dashboard               Today: what needs you, tonight's rooms, latest calls`);
+console.log(`   • ${BASE}/dashboard/calendar      two weeks of availability; close rooms, add bookings`);
+console.log(`   • ${BASE}/dashboard/calls/1       a full conversation with summary and booking`);
+console.log(`   • ${BASE}/dashboard/console       chat with the stand-in AI yourself`);
+console.log(`   • ${BASE}/dashboard/receptionist  greeting, hand-over rules, missed-call codes`);
 console.log(`\n   ${c.dim}For the real AI and real phone calls: fill in .env and follow docs/03 → docs/05.${c.reset}`);
 console.log(`   Press Ctrl+C to stop.\n`);
 if (args.includes("--exit")) shutdown();
