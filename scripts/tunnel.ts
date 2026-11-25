@@ -9,8 +9,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 
 const args = new Set(process.argv.slice(2));
-const PORT = Number(process.env.PORT || 3000);
-const LOCAL = `http://localhost:${PORT}`;
+let PORT = Number(process.env.PORT || 3000);
+let LOCAL = `http://localhost:${PORT}`;
 const c = { g: "\x1b[32m", y: "\x1b[33m", r: "\x1b[31m", b: "\x1b[1m", d: "\x1b[2m", x: "\x1b[0m" };
 const say = (s = "") => console.log(s);
 const fail = (msg: string): never => {
@@ -35,6 +35,17 @@ process.on("SIGINT", () => {
 process.on("exit", cleanup);
 
 const which = (cmd: string) => Bun.which(cmd) ?? Bun.which(`${cmd}.exe`);
+
+/** True if nothing can bind the port (any program, not just a web server). */
+function portTaken(port: number): boolean {
+  try {
+    const srv = Bun.serve({ port, hostname: "0.0.0.0", fetch: () => new Response("") });
+    srv.stop(true);
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 async function portBusy(): Promise<boolean> {
   try {
@@ -129,7 +140,13 @@ async function startNgrok(): Promise<string> {
 
 // ── Go ──
 say(`\n${c.b}Simu Desk — public tunnel${c.x}`);
-if (await portBusy()) fail(`Something is already running on ${LOCAL} (maybe the showcase or another server). Close it first, or run with PORT=3002.`);
+// Another Simu Desk (e.g. the showcase) may already be on this port: use the next free one.
+for (let tries = 0; ((await portBusy()) || portTaken(PORT)) && tries < 10; tries++) {
+  say(`${c.d}Port ${PORT} is in use (maybe the showcase), trying ${PORT + 1}…${c.x}`);
+  PORT += 1;
+  LOCAL = `http://localhost:${PORT}`;
+}
+if ((await portBusy()) || portTaken(PORT)) fail(`Ports ${PORT - 10}–${PORT} are all in use. Close other servers and try again.`);
 
 const useNgrok = args.has("--ngrok") || process.env.TUNNEL === "ngrok" || (!which("cloudflared") && !!which("ngrok") && !process.env.TUNNEL_TOKEN);
 let publicUrl: string;
