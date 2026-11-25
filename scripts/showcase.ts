@@ -18,7 +18,17 @@ import { mulawEncode } from "../src/lib/audio";
 import { INSTALL_HELP, reachable, startTunnel, TunnelError, wantsNgrok, type Tunnel } from "./tunnel-lib";
 
 const args = process.argv.slice(2);
-const PORT = Number(args.includes("--port") ? args[args.indexOf("--port") + 1] : 3000);
+/** True if nothing can bind the port (another showcase or server is using it). */
+function portTaken(port: number): boolean {
+  try {
+    Bun.serve({ port, hostname: "0.0.0.0", fetch: () => new Response("") }).stop(true);
+    return false;
+  } catch {
+    return true;
+  }
+}
+let PORT = Number(args.includes("--port") ? args[args.indexOf("--port") + 1] : 3000);
+if (!args.includes("--port")) for (let i = 0; i < 10 && portTaken(PORT); i++) PORT++;
 const OPEN = !args.includes("--no-open");
 const FAST = args.includes("--fast"); // shorter pauses (used in CI)
 const TUNNEL = args.includes("--tunnel") || args.includes("--ngrok");
@@ -26,6 +36,40 @@ const BASE = `http://localhost:${PORT}`;
 const AT_NUMBER = "+254711082000";
 const OWNER = "+254722000111";
 const SIP_PASSWORD = "showcase-sip";
+
+// Timestamped trace of every stand-in request (data/showcase-trace.log), for diagnosing slow machines.
+import { appendFileSync, writeFileSync } from "node:fs";
+const TRACE = join(process.cwd(), "data", "showcase-trace.log");
+try {
+  mkdirSync(join(process.cwd(), "data"), { recursive: true });
+  writeFileSync(TRACE, `showcase ${new Date().toISOString()} ${process.platform} bun ${Bun.version} args=${args.join(" ")}\n`);
+} catch {}
+const trace = (s: string) => {
+  try {
+    appendFileSync(TRACE, `${new Date().toISOString()} ${s}\n`);
+  } catch {}
+};
+const traced = (name: string, handler: (req: Request, srv: any) => any) => async (req: Request, srv: any) => {
+  const t = performance.now();
+  const path = new URL(req.url).pathname;
+  trace(`${name} ← ${req.method} ${path}`);
+  try {
+    return await handler(req, srv);
+  } finally {
+    trace(`${name} → ${path} ${Math.round(performance.now() - t)}ms`);
+  }
+};
+setInterval(
+  (() => {
+    let last = performance.now();
+    return () => {
+      const n = performance.now();
+      if (n - last > 500) trace(`EVENT LOOP STALL ${Math.round(n - last)}ms`);
+      last = n;
+    };
+  })(),
+  200,
+);
 
 const c = { dim: "\x1b[2m", bold: "\x1b[1m", green: "\x1b[32m", cyan: "\x1b[36m", yellow: "\x1b[33m", mag: "\x1b[35m", reset: "\x1b[0m" };
 const say = (who: string, text: string, color = c.cyan) => console.log(`   ${color}${who}${c.reset} ${text}`);
@@ -203,14 +247,14 @@ const liveSpeech: Record<string, (r: any) => string> = {
 
 const gemini = Bun.serve({
   port: 0,
-  async fetch(req, srv) {
+  fetch: traced("gemini", async (req, srv) => {
     const url = new URL(req.url);
     if (url.pathname === "/live") return srv.upgrade(req) ? undefined : new Response("upgrade", { status: 400 });
     if (!/:generateContent$/.test(url.pathname)) return new Response("not found", { status: 404 });
     const body: any = await req.json();
     if (body.generationConfig?.responseModalities?.includes("AUDIO")) return reply([{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: pcm(700) } }]);
     return body.systemInstruction ? standInAgent(body) : standInUtility(body);
-  },
+  }),
   websocket: {
     open(ws) {
       live.set(ws, { inputs: 0, step: 0, rooms: {} });
@@ -251,7 +295,7 @@ const smsOut: { to: string; message: string }[] = [];
 const ringBacks: Record<string, string>[] = [];
 const at = Bun.serve({
   port: 0,
-  async fetch(req) {
+  fetch: traced("at", async (req) => {
     const url = new URL(req.url);
     if (url.pathname === "/version1/messaging") {
       const f = await req.formData();
@@ -265,7 +309,7 @@ const at = Bun.serve({
     }
     if (url.pathname === "/rec") return new Response(speechBytes(url.searchParams.get("say") ?? ""), { headers: { "Content-Type": "audio/mpeg" } });
     return new Response("not found", { status: 404 });
-  },
+  }),
 });
 
 // SIP registrar / proxy + caller media for the realtime scene.
@@ -299,8 +343,14 @@ let rtpIn = 0;
 const media = await Bun.udpSocket({ hostname: "127.0.0.1", socket: { data: () => void rtpIn++, error() {} } });
 
 // ─────────────────────────── Start the real server ───────────────────────────
-const dataDir = join(process.cwd(), "data", "showcase");
-rmSync(dataDir, { recursive: true, force: true });
+// A fresh demo database each run. If another showcase still has it open (Windows locks open files),
+// use a folder of our own instead of failing.
+let dataDir = join(process.cwd(), "data", "showcase");
+try {
+  rmSync(dataDir, { recursive: true, force: true });
+} catch {
+  dataDir = join(process.cwd(), "data", `showcase-${PORT}-${Date.now()}`);
+}
 mkdirSync(dataDir, { recursive: true });
 console.log(`\n${c.bold}Simu Desk — live showcase${c.reset}`);
 note("Real Simu Desk server + stand-ins for Africa's Talking, the phones and Gemini (scripted, no keys needed).");
@@ -367,7 +417,11 @@ if (TUNNEL) {
   const ngrok = wantsNgrok(args);
   note(`Opening a public address with ${ngrok ? "ngrok" : process.env.TUNNEL_TOKEN ? "your Cloudflare named tunnel" : "a cloudflared quick tunnel"}…`);
   try {
+    trace("tunnel starting");
     tunnel = await startTunnel(PORT, ngrok, dataDir);
+    trace(`tunnel up ${tunnel.url}`);
+    // The server keeps calling the stand-ins on localhost; the dashboard shows the public address in its links.
+    await fetch(`${BASE}/debug/public-url`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: tunnel.url }) }).catch(() => {});
     console.log(`\n   ${c.bold}🌍 Public: ${tunnel.url}/dashboard${c.reset}  ${c.dim}(a new address can take a minute to start answering; checked after the scenes)${c.reset}`);
     note(`Anyone with the link signs in as "owner", password "${PASSWORD}"${PASSWORD === "simu-desk" ? " (the default: set DASHBOARD_PASSWORD in .env to change it)" : ""}.`);
     note("On this laptop, localhost needs no password. Open the public link on your phone or share it with the judges.");
@@ -387,8 +441,13 @@ if (OPEN) {
 await sleep(6000);
 
 // ─────────────────────────── Helpers that act like Africa's Talking ───────────────────────────
-const post = async (path: string, fields: Record<string, string>) =>
-  (await fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) })).text();
+const post = async (path: string, fields: Record<string, string>) => {
+  const t = performance.now();
+  trace(`showcase → server ${path}`);
+  const r = await (await fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) })).text();
+  trace(`showcase ← server ${path} ${Math.round(performance.now() - t)}ms`);
+  return r;
+};
 const unxml = (s: string) => s.replace(/&amp;/g, "&").replace(/&apos;/g, "'").replace(/&quot;/g, '"');
 const redirectOf = (xml: string) => unxml(/<Redirect>([^<]+)<\/Redirect>/.exec(xml)?.[1] ?? "");
 const confirmOf = (xml: string) => unxml(/<GetDigits[^>]*callbackUrl="([^"]+)"/.exec(xml)?.[1] ?? "");
@@ -415,6 +474,7 @@ async function showAgent(sessionId: string) {
 }
 
 // ═══════════════════════════ Scene 1: turn-based call ═══════════════════════════
+trace("SCENE 1 start");
 scene("1/6", "A guest calls the lodge (turn-based voice over Africa's Talking)");
 note("Brian dials the lodge number. AT posts the call to Simu Desk; Simu Desk answers with voice XML.");
 {

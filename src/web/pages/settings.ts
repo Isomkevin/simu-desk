@@ -5,6 +5,7 @@ import { properties } from "../../repo";
 import { escapeHtml as h } from "../../lib/util";
 import { goLiveChecks } from "../data";
 import { current, hidden } from "../ctx";
+import { shownBaseUrl, shownUrl } from "../../lib/origin";
 import { copyField, field, href, icon, input, layout, pageHead, panel, sheet } from "../ui";
 
 export function registerSettings(r: Hono) {
@@ -17,9 +18,17 @@ export function registerSettings(r: Hono) {
 <div class="form-row">${field("Your name", input("owner_name", p.owner_name, 'placeholder="Wanjiku"'))}${field("Your phone", input("owner_phone", p.owner_phone, 'type="tel" inputmode="tel"'), "Alerts, summaries, transfers and USSD access.")}${field("Simu Desk number", input("at_number", p.at_number, 'type="tel" inputmode="tel"'), "The number guests call.")}</div>
 <div class="form-foot"><button class="btn">Save details</button></div></form>`;
 
+    const base = shownBaseUrl(c);
     const link = (label: string, url: string, where: string) =>
-      `<div class="linkrow"><div><p class="field-l">${label}</p><p class="field-h">${where}</p></div>${copyField(url)}</div>`;
-    const links = `${!config.publicBaseUrl.startsWith("https://") ? `<p class="note warn" style="margin-bottom:16px">${icon("alert", 16)}<span>Simu Desk is running at <b>${h(config.publicBaseUrl)}</b>, which phone networks can't reach. Deploy it or use a tunnel, then these links will update.</span></p>` : ""}
+      `<div class="linkrow"><div><p class="field-l">${label}</p><p class="field-h">${where}</p></div>${copyField(shownUrl(url, c))}</div>`;
+    const showcase = process.env.SHOWCASE === "1";
+    const links = `${
+      !base.startsWith("https://")
+        ? `<p class="note warn" style="margin-bottom:16px">${icon("alert", 16)}<span>Simu Desk is running at <b>${h(base)}</b>, which phone networks can't reach. Start it with <code>tunnel.cmd</code> (or <code>bun run tunnel</code>) or deploy it, and these links switch to the public address.</span></p>`
+        : showcase
+          ? `<p class="note" style="margin-bottom:16px">${icon("info", 16)}<span>This is the showcase, so these links reach the stand-in AI, not Gemini. For real calls, stop the showcase and start <code>tunnel.cmd</code>.</span></p>`
+          : ""
+    }
 <div class="links">
 ${link("Voice link", webhookUrl("/voice/africastalking"), "Africa's Talking → Voice → Phone numbers → your number → Callback URL")}
 ${link("Voice events link (optional)", webhookUrl("/voice-events"), "Same screen → Events callback URL")}
@@ -28,7 +37,7 @@ ${link("M-Pesa link", webhookUrl("/payments/mpesa/callback"), "Sent automaticall
 ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sautikit"), "SautiKit → your number → voice_callback_url") : ""}
 </div>
 <p class="field-h" style="margin-top:14px">${config.webhookSecret ? `${icon("lock", 13, "inl")}These links include your secret key, so only your providers can use them. Don't share them.` : "Tip: set WEBHOOK_SECRET in the server settings to lock these links."}</p>
-<details class="more" style="margin-top:16px"><summary>${icon("right", 15)}Advanced: external realtime bridge</summary><p class="prose small">If you run your own FreeSWITCH or Asterisk media bridge, point it at <code>${h(config.publicBaseUrl.replace(/^http/, "ws"))}/realtime/sip?property=${h(p.slug)}&amp;rate=16000${config.webhookSecret ? "&amp;key=…" : ""}</code> and set <code>VOICE_SIP_AGENT</code> to its SIP address. Most lodges don't need this; the built-in SIP phone covers it.</p></details>`;
+<details class="more" style="margin-top:16px"><summary>${icon("right", 15)}Advanced: external realtime bridge</summary><p class="prose small">If you run your own FreeSWITCH or Asterisk media bridge, point it at <code>${h(base.replace(/^http/, "ws"))}/realtime/sip?property=${h(p.slug)}&amp;rate=16000${config.webhookSecret ? "&amp;key=…" : ""}</code> and set <code>VOICE_SIP_AGENT</code> to its SIP address. Most lodges don't need this; the built-in SIP phone covers it.</p></details>`;
 
     const lodges = `<div class="list">${all
       .map(

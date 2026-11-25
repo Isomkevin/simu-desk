@@ -6,6 +6,7 @@ import { escapeHtml as h } from "../../lib/util";
 import { sipStatus } from "../../voice/sip/ua";
 import { calendarFeeds, conflicts, exportUrl, importedNights, rotateCalendarToken, syncAllFeeds, syncFeed } from "../../integrations/calendar";
 import { current, go, hidden } from "../ctx";
+import { shownUrl } from "../../lib/origin";
 import { ago, badge, confirmForm, copyField, dateLabel, empty, field, href, icon, input, layout, pageHead, panel, plural, sheet } from "../ui";
 
 export function registerIntegrations(r: Hono) {
@@ -78,7 +79,7 @@ export function registerIntegrations(r: Hono) {
           .join("");
         return `<div class="cal-room"><div class="cal-room-h"><h3>${h(rt.name)}</h3><span class="muted small">${plural(rt.total_units, "room")}</span></div>
 <div class="grid g-2" style="gap:24px">
-<div><p class="field-l">${icon("departure", 15, "inl")}Send to Booking.com and Airbnb</p><p class="field-h" style="margin:2px 0 8px">Paste this link into their calendar sync so phone bookings close those nights there.</p>${copyField(exportUrl(p.id, rt.id), "Copy link")}</div>
+<div><p class="field-l">${icon("departure", 15, "inl")}Send to Booking.com and Airbnb</p><p class="field-h" style="margin:2px 0 8px">Paste this link into their calendar sync so phone bookings close those nights there.</p>${copyField(shownUrl(exportUrl(p.id, rt.id), c), "Copy link")}</div>
 <div><p class="field-l">${icon("arrival", 15, "inl")}Follow their calendars</p><p class="field-h" style="margin:2px 0 8px">Nights booked there are taken off sale for callers.</p>
 ${feedRows || `<p class="muted small">Not following any calendar yet.</p>`}
 <button class="btn btn-quiet btn-sm" style="margin-top:8px" data-open="add-feed-${rt.id}">${icon("plus", 14)}Add a calendar</button></div></div>

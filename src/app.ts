@@ -1,5 +1,6 @@
 // HTTP routes. Exported separately from server.ts so tests can call app.fetch() directly.
 import { Hono } from "hono";
+import { fromInternet, isLocalUrl, requestOrigin } from "./lib/origin";
 import { basicAuth } from "hono/basic-auth";
 import { existsSync } from "node:fs";
 import { config } from "./config";
@@ -26,25 +27,21 @@ const requireWebhookKey = async (c: any, next: () => Promise<void>) => {
 };
 
 // Marketplace instances get their own URL that we can't know in advance: learn it from the first public request.
+// The same applies when PUBLIC_BASE_URL was left at localhost but the server is reached through a tunnel.
+// (The showcase keeps calling its stand-ins on localhost, so there the public address is only shown.)
 app.use("*", async (c, next) => {
-  if (config.publicBaseUrlAuto) {
-    const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? "";
-    if (host && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host)) {
-      const proto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
-      config.publicBaseUrl = `${proto}://${host}`;
+  if (fromInternet(c)) {
+    const origin = requestOrigin(c);
+    if (process.env.SHOWCASE === "1") {
+      if (!config.advertisedBaseUrl && isLocalUrl(config.publicBaseUrl)) config.advertisedBaseUrl = origin;
+    } else if (config.publicBaseUrlAuto || isLocalUrl(config.publicBaseUrl)) {
+      config.publicBaseUrl = origin;
       config.publicBaseUrlAuto = false;
       log.info(`Public URL detected: ${config.publicBaseUrl}`);
     }
   }
   await next();
 });
-
-/** True when a request reached us through a tunnel or proxy (or any non-local Host), i.e. from the internet. */
-export function fromInternet(c: any): boolean {
-  if (c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || c.req.header("x-forwarded-host") || c.req.header("ngrok-trace-id")) return true;
-  const host = (c.req.header("host") ?? "").toLowerCase();
-  return !!host && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
-}
 
 // Local showcase helpers (`bun run showcase`): only mounted when SHOWCASE=1 on a localhost URL, and never
 // answered for requests that come in through a tunnel (`bun run showcase --tunnel`).
@@ -53,6 +50,11 @@ if (process.env.SHOWCASE === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
   app.get("/debug/transcript/:session", (c) => {
     const call = calls.bySession(c.req.param("session"));
     return call ? c.json(calls.transcript(call)) : c.json([], 404);
+  });
+  app.post("/debug/public-url", async (c) => {
+    const url = String((await c.req.json().catch(() => ({})))?.url ?? "");
+    if (/^https:\/\/[\w.-]+$/.test(url)) config.advertisedBaseUrl = url;
+    return c.json({ ok: true, advertised: config.advertisedBaseUrl });
   });
   app.post("/debug/realtime/:state", (c) => {
     setRealtimeEnabled(c.req.param("state") === "on");

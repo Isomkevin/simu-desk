@@ -22,6 +22,8 @@ export const config = {
   publicBaseUrl: env("PUBLIC_BASE_URL", `http://localhost:${env("PORT", "3000")}`).replace(/\/+$/, ""),
   /** When PUBLIC_BASE_URL is not set (e.g. a Marketplace instance), learn it from the first public request. */
   publicBaseUrlAuto: !env("PUBLIC_BASE_URL"),
+  /** Public address to show in the dashboard when the server itself must stay on localhost (showcase + tunnel). */
+  advertisedBaseUrl: "",
   databasePath: env("DATABASE_PATH", "./data/simu-desk.sqlite"),
   /** Optional shared secret appended to webhook URLs as ?key=... and checked on every callback. */
   webhookSecret: env("WEBHOOK_SECRET"),
