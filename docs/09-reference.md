@@ -85,6 +85,14 @@
 
 Per-lodge settings live in the dashboard (**Lodge & rooms → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
 
+**Integrations (calendar sync)**
+
+| Variable | Default | Description |
+|---|---|---|
+| `CALENDAR_SYNC_MINUTES` | `10` | Minutes between downloads of imported calendars (Booking.com, Airbnb…). `0` = only on **Sync** |
+
+Calendar links per room type are managed in the dashboard (**Integrations**).
+
 **M-Pesa**
 
 | Variable | Default | Description |
@@ -116,8 +124,9 @@ Per-lodge settings live in the dashboard (**Lodge & rooms → Missed calls**): f
 | POST | `/ussd` | AT USSD callback (owner menu) |
 | POST | `/payments/mpesa/callback` | Daraja STK result |
 | GET | `/media/:id.wav` | Generated speech for `<Play>` |
+| GET | `/calendar/:token/:roomTypeId.ics` | Booking.com / Airbnb read a room type's sold-out nights (private link) |
 | WS | `/realtime/:provider` | Media streams (SautiKit Stream, FreeSWITCH) |
-| GET | `/dashboard`, `/dashboard/settings`, `/dashboard/setup`, `/dashboard/console`, `/dashboard/calls/:id` | Owner (password) |
+| GET | `/dashboard`, `/dashboard/settings`, `/dashboard/setup`, `/dashboard/console`, `/dashboard/integrations`, `/dashboard/calls/:id` | Owner (password) |
 | POST | `/api/console` | Test console (password) |
 
 ## How a call flows
@@ -146,6 +155,7 @@ src/db.ts, repo.ts     SQLite schema + migrations, data access
 src/booking.ts         availability, holds, confirm/change/cancel, owner closures
 src/flows.ts           confirmation → STK push → SMS; payment results; owner summaries
 src/callbacks.ts       missed calls: forwarding codes, ring-back scheduling and placing
+src/integrations/      calendar sync: iCal import from Booking.com/Airbnb/Google, export per room type
 src/ai/                Gemini client with model fallback, prompt, booking tools, agent loop, TTS
 src/voice/callflow.ts  turn-based AT call flow
 src/voice/live.ts      Gemini Live conversation behind an audio-sink interface
@@ -164,4 +174,4 @@ marketplace/           listing copy, logo
 
 ## Data model (SQLite)
 
-`properties` (lodges: number, owner, policies, forwarding/ring-back settings) · `room_types` · `inventory_blocks` (owner closures per night) · `bookings` (held/confirmed/cancelled/expired, deposit and M-Pesa status) · `faqs` · `calls` (transcript, summary, mode, origin) · `callbacks` (missed-call ring-backs) · `messages` (every SMS sent).
+`properties` (lodges: number, owner, policies, forwarding/ring-back settings) · `room_types` · `inventory_blocks` (owner closures per night) · `bookings` (held/confirmed/cancelled/expired, deposit and M-Pesa status) · `faqs` · `calls` (transcript, summary, mode, origin) · `callbacks` (missed-call ring-backs) · `calendar_feeds` (imported calendar links per room type, last sync status) · `calendar_blocks` (nights taken on other channels) · `messages` (every SMS sent).

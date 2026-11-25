@@ -11,6 +11,15 @@ import { LOGO_SVG } from "./brand";
 import { sipStatus } from "../voice/sip/ua";
 import { callbackRepo, forwardingCodes, forwardingSms } from "../callbacks";
 import { sendSms } from "../channels/sms";
+import {
+  calendarFeeds,
+  conflicts,
+  exportUrl,
+  importedNights,
+  rotateCalendarToken,
+  syncAllFeeds,
+  syncFeed,
+} from "../integrations/calendar";
 
 export const dashboardRoutes = new Hono();
 
@@ -52,6 +61,7 @@ function layout(title: string, body: string, p: Property | null, active: string,
     ["overview", "/dashboard", "Overview"],
     ["console", "/dashboard/console", "Test console"],
     ["settings", "/dashboard/settings", "Lodge & rooms"],
+    ["integrations", "/dashboard/integrations", "Integrations"],
     ["setup", "/dashboard/setup", "Setup"],
   ]
     .map(([k, href, label]) => `<a class="${k === active ? "on" : ""}" href="${href}${q}">${label}</a>`)
@@ -126,8 +136,8 @@ dashboardRoutes.get("/dashboard", (c) => {
     .map((o) => {
       const w = (n: number) => (o.room.total_units ? (n / o.room.total_units) * 100 : 0);
       return `<tr><td><b>${h(o.room.name)}</b><div class="small muted">${money(o.room.price_per_night, p.currency)}/night</div></td>
-      <td style="width:45%"><div class="bar"><i style="width:${w(o.booked)}%;background:var(--g)"></i><i style="width:${w(o.closed)}%;background:#C9C4B6"></i></div>
-      <div class="small muted">${o.booked} booked · ${o.closed} closed · <b>${o.free} free</b> of ${o.room.total_units}</div></td>
+      <td style="width:45%"><div class="bar"><i style="width:${w(o.booked)}%;background:var(--g)"></i><i style="width:${w(o.closed)}%;background:#C9C4B6"></i><i style="width:${w(o.imported)}%;background:var(--blue)"></i></div>
+      <div class="small muted">${o.booked} booked · ${o.closed} closed${o.imported ? ` · ${o.imported} other channels` : ""} · <b>${o.free} free</b> of ${o.room.total_units}</div></td>
       <td><form method="post" action="/dashboard/block?p=${h(p.slug)}" class="row" style="gap:6px"><input type="hidden" name="room" value="${o.room.id}"><input type="hidden" name="date" value="${t}">
       <input name="units" type="number" min="0" max="${o.room.total_units}" value="${o.closed}" style="width:64px;flex:0"><button class="btn sm sec" style="flex:0;white-space:nowrap">Set closed</button></form></td></tr>`;
     })
@@ -442,3 +452,122 @@ reset();
 </script>`;
   return c.html(layout("Console", body, p, "console"));
 });
+
+
+// ── Integrations: calendar sync with Booking.com, Airbnb, Google Calendar… ──
+dashboardRoutes.get("/dashboard/integrations", (c) => {
+  const p = current(c);
+  if (!p) return c.redirect("/dashboard");
+  const q = `?p=${h(p.slug)}`;
+  const flash = c.req.query("msg");
+  const err = c.req.query("err");
+  const rooms = roomTypes.forProperty(p.id);
+  const feeds = calendarFeeds.forProperty(p.id);
+  const clash = conflicts(p.id);
+  const ago = (iso: string | null) => {
+    if (!iso) return "never";
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : prettyDate(iso.slice(0, 10));
+  };
+  const roomCards = rooms
+    .map((r) => {
+      const url = exportUrl(p.id, r.id);
+      const mine = feeds.filter((f) => f.room_type_id === r.id);
+      const nights = importedNights(r.id);
+      const feedRows = mine
+        .map(
+          (f) => `<tr><td><b>${h(f.name)}</b><div class="small muted" style="word-break:break-all">${h(f.url)}</div></td>
+<td>${f.last_status === "ok" ? pill("confirmed", "synced") : f.last_status === "error" ? pill("failed", "error") : pill("held", "waiting")}
+<div class="small muted">${ago(f.last_synced_at)}${f.last_status === "ok" ? ` · ${f.events} booking${f.events === 1 ? "" : "s"} · ${f.nights_blocked} night${f.nights_blocked === 1 ? "" : "s"}` : ""}</div>
+${f.last_error ? `<div class="small" style="color:var(--red)">${h(f.last_error)}</div>` : ""}</td>
+<td style="width:150px;white-space:nowrap"><form method="post" action="/dashboard/integrations/feed/${f.id}/sync${q}" style="display:inline"><button class="btn sm sec">Sync</button></form>
+<form method="post" action="/dashboard/integrations/feed/${f.id}/delete${q}" style="display:inline" onsubmit="return confirm('Stop following this calendar? Its nights will open up for phone bookings.')"><button class="btn sm danger">Remove</button></form></td></tr>`,
+        )
+        .join("");
+      const upcoming = nights.slice(0, 8).map((n) => `${prettyDate(n.date)} (${h(n.sources)})`).join(" · ");
+      return `<div class="card" style="margin-bottom:16px"><h2>${h(r.name)} <span class="small muted">${r.total_units} room${r.total_units === 1 ? "" : "s"}</span></h2>
+<label>Simu Desk calendar link (export) — paste into Booking.com, Airbnb or your booking tool so phone bookings close those nights there</label>
+<div class="row"><div style="flex:4"><input readonly value="${h(url)}" onclick="this.select()"></div>
+<div style="flex:0"><button type="button" class="btn sm sec" onclick="navigator.clipboard.writeText('${h(url)}');this.textContent='Copied'">Copy</button></div></div>
+<label style="margin-top:14px">Calendars Simu Desk follows (import) — their booked nights are taken off sale for phone callers</label>
+${feedRows ? `<table>${feedRows}</table>` : `<p class="small muted">None yet.</p>`}
+<form method="post" action="/dashboard/integrations/feed${q}" class="row" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
+<input type="hidden" name="room" value="${r.id}">
+<div style="flex:3"><label>Calendar link (.ics)</label><input name="url" required placeholder="https://admin.booking.com/hotel/hoteladmin/ical.html?t=…"></div>
+<div><label>Name (optional)</label><input name="name" placeholder="e.g. Booking.com"></div>
+<div style="flex:0"><button class="btn sm">Add</button></div></form>
+${nights.length ? `<p class="small muted" style="margin-top:10px">Taken on other channels: ${upcoming}${nights.length > 8 ? ` and ${nights.length - 8} more nights` : ""}</p>` : ""}
+</div>`;
+    })
+    .join("");
+  const clashCard = clash.length
+    ? `<div class="card" style="margin-bottom:16px;border-left:4px solid var(--red)"><h2>Double bookings to sort out</h2>
+<p class="small">These nights have more guests than rooms, usually because someone booked online and by phone before the calendars synced. Call one of the guests to move them.</p>
+<table><tr><th>Night</th><th>Room</th><th>Taken</th><th>From</th></tr>${clash
+        .map((x) => `<tr><td>${prettyDate(x.date)}</td><td>${h(x.room.name)}</td><td>${x.taken} of ${x.units}</td><td>${h(x.sources)}</td></tr>`)
+        .join("")}</table></div>`
+    : "";
+  const body = `<h1>Integrations</h1><p class="sub">Keep Simu Desk in step with the other places you sell rooms, so no night is ever sold twice.</p>
+${flash ? `<div class="card" style="margin-bottom:16px;border-left:4px solid var(--g)">${h(flash)}</div>` : ""}
+${err ? `<div class="card" style="margin-bottom:16px;border-left:4px solid var(--red)">${h(err)}</div>` : ""}
+${clashCard}
+<div class="card" style="margin-bottom:16px"><h2>Calendar sync (iCal)</h2>
+<p class="small">Works with <b>Booking.com</b>, <b>Airbnb</b>, <b>Expedia/Vrbo</b>, <b>Google Calendar</b> and most booking tools. Each room type has two links:</p>
+<ul class="small"><li><b>Import</b>: copy each listing's calendar export link (Booking.com: <i>Rates &amp; availability → Sync calendars</i>; Airbnb: <i>Calendar → Availability → Connect to another website</i>) and add it below. Simu Desk downloads it every ${config.calendar.syncMinutes > 0 ? `${config.calendar.syncMinutes} minutes` : "time you press Sync (automatic sync is off)"}.</li>
+<li><b>Export</b>: paste the Simu Desk link into the same screen, so nights booked by phone close online too.</li></ul>
+<div class="row"><form method="post" action="/dashboard/integrations/sync${q}" style="flex:0"><button class="btn sm"${feeds.length ? "" : " disabled"}>Sync all now</button></form>
+<form method="post" action="/dashboard/integrations/rotate${q}" style="flex:0" onsubmit="return confirm('Make new export links? The old ones stop working and must be replaced on Booking.com/Airbnb.')"><button class="btn sm sec">New export links</button></form></div></div>
+${roomCards || `<div class="card"><p>Add room types under <a href="/dashboard/settings${q}">Lodge &amp; rooms</a> first.</p></div>`}`;
+  return c.html(layout("Integrations", body, p, "integrations"));
+});
+
+const back = (p: Property | null, params: Record<string, string> = {}) => {
+  const qs = new URLSearchParams({ p: p?.slug ?? "", ...params });
+  return `/dashboard/integrations?${qs}`;
+};
+
+dashboardRoutes.post("/dashboard/integrations/feed", async (c) => {
+  const p = current(c);
+  const f = await c.req.parseBody();
+  const room = roomTypes.byId(Number(f.room));
+  if (!p || !room || room.property_id !== p.id) return c.redirect(back(p, { err: "Room type not found." }));
+  try {
+    const feed = calendarFeeds.add(room.id, String(f.name ?? ""), String(f.url ?? ""));
+    const r = await syncFeed(feed.id);
+    return c.redirect(
+      back(p, r.ok ? { msg: `${feed.name} connected to ${room.name}: ${r.events} booking${r.events === 1 ? "" : "s"}, ${r.nights} night${r.nights === 1 ? "" : "s"} taken off sale.` } : { err: `${feed.name} added, but the first sync failed: ${r.error}` }),
+    );
+  } catch (e) {
+    return c.redirect(back(p, { err: e instanceof Error ? e.message : String(e) }));
+  }
+});
+
+dashboardRoutes.post("/dashboard/integrations/feed/:id/sync", async (c) => {
+  const p = current(c);
+  const feed = calendarFeeds.byId(Number(c.req.param("id")));
+  if (!p || !feed || feed.property_id !== p.id) return c.redirect(back(p));
+  const r = await syncFeed(feed.id);
+  return c.redirect(back(p, r.ok ? { msg: `${feed.name} synced: ${r.events} booking${r.events === 1 ? "" : "s"}, ${r.nights} night${r.nights === 1 ? "" : "s"}.` } : { err: `${feed.name}: ${r.error}` }));
+});
+
+dashboardRoutes.post("/dashboard/integrations/feed/:id/delete", (c) => {
+  const p = current(c);
+  const feed = calendarFeeds.byId(Number(c.req.param("id")));
+  if (p && feed && feed.property_id === p.id) calendarFeeds.remove(feed.id);
+  return c.redirect(back(p, { msg: feed ? `Stopped following ${feed.name}.` : "" }));
+});
+
+dashboardRoutes.post("/dashboard/integrations/sync", async (c) => {
+  const p = current(c);
+  if (!p) return c.redirect("/dashboard");
+  const rs = await syncAllFeeds(p.id);
+  const bad = rs.filter((r) => !r.ok).length;
+  return c.redirect(back(p, bad ? { err: `${rs.length - bad} of ${rs.length} calendars synced; ${bad} failed (see below).` } : { msg: `All ${rs.length} calendars synced.` }));
+});
+
+dashboardRoutes.post("/dashboard/integrations/rotate", (c) => {
+  const p = current(c);
+  if (p) rotateCalendarToken(p.id);
+  return c.redirect(back(p, { msg: "New export links made. Replace the old links on Booking.com/Airbnb." }));
+});
+

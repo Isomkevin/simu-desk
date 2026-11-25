@@ -24,6 +24,8 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 >
 > The owner gets an SMS for every booking and a one-line summary of every call. They run the lodge from any phone using the USSD menu: tonight's rooms, today's arrivals, closing a room for a night, and switching the AI desk off so calls forward to them. No smartphone or data is needed. A web dashboard shows bookings, call transcripts and every SMS sent.
 >
+> It stays in step with the lodge's online listings. Two-way calendar sync with Booking.com, Airbnb, Expedia/Vrbo and Google Calendar means a room sold online is never offered on the phone, and a room booked by phone closes online too.
+>
 > Simu Desk supports multiple lodges, one number each. It needs no hotel software and is priced for a 5–15 room property.
 
 ## Environment variables
@@ -47,6 +49,7 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | `SIP_PUBLIC_IP`, `SIP_PORT`, `SIP_STUN` | optional | NAT / network settings for the SIP client |
 | `VOICE_SIP_AGENT` | optional | SIP address of an external realtime media bridge |
 | `SAUTIKIT_ENABLED`, `SAUTIKIT_API_KEY`, `SAUTIKIT_MODE` | optional | SautiKit as an extra voice provider |
+| `CALENDAR_SYNC_MINUTES` | optional | Minutes between Booking.com/Airbnb calendar syncs (default 10; 0 = manual) |
 
 ## Database / storage
 
@@ -59,6 +62,7 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 - Voice callback: `{PUBLIC_BASE_URL}/voice/africastalking`
 - USSD callback: `{PUBLIC_BASE_URL}/ussd`
 - M-Pesa STK callback: `{PUBLIC_BASE_URL}/payments/mpesa/callback` (set automatically)
+- Calendar export for Booking.com/Airbnb: `{PUBLIC_BASE_URL}/calendar/{token}/{room}.ics` (private links on the dashboard **Integrations** page)
 
 ## Pricing plans
 

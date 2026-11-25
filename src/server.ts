@@ -7,6 +7,7 @@ import { realtimeHandlers, type RealtimeData } from "./voice/realtime";
 import { expireStaleHolds } from "./booking";
 import { startSipPhone } from "./voice/sip/ua";
 import { startCallbackWorker } from "./callbacks";
+import { startCalendarSync } from "./integrations/calendar";
 import { log } from "./lib/util";
 
 if (!properties.all().length && process.env.SEED_DEMO !== "false") {
@@ -32,6 +33,7 @@ const server = Bun.serve<RealtimeData>({
 
 setInterval(() => expireStaleHolds(), 60_000);
 startCallbackWorker();
+startCalendarSync();
 prewarmVoice().catch(() => {});
 startSipPhone().then((ua) => {
   if (!ua) log.info("SIP phone not configured (SIP_USERNAME/SIP_PASSWORD) — calls use the turn-based voice flow.");

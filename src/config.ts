@@ -139,6 +139,11 @@ export const config = {
     windowMinutes: num("CALLBACK_WINDOW_MINUTES", 120),
   },
 
+  calendar: {
+    /** Minutes between downloads of imported calendars (Booking.com, Airbnb…). 0 turns automatic sync off. */
+    syncMinutes: num("CALENDAR_SYNC_MINUTES", 10),
+  },
+
   /** Minutes a booking is held while the guest confirms and pays the deposit. */
   holdMinutes: num("BOOKING_HOLD_MINUTES", 20),
 };

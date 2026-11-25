@@ -39,10 +39,11 @@ Tick these off in order. The **bold** items block the next ones.
 
 ## What's already done for you
 
-- All features are built and tested: 24 unit/integration tests and 43 end-to-end checks against the real server process.
+- All features are built and tested: 32 unit/integration tests and 43 end-to-end checks against the real server process.
 - **Realtime AI voice** runs over AT SIP with a SIP phone built into the app, so you don't need FreeSWITCH. If SIP isn't working, calls automatically switch to the turn-based mode.
 - **Missed calls:** forwarding from the owner's phone, plus automatic ring-backs.
 - **Owner tools:** an owner dashboard and a USSD menu.
+- **Integrations:** two-way calendar sync with Booking.com, Airbnb, Google Calendar and most booking tools, so a night is never sold twice.
 - **Payments and SMS:** M-Pesa deposits (demo mode or Daraja) and SMS through AT.
 - **Gemini models** have automatic fallbacks, in case a model is retired.
 - **Marketplace pieces:** the Docker image, the GitHub Actions pipeline to the AT registry, the listing text, the logo and the pricing plans.

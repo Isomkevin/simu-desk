@@ -226,6 +226,30 @@ CREATE TABLE IF NOT EXISTS callbacks (
 );
 CREATE INDEX IF NOT EXISTS idx_callbacks_due ON callbacks(status, scheduled_for);
 
+CREATE TABLE IF NOT EXISTS calendar_feeds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  room_type_id INTEGER NOT NULL REFERENCES room_types(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL,
+  last_synced_at TEXT,
+  last_status TEXT NOT NULL DEFAULT 'pending',
+  last_error TEXT NOT NULL DEFAULT '',
+  events INTEGER NOT NULL DEFAULT 0,
+  nights_blocked INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS calendar_blocks (
+  feed_id INTEGER NOT NULL REFERENCES calendar_feeds(id) ON DELETE CASCADE,
+  room_type_id INTEGER NOT NULL REFERENCES room_types(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  uid TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  UNIQUE(feed_id, uid, date)
+);
+CREATE INDEX IF NOT EXISTS idx_calendar_blocks_room ON calendar_blocks(room_type_id, date);
+
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   property_id INTEGER,
@@ -267,6 +291,7 @@ function migrate(db: Database) {
   addColumn("properties", "ring_seconds", "INTEGER NOT NULL DEFAULT 20");
   addColumn("properties", "auto_callback", "INTEGER NOT NULL DEFAULT 1");
   addColumn("calls", "origin", "TEXT NOT NULL DEFAULT 'inbound'");
+  addColumn("properties", "ical_token", "TEXT NOT NULL DEFAULT ''");
 }
 
 // `bun test` sets NODE_ENV=test: always use an in-memory database there.

@@ -32,6 +32,14 @@ function unitsBooked(roomTypeId: number, night: string, excludeBookingId?: numbe
   return row?.n ?? 0;
 }
 
+/** Units taken by other channels (Booking.com, Airbnb…) through imported calendars. */
+function unitsImported(roomTypeId: number, night: string): number {
+  const row = db
+    .query<{ n: number }, any>("SELECT COUNT(*) AS n FROM calendar_blocks WHERE room_type_id = $rt AND date = $night")
+    .get({ rt: roomTypeId, night });
+  return row?.n ?? 0;
+}
+
 function unitsClosed(roomTypeId: number, night: string): number {
   const row = db
     .query<{ n: number }, any>("SELECT units_closed AS n FROM inventory_blocks WHERE room_type_id = $rt AND date = $night")
@@ -65,7 +73,9 @@ export function validateDates(checkIn: string, checkOut: string) {
 
 export function roomAvailability(room: RoomType, checkIn: string, checkOut: string, excludeBookingId?: number): RoomAvailability {
   const nights = eachNight(checkIn, checkOut);
-  const perNight = nights.map((night) => room.total_units - unitsBooked(room.id, night, excludeBookingId) - unitsClosed(room.id, night));
+  const perNight = nights.map(
+    (night) => room.total_units - unitsBooked(room.id, night, excludeBookingId) - unitsClosed(room.id, night) - unitsImported(room.id, night),
+  );
   return {
     room_type_id: room.id,
     name: room.name,
@@ -288,9 +298,13 @@ export function arrivalsOn(propertyId: number, date: string): Booking[] {
 /** Nightly occupancy snapshot for the dashboard and USSD. */
 export function occupancy(propertyId: number, date: string) {
   expireStaleHolds();
-  return roomTypes.forProperty(propertyId).map((r) => {
-    const booked = unitsBooked(r.id, date);
-    const closed = unitsClosed(r.id, date);
-    return { room: r, booked, closed, free: Math.max(0, r.total_units - booked - closed) };
-  });
+  return roomTypes.forProperty(propertyId).map((r) => occupancyForRoom(r, date));
+}
+
+/** One room type on one night: booked by Simu Desk, closed by the owner, taken on other channels, still free. */
+export function occupancyForRoom(r: RoomType, date: string) {
+  const booked = unitsBooked(r.id, date);
+  const closed = unitsClosed(r.id, date);
+  const imported = unitsImported(r.id, date);
+  return { room: r, booked, closed, imported, free: Math.max(0, r.total_units - booked - closed - imported) };
 }

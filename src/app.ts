@@ -11,10 +11,11 @@ import { parseStkCallback } from "./payments/mpesa";
 import { handlePaymentResult } from "./flows";
 import { mediaPath } from "./ai/tts";
 import { getSession, openingLine, runTurn } from "./ai/agent";
-import { calls, properties } from "./repo";
+import { calls, properties, roomTypes } from "./repo";
 import { log, normalizePhone } from "./lib/util";
 import { dashboardRoutes } from "./web/dashboard";
 import { sipStatus } from "./voice/sip/ua";
+import { buildIcs, propertyForToken } from "./integrations/calendar";
 
 export const app = new Hono();
 
@@ -100,6 +101,18 @@ app.get("/media/:id", async (c) => {
   const path = mediaPath(c.req.param("id"));
   if (!existsSync(path)) return c.text("not found", 404);
   return new Response(Bun.file(path), { headers: { "Content-Type": "audio/wav", "Cache-Control": "public, max-age=86400" } });
+});
+
+// ── Calendar export for Booking.com / Airbnb (private link: the token is the password) ──
+app.get("/calendar/:token/:file", (c) => {
+  const property = propertyForToken(c.req.param("token"));
+  const room = roomTypes.byId(Number(c.req.param("file").replace(/\.ics$/i, "")));
+  if (!property || !room || room.property_id !== property.id) return c.text("not found", 404);
+  return c.body(buildIcs(property, room), 200, {
+    "Content-Type": "text/calendar; charset=utf-8",
+    "Content-Disposition": `inline; filename="${room.name.replace(/[^\w-]+/g, "-").toLowerCase()}.ics"`,
+    "Cache-Control": "no-cache",
+  });
 });
 
 // ── Dashboard + web test console (password protected) ──

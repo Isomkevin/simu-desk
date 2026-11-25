@@ -34,7 +34,8 @@ Guest ──call──► AT number ──callback──► /voice/africastalkin
      (deposit, live)            (ref + directions)        (new booking, call summary)
 
 Owner ──USSD──► /ussd: tonight's rooms · arrivals · close/reopen rooms · AI desk on/off · recent calls
-Owner ──web───► /dashboard: live bookings, transcripts, SMS log, rooms/prices/FAQs, test console
+Owner ──web───► /dashboard: live bookings, transcripts, SMS log, rooms/prices/FAQs, calendar sync, test console
+Booking.com / Airbnb ◄──iCal──► /dashboard/integrations: imported nights come off sale; phone bookings close online
 ```
 
 > 📘 **Step-by-step guides are in [`docs/`](docs/README.md)**: install, keys, connecting Africa's Talking, verifying, first calls, publishing on the Marketplace, the demo-day runbook, troubleshooting and the full reference.
@@ -89,6 +90,17 @@ Guests keep calling the owner's usual number. If the owner doesn't answer, is bu
 **Automatic ring-backs.** If a guest hangs up before speaking, the call drops, or it never reaches the AI, Simu Desk calls them back from the lodge number about 45 s later (`CALLBACK_DELAY_SECONDS`). It opens with *"this is Kijani Lakeview Cottages returning your call"*. If they don't answer, they get a "sorry we missed your call" SMS. There's at most one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's own number. Ring-backs go through the realtime SIP agent when it's registered.
 
 Two safeguards against loops: when forwarding is on, *transfer to owner* and *AI desk off* send the owner an SMS asking them to call back instead of dialling the owner's phone, which would bounce straight back to Simu Desk.
+
+## Integrations: sync with Booking.com, Airbnb and other booking tools
+
+Most lodges also sell rooms online. Simu Desk keeps its availability in step with those channels using calendar links (iCal/.ics), which Booking.com, Airbnb, Expedia/Vrbo, Google Calendar and most booking tools support. Set it up under **Integrations** in the dashboard. Each room type has two links:
+
+- **Import:** paste each listing's calendar export link (Booking.com: *Rates & availability → Sync calendars*; Airbnb: *Calendar → Availability → Connect to another website*). Simu Desk downloads it every `CALENDAR_SYNC_MINUTES` (10 by default) and takes those nights off sale, so the AI never offers a room that was sold online. Each imported booking takes one room of that type for each night it covers.
+- **Export:** paste the room type's private Simu Desk link into the same screen. It lists the nights that type is sold out (phone bookings, owner closures and other channels), so rooms booked by phone close online too.
+
+If a download fails, the last good copy stays in force and the error shows on the Integrations page. When a night ends up sold twice anyway (for example, a guest booked online and by phone before the next sync), the page lists it under **Double bookings to sort out**. **New export links** replaces the private links if one leaks.
+
+Owner's own system instead of a calendar link? `src/booking.ts` is the only place availability is decided, so a connector for a specific system can feed the same `calendar_blocks` table.
 
 ## Turn on realtime voice (AT SIP)
 
@@ -146,9 +158,10 @@ src/
   voice/sip/           built-in SIP phone: SIP messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
   voice/realtime.ts    WebSocket media streams (SautiKit Stream, FreeSWITCH) → live.ts
   channels/            SMS (AT), owner USSD menu
+  integrations/        calendar sync (iCal import/export) with Booking.com, Airbnb, Google Calendar
   payments/mpesa.ts    Daraja STK Push + callback parsing (demo mode built in)
   web/                 owner dashboard + browser test console
-tests/                 booking engine, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live)
+tests/                 booking engine, calendar sync, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live)
 marketplace/           listing copy, logo
 ```
 
