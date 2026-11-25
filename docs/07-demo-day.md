@@ -25,6 +25,10 @@ Africa's Talking Open Hackathon: Hospitality & Tourism, **Thursday 26 Nov, 8:00 
 5. `bun run doctor`.
 6. **If "Media path (STUN)" is ⚠️ or calls connect with no audio**, venue Wi-Fi is blocking UDP. Switch the laptop to your **phone hotspot**, restart the server, and run the doctor again. Turn-based voice works on any network, so you're never stuck.
 
+### Backup demo that needs no network luck
+
+If the phone network or venue Wi-Fi lets you down, run the showcase instead: double-click **`showcase-public.cmd`** (or `bun run showcase --tunnel`). It replays a booking call, a realtime call, a missed call with ring-back, USSD and SMS on the real product with stand-in phones. It prints a public link judges can open on their phones (they sign in as `owner` with your `DASHBOARD_PASSWORD`). Close any running `tunnel.cmd` first, or give the showcase another port with `--port 3001`.
+
 ## T-60 minutes
 
 - [ ] `bun run doctor` → all ✅

@@ -2,6 +2,8 @@
 //
 //   bun run showcase            (opens the dashboard in your browser)
 //   bun run showcase --no-open  (don't open a browser)
+//   bun run showcase --tunnel   (also put the demo on a public https:// address, e.g. for judges' phones;
+//                                add --ngrok to use ngrok; visitors sign in as "owner" + DASHBOARD_PASSWORD)
 //
 // The real Simu Desk server runs exactly as in production, with a fresh demo database. Stand-ins play
 // the outside world — Africa's Talking (voice callbacks, SIP + RTP, SMS, ring-back API), the guests' phones,
@@ -13,11 +15,13 @@ import { join } from "node:path";
 import { buildSip, header, headersAll, parseSip, type SipMessage } from "../src/voice/sip/message";
 import { verifyDigest } from "../src/voice/sip/digest";
 import { mulawEncode } from "../src/lib/audio";
+import { INSTALL_HELP, reachable, startTunnel, TunnelError, wantsNgrok, type Tunnel } from "./tunnel-lib";
 
 const args = process.argv.slice(2);
 const PORT = Number(args.includes("--port") ? args[args.indexOf("--port") + 1] : 3000);
 const OPEN = !args.includes("--no-open");
 const FAST = args.includes("--fast"); // shorter pauses (used in CI)
+const TUNNEL = args.includes("--tunnel") || args.includes("--ngrok");
 const BASE = `http://localhost:${PORT}`;
 const AT_NUMBER = "+254711082000";
 const OWNER = "+254722000111";
@@ -332,7 +336,9 @@ const server = Bun.spawn([process.execPath, "src/server.ts"], {
   stdout: "ignore",
   stderr: "inherit",
 });
+let tunnel: Tunnel | null = null;
 const shutdown = () => {
+  tunnel?.stop();
   server.kill();
   gemini.stop(true);
   at.stop(true);
@@ -356,6 +362,22 @@ for (let i = 0; i < 50 && !health.sip?.registered; i++) {
 }
 ok(`Server running on ${BASE} · SIP phone ${health.sip?.registered ? "registered" : "not registered"} (${health.sip?.address ?? "-"})`);
 console.log(`\n   ${c.bold}👉 Open ${BASE}/dashboard${c.reset}  ${c.dim}(watch it update live)${c.reset}`);
+const PASSWORD = process.env.DASHBOARD_PASSWORD || "simu-desk";
+if (TUNNEL) {
+  const ngrok = wantsNgrok(args);
+  note(`Opening a public address with ${ngrok ? "ngrok" : process.env.TUNNEL_TOKEN ? "your Cloudflare named tunnel" : "a cloudflared quick tunnel"}…`);
+  try {
+    tunnel = await startTunnel(PORT, ngrok);
+    const live = await reachable(tunnel.url);
+    console.log(`\n   ${c.bold}🌍 Public: ${tunnel.url}/dashboard${c.reset}  ${live ? `${c.green}reachable from the internet${c.reset}` : `${c.yellow}not answering yet, give it a minute${c.reset}`}`);
+    note(`Anyone with the link signs in as "owner", password "${PASSWORD}"${PASSWORD === "simu-desk" ? " (the default: set DASHBOARD_PASSWORD in .env to change it)" : ""}.`);
+    note("On this laptop, localhost needs no password. Open the public link on your phone or share it with the judges.");
+  } catch (e) {
+    console.log(`\n   ${c.yellow}⚠ No public address: ${e instanceof TunnelError ? e.message : String(e)}${c.reset}`);
+    if (!(e instanceof TunnelError)) note(INSTALL_HELP);
+    note("The showcase carries on locally.");
+  }
+}
 if (OPEN) {
   const url = `${BASE}/dashboard`;
   const cmd = process.platform === "win32" ? [process.env.ComSpec ?? "C:\\Windows\\System32\\cmd.exe", "/c", "start", "", url] : process.platform === "darwin" ? ["open", url] : ["xdg-open", url];
@@ -560,7 +582,8 @@ console.log(`   • ${BASE}/dashboard/calendar      two weeks of availability; c
 console.log(`   • ${BASE}/dashboard/calls/1       a full conversation with summary and booking`);
 console.log(`   • ${BASE}/dashboard/console       chat with the stand-in AI yourself`);
 console.log(`   • ${BASE}/dashboard/receptionist  greeting, hand-over rules, missed-call codes`);
-console.log(`\n   ${c.dim}For the real AI and real phone calls: fill in .env and follow docs/03 → docs/05.${c.reset}`);
+if (tunnel) console.log(`\n   🌍 Same pages on the internet: ${c.bold}${tunnel.url}/dashboard${c.reset}  ${c.dim}(owner / ${PASSWORD})${c.reset}`);
+console.log(`\n   ${c.dim}For the real AI and real phone calls: fill in .env, run \`bun run tunnel\` and follow docs/03 → docs/05.${c.reset}`);
 console.log(`   Press Ctrl+C to stop.\n`);
 if (args.includes("--exit")) shutdown();
 await new Promise(() => {});

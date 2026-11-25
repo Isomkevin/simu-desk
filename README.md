@@ -60,6 +60,17 @@ NGROK_DOMAIN=your-name.ngrok-free.app bun run tunnel --ngrok   # same address ev
 TUNNEL_TOKEN=… PUBLIC_BASE_URL=https://desk.example.com bun run tunnel   # your own Cloudflare named tunnel
 ```
 
+## See it work without any keys: the live showcase
+
+```bash
+bun run showcase            # or double-click showcase.cmd
+bun run showcase --tunnel   # same, plus a public https:// address (or double-click showcase-public.cmd)
+```
+
+Runs the real Simu Desk server on a fresh demo database, with stand-ins playing Africa's Talking, the guests' phones and Gemini. Six scenes play out in the terminal while the dashboard updates live: a booking by phone with an M-Pesa deposit, a realtime SIP call, a forwarded missed call, a hang-up and ring-back, the owner's USSD menu, and every SMS sent.
+
+With `--tunnel` (cloudflared, or `--ngrok`) the demo also gets a public address, so judges can open the dashboard on their own phones. On your laptop, localhost needs no password. Anyone using the public link signs in as `owner` with `DASHBOARD_PASSWORD`, and the showcase-only debug routes are never served over the tunnel. If no tunnel tool is installed, the showcase says so and carries on locally.
+
 ## The owner dashboard
 
 Built for a lodge owner on a phone as much as on a laptop: a sidebar on desktop, a bottom tab bar on mobile, and side sheets that become bottom sheets on small screens. Pages refresh in place when a call, booking or payment comes in.

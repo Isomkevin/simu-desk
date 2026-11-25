@@ -39,8 +39,17 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-// Local showcase helpers (`bun run showcase`): only mounted when SHOWCASE=1 on a localhost URL.
+/** True when a request reached us through a tunnel or proxy (or any non-local Host), i.e. from the internet. */
+export function fromInternet(c: any): boolean {
+  if (c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || c.req.header("x-forwarded-host") || c.req.header("ngrok-trace-id")) return true;
+  const host = (c.req.header("host") ?? "").toLowerCase();
+  return !!host && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+}
+
+// Local showcase helpers (`bun run showcase`): only mounted when SHOWCASE=1 on a localhost URL, and never
+// answered for requests that come in through a tunnel (`bun run showcase --tunnel`).
 if (process.env.SHOWCASE === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(config.publicBaseUrl)) {
+  app.use("/debug/*", async (c, next) => (fromInternet(c) ? c.text("Simu Desk: not found", 404) : next()));
   app.get("/debug/transcript/:session", (c) => {
     const call = calls.bySession(c.req.param("session"));
     return call ? c.json(calls.transcript(call)) : c.json([], 404);
@@ -129,9 +138,10 @@ app.get("/calendar/:token/:file", (c) => {
 
 // ── Dashboard + web test console (password protected) ──
 const basic = basicAuth({ username: "owner", password: config.dashboardPassword });
-// DASHBOARD_AUTH=off is honoured only for a local run (used by `bun run showcase`), never on a public URL.
+// DASHBOARD_AUTH=off is honoured only for a local run (used by `bun run showcase`), never on a public URL,
+// and only for requests from this machine: visitors through `showcase --tunnel` still sign in.
 const authOff = process.env.DASHBOARD_AUTH === "off" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(config.publicBaseUrl);
-const auth = async (c: any, next: () => Promise<void>) => (authOff ? next() : basic(c, next));
+const auth = async (c: any, next: () => Promise<void>) => (authOff && !fromInternet(c) ? next() : basic(c, next));
 app.use("/dashboard/*", auth);
 app.use("/dashboard", auth);
 app.use("/api/*", auth);
