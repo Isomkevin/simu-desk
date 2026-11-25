@@ -125,7 +125,7 @@ export async function sendOwnerCallSummary(sessionId: string, summarize: (id: st
   calls.setSummary(sessionId, summary);
   const spoke = calls.transcript(call).some((l) => l.role === "guest");
   if (p?.owner_phone && spoke) {
-    const label = call.origin === "callback" ? "ring-back to" : p.forwarding_enabled ? "answered your missed call from" : "call from";
+    const label = call.origin === "callback" ? "ring-back to" : "call from";
     await sendSms(p.owner_phone, `Simu Desk ${label} ${call.caller || "unknown number"}: ${summary}`.slice(0, 320), p.id, "owner-summary");
   }
 }

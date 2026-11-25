@@ -14,7 +14,7 @@ import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties, roomTypes } from "./repo";
 import { log, normalizePhone } from "./lib/util";
 import { dashboardRoutes } from "./web/dashboard";
-import { sipStatus } from "./voice/sip/ua";
+import { setRealtimeEnabled, sipStatus } from "./voice/sip/ua";
 import { buildIcs, propertyForToken } from "./integrations/calendar";
 
 export const app = new Hono();
@@ -38,6 +38,18 @@ app.use("*", async (c, next) => {
   }
   await next();
 });
+
+// Local showcase helpers (`bun run showcase`): only mounted when SHOWCASE=1 on a localhost URL.
+if (process.env.SHOWCASE === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(config.publicBaseUrl)) {
+  app.get("/debug/transcript/:session", (c) => {
+    const call = calls.bySession(c.req.param("session"));
+    return call ? c.json(calls.transcript(call)) : c.json([], 404);
+  });
+  app.post("/debug/realtime/:state", (c) => {
+    setRealtimeEnabled(c.req.param("state") === "on");
+    return c.json({ ok: true });
+  });
+}
 
 app.get("/health", (c) => {
   const sip = sipStatus();
@@ -116,7 +128,10 @@ app.get("/calendar/:token/:file", (c) => {
 });
 
 // ── Dashboard + web test console (password protected) ──
-const auth = basicAuth({ username: "owner", password: config.dashboardPassword });
+const basic = basicAuth({ username: "owner", password: config.dashboardPassword });
+// DASHBOARD_AUTH=off is honoured only for a local run (used by `bun run showcase`), never on a public URL.
+const authOff = process.env.DASHBOARD_AUTH === "off" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(config.publicBaseUrl);
+const auth = async (c: any, next: () => Promise<void>) => (authOff ? next() : basic(c, next));
 app.use("/dashboard/*", auth);
 app.use("/dashboard", auth);
 app.use("/api/*", auth);

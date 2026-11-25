@@ -11,7 +11,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "doctor": "bun scripts/doctor.ts",
-    "e2e": "bun scripts/e2e.ts"
+    "e2e": "bun scripts/e2e.ts",
+    "showcase": "bun scripts/showcase.ts"
   },
   "dependencies": {
     "hono": "^4.13.22"

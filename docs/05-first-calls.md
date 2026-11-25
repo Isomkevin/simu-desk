@@ -71,7 +71,7 @@ You need **two phones**: the *owner* phone (`DEMO_OWNER_PHONE`) and a *guest* ph
    (Or press **Text these codes to the owner**, or use USSD option 7.)
 3. From the **guest phone**, call the **owner's normal number**. Let it ring without answering.
 4. After about 20 s the call forwards and Simu Desk answers: *"Habari! Karibu… Wanjiku can't pick up right now — I'm the lodge's assistant…"*
-5. The owner gets an SMS: *"Simu Desk answered your missed call from +2547…: …"*
+5. The owner gets the call summary by SMS: *"Simu Desk call from +2547…: …"*
 
 To turn forwarding off after the hackathon, dial **`##002#`** on the owner phone.
 

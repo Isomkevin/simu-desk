@@ -490,9 +490,15 @@ export function sipStatus(): SipStatus | null {
   return ua?.status ?? null;
 }
 
+let realtimeEnabled = true;
+/** Showcase / ops switch: route calls to the turn-based flow even while the SIP phone is registered. */
+export function setRealtimeEnabled(on: boolean) {
+  realtimeEnabled = on;
+}
+
 /** True when calls can be handed to the built-in realtime SIP phone. */
 export function sipReady(): boolean {
-  return !!ua?.status.registered && !!config.ai.geminiApiKey;
+  return realtimeEnabled && !!ua?.status.registered && !!config.ai.geminiApiKey;
 }
 
 export function sipAddress(): string {
