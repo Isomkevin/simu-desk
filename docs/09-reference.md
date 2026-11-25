@@ -1,0 +1,167 @@
+# 9. Reference
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `bun install` | Install dependencies |
+| `bun run dev` | Start the server and restart it when code changes |
+| `bun run start` | Start the server (production) |
+| `bun test` | Unit and integration tests |
+| `bun run e2e` | Full-system end-to-end run, no credentials needed |
+| `bun run doctor` | Check your real setup (Gemini, AT, public URL, SIP, STUN, M-Pesa) |
+| `bun run doctor --call +2547…` | Also have AT ring that phone from your AT number |
+| `bun run seed` | Create the demo lodge (only if it doesn't exist yet) |
+| `bun run typecheck` | TypeScript check |
+| `docker build -t simu-desk .` | Build the Marketplace image |
+
+## Settings (`.env`)
+
+**Core**
+
+| Variable | Default | Description |
+|---|---|---|
+| `PUBLIC_BASE_URL` | auto-detected | Public HTTPS URL that AT calls back. Leave empty on the Marketplace. |
+| `PORT` | `3000` | HTTP port |
+| `DASHBOARD_PASSWORD` | `simu-desk` | Dashboard password (user `owner`). **Change it.** |
+| `WEBHOOK_SECRET` | none | Adds `?key=` to all callback URLs and rejects calls without it |
+| `DATABASE_PATH` | `./data/simu-desk.sqlite` (`/data/…` in Docker) | SQLite file; cached speech goes in `media/` next to it |
+| `TZ_PROPERTY` | `Africa/Nairobi` | Timezone for dates, "today" and "this Friday" |
+| `BOOKING_HOLD_MINUTES` | `20` | How long a room is held while the guest confirms |
+| `SEED_DEMO` | `true` | Create the demo lodge when the database is empty |
+| `DEMO_OWNER_PHONE` | none | Owner phone for the demo lodge (first start only) |
+
+**Africa's Talking**
+
+| Variable | Default | Description |
+|---|---|---|
+| `AT_USERNAME` | `sandbox` | App username (`lesom_AT`) |
+| `AT_API_KEY` | none | API key (SMS, outbound ring-backs, doctor) |
+| `AT_PHONE_NUMBER` | none | Voice number of the demo lodge |
+| `AT_SMS_SENDER_ID` | none | Registered sender ID (optional) |
+| `AT_USSD_CODE` | `*384*1234#` | Shown on the Setup page |
+
+**Gemini**
+
+| Variable | Default | Description |
+|---|---|---|
+| `GEMINI_API_KEY` | none | Required for the AI |
+| `GEMINI_AGENT_MODEL` | `gemini-2.5-flash` | Turn-based brain (listens and calls the booking tools) |
+| `GEMINI_UTILITY_MODEL` | `gemini-2.5-flash-lite` | Transcripts and call summaries |
+| `GEMINI_TTS_MODEL` / `GEMINI_TTS_VOICE` | `gemini-3.8-flash-tts` / `Kore` | Natural voice for turn-based calls |
+| `GEMINI_LIVE_MODEL` / `GEMINI_LIVE_VOICE` | `gemini-3.8-live` / `Kore` | Realtime conversation model |
+| `GEMINI_*_FALLBACKS` | see `.env.example` | Comma-separated models tried in order if one is unavailable |
+
+**Voice**
+
+| Variable | Default | Description |
+|---|---|---|
+| `VOICE_TTS` | `gemini` | `gemini` (Swahili + English voice) or `say` (AT built-in, English) |
+| `VOICE_SAY_VOICE` | `woman` | Voice for `<Say>` |
+| `VOICE_TURN_SILENCE` | `2` | Seconds of silence that end the guest's turn |
+| `VOICE_MAX_TURN_SECONDS` | `25` | Longest single guest turn |
+| `VOICE_SIP_AGENT` | none | External realtime bridge (FreeSWITCH/Asterisk) instead of the built-in SIP phone |
+
+**Built-in SIP phone (realtime)**
+
+| Variable | Default | Description |
+|---|---|---|
+| `SIP_USERNAME` | none | AT SIP phone, e.g. `agent1.lesom_AT@ke.sip.africastalking.com` |
+| `SIP_PASSWORD` | none | SIP phone password |
+| `SIP_DOMAIN` | from username, or `ke.sip.africastalking.com` | SIP domain / realm |
+| `SIP_PROXY` | = domain | Registrar host if different |
+| `SIP_PORT` | `5060` | Registrar UDP port |
+| `SIP_LOCAL_PORT` | `0` (random) | Local UDP port |
+| `SIP_PUBLIC_IP` | none | Set on a server with a public IP (skips NAT discovery) |
+| `SIP_STUN` | `stun.l.google.com:19302` | STUN server for the media address behind NAT (empty = off) |
+| `SIP_EXPIRES` | `300` | Registration lifetime in seconds (refreshed at 80%) |
+
+**Missed calls**
+
+| Variable | Default | Description |
+|---|---|---|
+| `CALLBACK_DELAY_SECONDS` | `45` | Delay before ringing back a guest who hung up before speaking |
+| `CALLBACK_WINDOW_MINUTES` | `120` | At most one ring-back per guest in this window |
+
+Per-lodge settings live in the dashboard (**Lodge & rooms → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
+
+**M-Pesa**
+
+| Variable | Default | Description |
+|---|---|---|
+| `MPESA_MODE` | `demo` | `demo` (simulated, labelled) or `daraja` |
+| `MPESA_ENV` | `sandbox` | `sandbox` or `production` |
+| `MPESA_CONSUMER_KEY` / `MPESA_CONSUMER_SECRET` | none | Daraja app credentials |
+| `MPESA_SHORTCODE` / `MPESA_PASSKEY` | `174379` / none | Lipa Na M-Pesa Online shortcode and passkey |
+
+**SautiKit (optional second voice provider)**
+
+| Variable | Default | Description |
+|---|---|---|
+| `SAUTIKIT_ENABLED` | `false` | Accept calls on `/voice/sautikit` |
+| `SAUTIKIT_MODE` | `turn` | `turn` (same AT-style XML) or `stream` (realtime over their Stream action) |
+| `SAUTIKIT_API_KEY`, `SAUTIKIT_WEBHOOK_SECRET`, `SAUTIKIT_STREAM_RATE` | none / none / `16000` | Credentials, signature check, stream sample rate |
+
+## HTTP endpoints
+
+| Method | Path | Who calls it |
+|---|---|---|
+| GET | `/health` | You or the doctor; includes SIP status |
+| POST | `/voice/africastalking` | AT voice callback (new call, recordings, hang-up) |
+| POST | `/voice/africastalking/turn` | AT `<Record>` result |
+| POST | `/voice/africastalking/next` | AT `<Redirect>` after the filler |
+| POST | `/voice/africastalking/confirm?booking=ID` | AT `<GetDigits>` result |
+| POST | `/voice-events` | AT voice events URL (optional) |
+| POST | `/voice/sautikit[/…]` | SautiKit (when enabled) |
+| POST | `/ussd` | AT USSD callback (owner menu) |
+| POST | `/payments/mpesa/callback` | Daraja STK result |
+| GET | `/media/:id.wav` | Generated speech for `<Play>` |
+| WS | `/realtime/:provider` | Media streams (SautiKit Stream, FreeSWITCH) |
+| GET | `/dashboard`, `/dashboard/settings`, `/dashboard/setup`, `/dashboard/console`, `/dashboard/calls/:id` | Owner (password) |
+| POST | `/api/console` | Test console (password) |
+
+## How a call flows
+
+```
+Guest dials the AT number (or the owner's phone forwards a missed call to it)
+  → AT POSTs /voice/africastalking
+      ├─ SIP phone registered → <Dial agent@ke.sip.africastalking.com>
+      │     → AT INVITEs Simu Desk's SIP phone → RTP G.711 ⇄ Gemini Live (tools, barge-in)
+      └─ otherwise (turn-based)
+            greeting <Play> + <Record> → recording → Gemini hears it + calls booking tools
+            → filler + <Redirect> → reply <Play> + <Record> …
+            → hold_booking → <GetDigits> "press 1" → confirm
+  Confirmed → M-Pesa STK push → SMS to guest + owner
+  Hang-up → transcript + summary SMS to owner
+          → guest never spoke? → ring-back via AT /call (clientRequestId) → "returning your call"
+```
+
+## Code map
+
+```
+src/server.ts          Bun server, WebSocket upgrade, background workers (holds, ring-backs, SIP)
+src/app.ts             HTTP routes
+src/config.ts          all settings
+src/db.ts, repo.ts     SQLite schema + migrations, data access
+src/booking.ts         availability, holds, confirm/change/cancel, owner closures
+src/flows.ts           confirmation → STK push → SMS; payment results; owner summaries
+src/callbacks.ts       missed calls: forwarding codes, ring-back scheduling and placing
+src/ai/                Gemini client with model fallback, prompt, booking tools, agent loop, TTS
+src/voice/callflow.ts  turn-based AT call flow
+src/voice/live.ts      Gemini Live conversation behind an audio-sink interface
+src/voice/sip/         built-in SIP phone: messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
+src/voice/realtime.ts  WebSocket media streams → live.ts
+src/voice/xml.ts       AT voice XML builder
+src/channels/          SMS (AT), owner USSD menu
+src/payments/mpesa.ts  Daraja STK Push
+src/web/               dashboard + test console, logo
+scripts/e2e.ts         full-system end-to-end run
+scripts/doctor.ts      real-credentials checker
+tests/                 bun tests
+marketplace/           listing copy, logo
+.github/workflows/     CI: test → build → push to the AT registry
+```
+
+## Data model (SQLite)
+
+`properties` (lodges: number, owner, policies, forwarding/ring-back settings) · `room_types` · `inventory_blocks` (owner closures per night) · `bookings` (held/confirmed/cancelled/expired, deposit and M-Pesa status) · `faqs` · `calls` (transcript, summary, mode, origin) · `callbacks` (missed-call ring-backs) · `messages` (every SMS sent).

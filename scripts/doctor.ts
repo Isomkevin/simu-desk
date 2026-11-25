@@ -32,14 +32,20 @@ const missing = [
   ["AT_USERNAME", config.at.username !== "sandbox"],
   ["AT_API_KEY", !!config.at.apiKey],
   ["AT_PHONE_NUMBER", !!config.at.phoneNumber],
-  ["SIP_USERNAME / SIP_PASSWORD", !!(config.sip.username && config.sip.password)],
 ].filter(([, ok]) => !ok).map(([k]) => k);
 add({
   name: "Settings (.env)",
   ok: missing.length ? false : true,
   detail: missing.length ? `missing or placeholder: ${missing.join(", ")}` : "all required values present",
-  fix: "Fill these in .env (see .env.example), then re-run.",
+  fix: "Fill these in .env (see docs/03-run-and-connect.md), then re-run.",
 });
+if (!(config.sip.username && config.sip.password))
+  add({
+    name: "Realtime voice (SIP)",
+    ok: "warn",
+    detail: "SIP_USERNAME / SIP_PASSWORD not set — calls will use turn-based voice",
+    fix: "Add your AT SIP phone credentials (docs/02-accounts-and-keys.md §2.5) for full realtime conversation.",
+  });
 
 // ── 2. Gemini ──
 if (config.ai.geminiApiKey) {

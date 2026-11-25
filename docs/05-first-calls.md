@@ -1,0 +1,88 @@
+# 5. First real calls
+
+Have the dashboard open at <http://localhost:3000/dashboard> while you test. It refreshes on its own when something happens.
+
+## 5.1 Call the lodge
+
+From **any phone except the owner's phone** (`DEMO_OWNER_PHONE`), dial your AT number (`AT_PHONE_NUMBER`).
+
+What you'll hear depends on the mode:
+
+| Mode | When | What it feels like |
+|---|---|---|
+| **Realtime** | SIP phone shows *registered* (log or Setup page) | A natural conversation. You can interrupt it, and it replies in about a second. Dashboard pill: *realtime AI voice*. |
+| **Turn-based** | No SIP, or SIP dropped | The AI greets you, you speak and pause, a short "Mmh, sawa" plays, then it answers. Dashboard pill: *turn-based voice*. |
+
+## 5.2 Book a room (script)
+
+Say, in Swahili or English (mixing is fine):
+
+1. *"Habari, mna chumba Ijumaa hii hadi Jumapili kwa watu wawili?"* → it checks availability and quotes real prices.
+2. *"Nataka Lake View Cottage. Jina langu ni Amina Otieno."* → it reads the booking back.
+3. **Confirm:**
+   - turn-based: **press 1** on the keypad (2 = change)
+   - realtime: say *"Ndiyo, thibitisha"*
+4. It gives you a reference like **SD-7K3Q**, letter by letter.
+
+What happens next:
+- **Dashboard**: the booking appears as *confirmed*, with the deposit *pending*.
+- **M-Pesa**: in demo mode the deposit turns *demo paid* after about 6 s. In Daraja mode an STK prompt pops up on the caller's phone.
+- **SMS**: the caller gets a confirmation (reference, dates, total, directions) and a deposit receipt. The owner gets a *NEW BOOKING* alert and a *deposit PAID* alert.
+- **Hang up**: within a few seconds the owner gets a one-line **call summary SMS**, and **Recent calls** shows the full transcript.
+
+## 5.3 Try the other things guests do
+
+- *"Is breakfast included? How do I get there from Naivasha town?"* → answers from your FAQs and directions.
+- *"Nataka kubadilisha booking yangu iwe wikendi ijayo"* → changes the booking (it finds it by your number) and texts the new details.
+- *"Cancel my booking"* → mentions the cancellation policy, cancels, and texts both of you.
+- *"I want a discount for a group of 15"* → passes you to the owner. With forwarding on, the owner gets an SMS asking them to call back instead.
+
+## 5.4 Owner USSD menu (AT simulator)
+
+1. Open <https://simulator.africastalking.com>, enter the **owner's phone number**, and launch.
+2. Open **USSD** and dial your sandbox code (e.g. `*384*1234#`).
+3. You'll see:
+   ```
+   Simu Desk - Kijani Lakeview Cottages
+   1. Tonight's rooms
+   2. Arrivals today
+   3. Close rooms
+   4. Reopen rooms
+   5. AI desk: ON (turn off)
+   6. Recent calls
+   7. Missed-call setup
+   ```
+4. Try **3 → 1 (Tonight) → 2 (Lake View) → 2**. Both Lake View cottages are now closed tonight. Call again and ask for Lake View tonight: the AI offers other rooms or dates.
+
+## 5.5 Web test console (no phone needed)
+
+**Dashboard → Test console** talks to the same AI with the same tools and books real bookings. Tick *Speak replies* to hear them. Use it to practise, and as your **backup** if the phone network fails on stage.
+
+## 5.6 Missed calls: AI picks up and rings back
+
+You need **two phones**: the *owner* phone (`DEMO_OWNER_PHONE`) and a *guest* phone.
+
+**A. AI picks up calls the owner misses**
+1. Dashboard → **Lodge & rooms → Missed calls**: make sure *The owner's phone forwards missed calls* is ticked, then **Save**.
+2. On the **owner phone**, dial the three codes shown there, one at a time (each shows a confirmation on screen):
+   - `**61*<AT number>*11*20#`: forward if not answered within 20 s
+   - `**67*<AT number>#`: forward if busy
+   - `**62*<AT number>#`: forward if off or out of network
+   (Or press **Text these codes to the owner**, or use USSD option 7.)
+3. From the **guest phone**, call the **owner's normal number**. Let it ring without answering.
+4. After about 20 s the call forwards and Simu Desk answers: *"Habari! Karibu… Wanjiku can't pick up right now — I'm the lodge's assistant…"*
+5. The owner gets an SMS: *"Simu Desk answered your missed call from +2547…: …"*
+
+To turn forwarding off after the hackathon, dial **`##002#`** on the owner phone.
+
+**B. Automatic ring-back**
+1. From the guest phone, call the AT number and **hang up as soon as it answers**, without speaking.
+2. About 45 s later (`CALLBACK_DELAY_SECONDS`) the guest phone rings from the lodge number: *"…returning your call — sorry we missed you."*
+3. If the guest doesn't answer the ring-back, they get an SMS: *"sorry we missed your call! Call us back…"*
+4. Dashboard → **Missed calls & ring-backs** shows each one and the "recovered" count.
+
+There's one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's number. For the demo, set `CALLBACK_DELAY_SECONDS=10` in `.env` so the ring-back comes quickly on stage, then restart the server.
+
+✅ **Done when:** you've made a booking by phone, seen the SMS, used USSD, and had a missed call picked up.
+
+Next: [6. Publish on the AT Marketplace →](06-marketplace.md)

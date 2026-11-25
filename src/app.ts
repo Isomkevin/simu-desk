@@ -24,6 +24,20 @@ const requireWebhookKey = async (c: any, next: () => Promise<void>) => {
   await next();
 };
 
+// Marketplace instances get their own URL that we can't know in advance: learn it from the first public request.
+app.use("*", async (c, next) => {
+  if (config.publicBaseUrlAuto) {
+    const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? "";
+    if (host && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host)) {
+      const proto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+      config.publicBaseUrl = `${proto}://${host}`;
+      config.publicBaseUrlAuto = false;
+      log.info(`Public URL detected: ${config.publicBaseUrl}`);
+    }
+  }
+  await next();
+});
+
 app.get("/health", (c) => {
   const sip = sipStatus();
   return c.json({ ok: true, service: "simu-desk", properties: properties.all().length, sip: sip ? { registered: sip.registered, address: sip.address, activeCalls: sip.activeCalls, lastError: sip.lastError } : null });

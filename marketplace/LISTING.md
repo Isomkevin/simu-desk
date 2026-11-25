@@ -8,8 +8,8 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 |---|---|
 | **Name** | Simu Desk |
 | **Slug** | `simu-desk` |
-| **AT products** | Voice, SMS, USSD |
-| **Industry tags** | Hospitality & Tourism · Booking & Reservations · Concierge Automation · Guest Payments |
+| **AT products** | Voice, Bulk SMS, USSD |
+| **Industry** | **Other** (AT's industry list is Gaming, Education, Clean Energy, Fintech, Government, Other); mention *Hospitality & Tourism* in the descriptions |
 | **Container** | Built from this repo's `Dockerfile` (port 3000, health check `GET /health`) |
 
 **Short description (≤140 chars)**
@@ -30,7 +30,7 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 
 | Variable | Required | Description |
 |---|---|---|
-| `PUBLIC_BASE_URL` | yes | Public HTTPS URL of the deployed container |
+| `PUBLIC_BASE_URL` | no | Public HTTPS URL; detected automatically from the instance URL if empty |
 | `AT_USERNAME` | yes | Africa's Talking app username |
 | `AT_API_KEY` | yes | Africa's Talking API key (SMS) |
 | `AT_PHONE_NUMBER` | yes | Voice number mapped to the app (+254…) |

@@ -37,6 +37,8 @@ Owner ──USSD──► /ussd: tonight's rooms · arrivals · close/reopen roo
 Owner ──web───► /dashboard: live bookings, transcripts, SMS log, rooms/prices/FAQs, test console
 ```
 
+> 📘 **Step-by-step guides are in [`docs/`](docs/README.md)**: install, keys, connecting Africa's Talking, verifying, first calls, publishing on the Marketplace, the demo-day runbook, troubleshooting and the full reference.
+
 ## Quick start
 
 ```bash

@@ -1,0 +1,101 @@
+# 3. Run Simu Desk and connect Africa's Talking
+
+You'll use **two PowerShell windows**: one for the tunnel and one for the server. Keep both open the whole time.
+
+## 3.1 Open the project
+
+```powershell
+cd C:\Users\Administrator\Desktop\project_N_Ideas\Simu_Desk
+code .env
+```
+
+`.env` already exists with `AT_USERNAME=lesom_AT`. If it ever goes missing, run `copy .env.example .env`.
+
+## 3.2 Fill in `.env`
+
+Fill in these lines with the values from [guide 2](02-accounts-and-keys.md) and leave everything else as it is:
+
+```ini
+GEMINI_API_KEY=...
+AT_USERNAME=lesom_AT
+AT_API_KEY=...
+AT_PHONE_NUMBER=+2547XXXXXXXX
+DEMO_OWNER_PHONE=+2547XXXXXXXX
+DASHBOARD_PASSWORD=pick-a-strong-one
+WEBHOOK_SECRET=paste-a-random-string
+SIP_USERNAME=agent1.lesom_AT@ke.sip.africastalking.com
+SIP_PASSWORD=...
+```
+
+To make a random `WEBHOOK_SECRET`:
+
+```powershell
+[guid]::NewGuid().ToString("N")
+```
+
+> `DEMO_OWNER_PHONE` and `AT_PHONE_NUMBER` are only used to create the demo lodge on first start. If the database already exists (`data\simu-desk.sqlite`), change them in the dashboard under **Lodge & rooms** instead. You can also delete the `data` folder to start fresh.
+
+`PUBLIC_BASE_URL` comes from the next step.
+
+## 3.3 Start the public tunnel
+
+In **PowerShell window 1**:
+
+```powershell
+cloudflared tunnel --url http://localhost:3000
+```
+
+After a few seconds it prints a box with an address like `https://quiet-lake-1234.trycloudflare.com`. Copy it into `.env`:
+
+```ini
+PUBLIC_BASE_URL=https://quiet-lake-1234.trycloudflare.com
+```
+
+Leave this window running.
+
+> ⚠️ A quick tunnel gets a **new address every time you restart it**. Each time, update `PUBLIC_BASE_URL`, restart the server, and re-paste the callback URLs from step 3.5. To avoid this, use an ngrok static domain: `ngrok http --url=<your-static-domain> 3000`.
+
+## 3.4 Start Simu Desk
+
+In **PowerShell window 2**:
+
+```powershell
+cd C:\Users\Administrator\Desktop\project_N_Ideas\Simu_Desk
+bun run dev
+```
+
+The first time, **Windows Defender Firewall** asks about `bun.exe`. Tick **both Private and Public networks** and click **Allow access**. Without this, incoming SIP and call audio are blocked.
+
+Read the log. You want to see:
+
+```
+Simu Desk listening on :3000 — dashboard https://…trycloudflare.com/dashboard (user "owner")
+SIP: UA on udp/…, registering agent1.lesom_AT@ke.sip.africastalking.com …
+SIP: public address is …:… (NAT) — updating Contact
+SIP: ✅ registered agent1.lesom_AT@ke.sip.africastalking.com (expires …s)
+```
+
+No `✅ registered` line? Go to [Troubleshooting → SIP](08-troubleshooting.md#sip-phone-does-not-register). Calls still work in turn-based mode meanwhile.
+
+`bun run dev` restarts automatically when code changes. `.env` changes need a manual restart: press **Ctrl+C**, then run `bun run dev` again.
+
+## 3.5 Point Africa's Talking at Simu Desk
+
+1. Open **<http://localhost:3000/dashboard>**. Log in with user `owner` and your `DASHBOARD_PASSWORD`.
+2. Click **Setup**. The status table should show ✅ for Public URL, Africa's Talking API key, Gemini and *Realtime AI voice*. Below it are the exact URLs to paste, with your webhook secret already included.
+3. **Voice callback**: in the AT dashboard (live app `lesom_AT`), go to **Voice → Phone numbers**, find your number, then open **Actions → … → Callback URL**. Paste the **Voice callback URL** (`https://…/voice/africastalking?key=…`) and save.
+4. **Events URL** (optional, same place): paste the **Voice events URL**.
+5. **USSD** (sandbox app): **USSD → your channel → Callback URL**. Paste the **USSD callback URL** (`https://…/ussd?key=…`).
+6. M-Pesa needs nothing here. The callback URL is sent with every STK push.
+
+## 3.6 Make the lodge yours (optional, good for the pitch)
+
+The dashboard's **Lodge & rooms** page controls everything the AI knows:
+- **Lodge details**: name, location, directions, check-in times, deposit %, the Simu Desk number, and the owner phone (which gets SMS, USSD access and transfers).
+- **Room types**: name, sleeps, price per night, how many rooms.
+- **Guest questions (FAQs)**: breakfast, parking, pets, activities… The AI only answers from these.
+- **Missed calls**: forwarding settings and codes (see [guide 5](05-first-calls.md#56-missed-calls-ai-picks-up-and-rings-back)).
+
+✅ **Done when:** the **Setup** page shows ✅ on the first four rows and the AT number's callback URL is saved.
+
+Next: [4. Verify everything →](04-verify.md)

@@ -20,6 +20,8 @@ export const config = {
   port: num("PORT", 3000),
   /** Public HTTPS base URL that Africa's Talking / SautiKit can reach, e.g. https://simu.example.com */
   publicBaseUrl: env("PUBLIC_BASE_URL", `http://localhost:${env("PORT", "3000")}`).replace(/\/+$/, ""),
+  /** When PUBLIC_BASE_URL is not set (e.g. a Marketplace instance), learn it from the first public request. */
+  publicBaseUrlAuto: !env("PUBLIC_BASE_URL"),
   databasePath: env("DATABASE_PATH", "./data/simu-desk.sqlite"),
   /** Optional shared secret appended to webhook URLs as ?key=... and checked on every callback. */
   webhookSecret: env("WEBHOOK_SECRET"),
