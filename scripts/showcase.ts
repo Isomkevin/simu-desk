@@ -172,6 +172,7 @@ function standInUtility(body: any): Response {
   const ref = /SD-[2-9A-HJ-NP-Z]{4}|S D [\w ]{7}/.exec(convo)?.[0];
   const firstGuest = /Guest: ([^\n]+)/.exec(convo)?.[1] ?? "";
   if (/imethibitishwa|confirmed/i.test(convo)) return reply([{ text: `Guest booked a room${ref ? ` (${ref.replace(/ /g, "")})` : ""}; M-Pesa deposit requested, SMS sent. No follow-up needed.` }]);
+  if (!firstGuest.trim()) return reply([{ text: "Caller hung up before speaking. Simu Desk will ring them back." }]);
   return reply([{ text: `Guest asked: "${firstGuest.slice(0, 120)}" — answered by the desk. No follow-up needed.` }]);
 }
 
@@ -299,7 +300,7 @@ rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
 console.log(`\n${c.bold}Simu Desk — live showcase${c.reset}`);
 note("Real Simu Desk server + stand-ins for Africa's Talking, the phones and Gemini (scripted, no keys needed).");
-const server = Bun.spawn(["bun", "src/server.ts"], {
+const server = Bun.spawn([process.execPath, "src/server.ts"], {
   env: {
     ...process.env,
     NODE_ENV: "production",
@@ -357,7 +358,7 @@ ok(`Server running on ${BASE} · SIP phone ${health.sip?.registered ? "registere
 console.log(`\n   ${c.bold}👉 Open ${BASE}/dashboard${c.reset}  ${c.dim}(watch it update live)${c.reset}`);
 if (OPEN) {
   const url = `${BASE}/dashboard`;
-  const cmd = process.platform === "win32" ? ["cmd", "/c", "start", "", url] : process.platform === "darwin" ? ["open", url] : ["xdg-open", url];
+  const cmd = process.platform === "win32" ? [process.env.ComSpec ?? "C:\\Windows\\System32\\cmd.exe", "/c", "start", "", url] : process.platform === "darwin" ? ["open", url] : ["xdg-open", url];
   try {
     Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore" });
   } catch {}

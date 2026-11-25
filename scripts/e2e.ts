@@ -170,7 +170,7 @@ async function startServer(extraEnv: Record<string, string>) {
     SIP_PASSWORD: "",
     ...extraEnv,
   };
-  const proc = Bun.spawn(["bun", "src/server.ts"], { env, stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn([process.execPath, "src/server.ts"], { env, stdout: "pipe", stderr: "pipe" });
   const logs: string[] = [];
   const pump = async (s: ReadableStream<Uint8Array>) => {
     const reader = s.getReader();
