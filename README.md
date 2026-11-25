@@ -52,11 +52,12 @@ bun run e2e                 # full end-to-end run against the real server proces
 
 On first boot an empty database is seeded with a demo lodge, **Kijani Lakeview Cottages** in Naivasha, with three room types and ten FAQs. It is mapped to `AT_PHONE_NUMBER` with `DEMO_OWNER_PHONE` as the owner. Edit it under **Settings**, **Rooms & rates** and **What it knows**.
 
-Expose the app over HTTPS so Africa's Talking can reach it:
+Expose the app over HTTPS so Africa's Talking can reach it. One command starts the tunnel **and** the server, sets `PUBLIC_BASE_URL` for you, checks the address works from the internet, and prints the callback URLs to paste (on Windows you can double-click `tunnel.cmd`):
 
 ```bash
-cloudflared tunnel --url http://localhost:3000     # or: ngrok http 3000
-# then set PUBLIC_BASE_URL to the https URL and restart
+bun run tunnel                                  # cloudflared quick tunnel (new address each run)
+NGROK_DOMAIN=your-name.ngrok-free.app bun run tunnel --ngrok   # same address every run
+TUNNEL_TOKEN=… PUBLIC_BASE_URL=https://desk.example.com bun run tunnel   # your own Cloudflare named tunnel
 ```
 
 ## The owner dashboard

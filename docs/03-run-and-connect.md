@@ -39,6 +39,28 @@ To make a random `WEBHOOK_SECRET`:
 
 ## 3.3 Start the public tunnel
 
+### The easy way: one command
+
+Double-click **`tunnel.cmd`** in the project folder, or run this in PowerShell:
+
+```powershell
+bun run tunnel
+```
+
+It starts cloudflared, reads the public `https://…trycloudflare.com` address, starts Simu Desk with `PUBLIC_BASE_URL` set to it (you don't edit `.env`), checks the address answers from the internet, and prints the exact URLs for step 3.5 with your `WEBHOOK_SECRET` already in them. They are also saved to `data\public-urls.txt`. Keep the window open; **Ctrl+C** stops both. If you use this, skip 3.4: the server is already running.
+
+To keep the **same address every run** (no re-pasting into Africa's Talking):
+
+```powershell
+$env:NGROK_DOMAIN="your-name.ngrok-free.app"; bun run tunnel --ngrok
+```
+
+A free ngrok account includes one static domain (dashboard.ngrok.com → Domains). If you own a domain on Cloudflare, a named tunnel works too: set `TUNNEL_TOKEN` and `PUBLIC_BASE_URL=https://desk.yourdomain.com`, then `bun run tunnel`.
+
+Realtime voice over SIP doesn't need the tunnel: the built-in SIP phone connects out to Africa's Talking by itself.
+
+### The manual way: two windows
+
 In **PowerShell window 1**:
 
 ```powershell

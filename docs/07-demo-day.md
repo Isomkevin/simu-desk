@@ -19,9 +19,9 @@ Africa's Talking Open Hackathon: Hospitality & Tourism, **Thursday 26 Nov, 8:00 
 ## Morning at the venue
 
 1. Plug in. Connect to the venue Wi-Fi.
-2. Start the tunnel (window 1) and copy the new URL into `PUBLIC_BASE_URL`.
-3. `bun run dev` (window 2). Wait for `SIP: ✅ registered`.
-4. Re-paste the Voice callback URL in the AT dashboard (from **Setup**), plus the sandbox USSD callback URL.
+2. Double-click `tunnel.cmd` (or `bun run tunnel`). It starts the tunnel and the server together. Wait for `SIP: ✅ registered` and `✔ Africa's Talking can reach Simu Desk`.
+3. Nothing to edit in `.env`: the script sets `PUBLIC_BASE_URL` itself.
+4. Re-paste the Voice callback URL it printed into the AT dashboard (also in `data\public-urls.txt` and under **Settings → Links for your phone provider**), plus the sandbox USSD callback URL. With an ngrok static domain the URLs don't change, so skip this.
 5. `bun run doctor`.
 6. **If "Media path (STUN)" is ⚠️ or calls connect with no audio**, venue Wi-Fi is blocking UDP. Switch the laptop to your **phone hotspot**, restart the server, and run the doctor again. Turn-based voice works on any network, so you're never stuck.
 

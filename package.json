@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "doctor": "bun scripts/doctor.ts",
     "e2e": "bun scripts/e2e.ts",
-    "showcase": "bun scripts/showcase.ts"
+    "showcase": "bun scripts/showcase.ts",
+    "tunnel": "bun scripts/tunnel.ts"
   },
   "dependencies": {
     "hono": "^4.13.22"
