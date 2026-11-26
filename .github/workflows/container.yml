@@ -95,11 +95,11 @@ jobs:
             org.opencontainers.image.description=Simu Desk - AI phone receptionist for lodges on Africa's Talking
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # The AT registry accepts plain single-platform Docker manifests only (a multi-arch index is
-      # rejected with 412), so push to it the way AT's own sample workflow does.
+      # The AT registry answers 412 when a client checks for a manifest it already holds, which breaks
+      # multi-platform pushes and pushing a second tag of the same image. So push it the way AT's own
+      # sample workflow does: one plain linux/amd64 image (no provenance/SBOM attachments), :latest only.
       - name: Push to the Africa's Talking registry
         if: env.AT_IMAGE != ''
         run: |
-          docker buildx build --builder default --load -t "$AT_IMAGE:latest" -t "$AT_IMAGE:${GITHUB_SHA}" .
+          docker buildx build --builder default --provenance=false --sbom=false --load -t "$AT_IMAGE:latest" .
           docker push "$AT_IMAGE:latest"
-          docker push "$AT_IMAGE:${GITHUB_SHA}"
