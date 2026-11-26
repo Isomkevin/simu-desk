@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Simu Desk: AI phone receptionist for lodges and guesthouses | LESOM Dynamics</title>
+<meta name="description" content="Simu Desk answers every call to your lodge in Swahili and English, books rooms against live availability and takes M-Pesa deposits during the call. By LESOM Dynamics Company Limited.">
+<meta name="theme-color" content="#0E5A43">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://simu-desk.vercel.app/">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preload" href="assets/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Simu Desk">
+<meta property="og:title" content="Simu Desk: an AI receptionist that books your rooms by phone">
+<meta property="og:description" content="Answers every call in Swahili and English, checks live availability and takes M-Pesa deposits during the call.">
+<meta property="og:url" content="https://simu-desk.vercel.app/">
+<meta property="og:image" content="https://simu-desk.vercel.app/assets/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Simu Desk: an AI receptionist that books your rooms by phone">
+<meta name="twitter:description" content="Answers every call in Swahili and English, checks live availability and takes M-Pesa deposits during the call.">
+<meta name="twitter:image" content="https://simu-desk.vercel.app/assets/icon-512.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://simu-desk.vercel.app/#org",
+      "name": "LESOM Dynamics Company Limited",
+      "url": "https://simu-desk.vercel.app/",
+      "email": "lesomdynamics@gmail.com",
+      "telephone": "+254758750620",
+      "contactPoint": [{ "@type": "ContactPoint", "contactType": "sales", "email": "lesomdynamics@gmail.com", "telephone": "+254758750620", "availableLanguage": ["en", "sw"] }],
+      "areaServed": "KE"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "Simu Desk",
+      "applicationCategory": "BusinessApplication",
+      "applicationSubCategory": "Hospitality software",
+      "operatingSystem": "Web browser, Android, iOS (installable)",
+      "description": "An AI phone receptionist for small lodges and guesthouses. Answers calls in Swahili and English, books rooms against live availability and takes M-Pesa deposits during the call.",
+      "url": "https://simu-desk.vercel.app/",
+      "publisher": { "@id": "https://simu-desk.vercel.app/#org" },
+      "offers": [
+        { "@type": "Offer", "name": "Lodge", "price": "2500", "priceCurrency": "KES", "description": "One lodge, one number, 300 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "2500", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
+        { "@type": "Offer", "name": "Lodge Plus", "price": "4500", "priceCurrency": "KES", "description": "Up to 3 lodges, 1,000 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "4500", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
+        { "@type": "Offer", "name": "Pay as you go", "price": "8", "priceCurrency": "KES", "description": "Per AI-answered minute, no monthly fee" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" hidden aria-hidden="true" focusable="false">
+  <symbol id="i-calls" viewBox="0 0 24 24"><path d="M6.6 3.5h2.6l1.4 4.1-2 1.6a12 12 0 0 0 6.2 6.2l1.6-2 4.1 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></symbol>
+  <symbol id="i-bookings" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="i-messages" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></symbol>
+  <symbol id="i-rooms" viewBox="0 0 24 24"><path d="M3 18V8.5M21 18v-5a3 3 0 0 0-3-3h-7v6"/><path d="M3 15h18"/><circle cx="7" cy="11.5" r="1.8"/></symbol>
+  <symbol id="i-knowledge" viewBox="0 0 24 24"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.5 1.5 0 0 1 1.5-1.5H20z"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16.5" height="11.5" rx="2"/><path d="M16 13.8h.3"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-keypad" viewBox="0 0 24 24"><circle cx="7" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="17" cy="6" r="1.2"/><circle cx="7" cy="11" r="1.2"/><circle cx="12" cy="11" r="1.2"/><circle cx="17" cy="11" r="1.2"/><circle cx="7" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/><circle cx="17" cy="16" r="1.2"/><circle cx="12" cy="21" r="1.2"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3.5h2.6l1.4 4.1-2 1.6a12 12 0 0 0 6.2 6.2l1.6-2 4.1 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-receptionist" viewBox="0 0 24 24"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="2.5" y="13" width="4" height="6" rx="1.5"/><rect x="17.5" y="13" width="4" height="6" rx="1.5"/><path d="M19.5 19c0 1.5-2 2.5-5.5 2.5"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#top" aria-label="Simu Desk home"><img src="logo.svg" width="32" height="32" alt="">Simu Desk</a>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a class="link" href="#features">Features</a>
+      <a class="link" href="#how">How it works</a>
+      <a class="link" href="#pricing">Pricing</a>
+      <a class="link" href="#faq">FAQ</a>
+      <a class="link" href="#contact">Contact</a>
+      <a class="btn btn-sm" href="#contact">Get started</a>
+    </nav>
+    <button class="menu-btn" type="button" id="menu-btn" aria-controls="nav" aria-expanded="false" aria-label="Open menu">
+      <svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- Hero -->
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>For lodges and guesthouses in Kenya</p>
+      <h1>An AI receptionist that books your rooms by phone.</h1>
+      <p class="lead">Simu Desk answers every call to your lodge in Swahili and English, checks live availability, quotes prices, and takes an M-Pesa deposit while the guest is still on the line. Your rooms stay full while you're busy with guests on site.</p>
+      <div class="hero-cta">
+        <a class="btn" href="#contact">Get started</a>
+        <a class="btn btn-quiet" href="#pricing">See pricing</a>
+      </div>
+      <p class="hero-note">Priced in Kenya shillings. Set up on your own Africa's Talking number.</p>
+    </div>
+
+    <div class="mock" role="img" aria-label="Example: a guest asks for a room for Friday to Sunday, Simu Desk books Lake View Cottage and asks the guest to press 1 to confirm.">
+      <div class="mock-h">
+        <span><b>Incoming call</b> · Lodge number</span>
+        <span class="live"><i aria-hidden="true"></i>Live</span>
+      </div>
+      <div class="bubbles">
+        <div class="bub guest"><small>Guest</small>Habari, mna chumba Ijumaa hadi Jumapili kwa watu wawili?</div>
+        <div class="bub ai"><small>Simu Desk</small>Ndiyo! Lake View Cottage is free from Friday to Sunday for two. Shall I book it?</div>
+        <div class="bub guest"><small>Guest</small>Yes, under Amina Otieno.</div>
+        <div class="bub ai"><small>Simu Desk</small>Thank you, Amina. Press 1 to confirm and I'll send the M-Pesa deposit to your phone.</div>
+      </div>
+      <div class="booked">
+        <b>Booked: Lake View Cottage</b>
+        <span>Friday to Sunday · 2 guests · Deposit requested via M-Pesa</span>
+        <span class="tag"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-check"/></svg>Confirmed by guest</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Problem strip -->
+<section class="strip" aria-label="Why it matters">
+  <div class="wrap strip-in">
+    <div>
+      <p class="stat-n">Missed calls</p>
+      <p>Nobody can staff a front desk around the clock, so calls go unanswered and guests book elsewhere.</p>
+    </div>
+    <div>
+      <p class="stat-n">15 to 25%</p>
+      <p>Commission online travel agents take on each booking. A phone booking keeps that margin with you.</p>
+    </div>
+    <div>
+      <p class="stat-n">Every call</p>
+      <p>Answered on your own number, around the clock, in the language the guest chooses.</p>
+    </div>
+  </div>
+</section>
+
+<!-- How it works -->
+<section class="sec" id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker">How it works</p>
+      <h2>From the first ring to a confirmed booking.</h2>
+      <p>Guests talk to Simu Desk the way they would talk to a person. You see the result on your phone.</p>
+    </div>
+    <div class="steps">
+      <article class="step">
+        <span class="step-n">1</span>
+        <h3>The guest calls your lodge number</h3>
+        <p>The call is answered in seconds, day or night. Guests can interrupt, ask follow-up questions and change their mind.</p>
+      </article>
+      <article class="step">
+        <span class="step-n">2</span>
+        <h3>The AI books the room</h3>
+        <p>It checks live availability, holds the room and asks the guest to press 1 on the keypad to confirm.</p>
+      </article>
+      <article class="step">
+        <span class="step-n">3</span>
+        <h3>You get the booking</h3>
+        <p>An M-Pesa deposit prompt arrives during the call. You receive an SMS and the booking appears on your dashboard.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Features -->
+<section class="sec sec-alt" id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker">Features</p>
+      <h2>Everything a front desk does, without the front desk.</h2>
+      <p>Simu Desk is a complete booking flow for a small lodge: calls, rooms, payments, the owner's phone and the online listings.</p>
+    </div>
+    <div class="grid-f">
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg></span>
+        <h3>Natural, interruptible conversation</h3>
+        <p>Real-time voice over Africa's Talking SIP. Guests can talk over the AI, like they would with a person.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></span>
+        <h3>Swahili and English</h3>
+        <p>Greets and answers in the language the guest uses, with the same availability and prices in both.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-bookings"/></svg></span>
+        <h3>Live availability and holds</h3>
+        <p>Every room type, every night. Held rooms are released automatically if the guest doesn't confirm.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg></span>
+        <h3>M-Pesa deposits during the call</h3>
+        <p>An STK push goes to the guest's phone while they are still on the line. Deposit rules are set per room type.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-calls"/></svg></span>
+        <h3>Missed calls picked up</h3>
+        <p>When you can't answer, your network forwards the call to Simu Desk, which answers as your assistant. Guests who hang up are rung back.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-keypad"/></svg></span>
+        <h3>Owner menu on any phone</h3>
+        <p>Check tonight's rooms and arrivals, close a room for a night, or switch the AI off. Works on a basic phone with USSD, no data needed.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+        <h3>Two-way calendar sync</h3>
+        <p>Works with Booking.com, Airbnb, Expedia/Vrbo and Google Calendar. A room sold online is never offered on the phone, and a phone booking closes online.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-messages"/></svg></span>
+        <h3>Transcripts and summaries</h3>
+        <p>Every call is transcribed and summarised in one line, sent to you by SMS. Read the full conversation on the dashboard.</p>
+      </article>
+      <article class="feat">
+        <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg></span>
+        <h3>Installable dashboard</h3>
+        <p>Add the owner dashboard to your phone's home screen. It opens like an app and shows the latest bookings.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Built for -->
+<section class="sec" id="built-for">
+  <div class="wrap split">
+    <div>
+      <p class="kicker">Built for lodges</p>
+      <h2>For the owner who runs the lodge and answers the phone.</h2>
+      <p class="lead">Simu Desk is for small properties with 5 to 15 rooms: guesthouses, lakeside cottages, bandas and small lodges. Nothing needs to be installed on your computers and there is no hotel software to learn.</p>
+      <ul class="checks checks-top">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Your own number.</b> Guests keep calling the number they already know.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>No smartphone needed.</b> The USSD menu runs on any phone.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Several lodges.</b> One dashboard for each property, each with its own number.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Guided setup.</b> A go-live checklist takes you from first login to the first real call.</span></li>
+      </ul>
+    </div>
+    <div class="stack-card" id="stack">
+      <h3>Built on proven providers</h3>
+      <div class="stack-list">
+        <div class="stack-item"><b>Africa's Talking</b><span>Voice, SMS and USSD</span></div>
+        <div class="stack-item"><b>M-Pesa (Daraja)</b><span>STK Push deposits</span></div>
+        <div class="stack-item"><b>Google Gemini</b><span>Conversation and Swahili and English speech</span></div>
+        <div class="stack-item"><b>SautiKit</b><span>Optional alternative voice provider</span></div>
+      </div>
+      <p class="price-note tight">Simu Desk is a product of LESOM Dynamics Company Limited.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Pricing -->
+<section class="sec sec-alt" id="pricing">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker">Pricing</p>
+      <h2>Simple plans for small lodges.</h2>
+      <p>Pick the plan that fits your number of lodges and calls. Every plan includes the owner dashboard, SMS alerts and USSD access.</p>
+    </div>
+    <div class="price-grid">
+      <article class="plan featured">
+        <span class="plan-badge">Most popular</span>
+        <h3 class="plan-name">Lodge</h3>
+        <p class="plan-desc">For one lodge with one number.</p>
+        <p class="plan-price"><strong>KES 2,500</strong><span>per month</span></p>
+        <ul>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>One lodge and one number</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 300 AI-answered minutes a month</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Unlimited bookings</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Owner SMS alerts and USSD menu</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Calendar sync and call transcripts</li>
+        </ul>
+        <a class="btn" href="?plan=lodge#contact">Choose Lodge</a>
+      </article>
+      <article class="plan">
+        <h3 class="plan-name">Lodge Plus</h3>
+        <p class="plan-desc">For owners with more than one property.</p>
+        <p class="plan-price"><strong>KES 4,500</strong><span>per month</span></p>
+        <ul>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 3 lodges</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 1,000 AI-answered minutes a month</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>M-Pesa deposits through your own Daraja shortcode</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Everything in Lodge</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Priority support</li>
+        </ul>
+        <a class="btn btn-quiet" href="?plan=lodge-plus#contact">Choose Lodge Plus</a>
+      </article>
+      <article class="plan">
+        <h3 class="plan-name">Pay as you go</h3>
+        <p class="plan-desc">No monthly fee. Pay for the calls the AI answers.</p>
+        <p class="plan-price"><strong>KES 8</strong><span>per AI-answered minute</span></p>
+        <ul>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No monthly fee</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Pay only for minutes the AI desk answers</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Everything in Lodge</li>
+        </ul>
+        <a class="btn btn-quiet" href="?plan=pay-as-you-go#contact">Ask about pay as you go</a>
+      </article>
+    </div>
+    <p class="price-note">Prices are in Kenya shillings (KES). Voice and SMS usage is billed at Africa's Talking rates. One recovered direct booking a month can cover the Lodge plan several times over. Questions about plans or billing? <a href="#contact">Contact us</a>.</p>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="sec" id="faq">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker">FAQ</p>
+      <h2>Questions lodge owners ask.</h2>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>How does Simu Desk answer calls?</summary>
+        <p>Calls to your lodge's Africa's Talking number are answered by the AI in real time. It greets the caller, answers questions from your lodge facts, checks availability and books the room.</p>
+      </details>
+      <details>
+        <summary>Which languages does it speak?</summary>
+        <p>Swahili and English. It follows the language the guest uses and keeps the same rooms, prices and policies in both.</p>
+      </details>
+      <details>
+        <summary>Can I keep my existing number?</summary>
+        <p>Yes. Guests keep calling the number they know. When you don't answer, your network forwards the call to Simu Desk. The dashboard shows the forwarding codes to dial once.</p>
+      </details>
+      <details>
+        <summary>What happens when the AI can't help?</summary>
+        <p>Complaints, groups, discounts and emergencies are passed to you with a transfer, so you can speak to the guest directly.</p>
+      </details>
+      <details>
+        <summary>Do I need a smartphone or hotel software?</summary>
+        <p>No. The owner menu works on any phone through USSD. The dashboard works on a phone, tablet or computer. You don't install hotel software.</p>
+      </details>
+      <details>
+        <summary>How do M-Pesa deposits work?</summary>
+        <p>When the guest confirms a booking, an M-Pesa prompt is sent to their phone during the call. Deposit rules are set for each room type in the dashboard.</p>
+      </details>
+      <details>
+        <summary>Where is my lodge's data kept, and who can see it?</summary>
+        <p>Each lodge has its own Simu Desk instance. Our privacy policy lists every service that handles call and booking data, and what each one does with it.</p>
+      </details>
+      <details>
+        <summary>How long does setup take?</summary>
+        <p>Most lodges are live in under an hour. The go-live checklist in the dashboard walks you through the provider links and the first test call.</p>
+      </details>
+      <details>
+        <summary>How do cancellation and billing work?</summary>
+        <p>See our <a href="terms.html">terms of service</a> for plans, billing and how an account is ended. For anything you're unsure about, <a href="#contact">contact us</a> before you sign up.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- Contact -->
+<section class="sec sec-alt" id="contact">
+  <div class="wrap contact-grid">
+    <div>
+      <p class="kicker">Contact</p>
+      <h2>Talk to LESOM Dynamics about Simu Desk.</h2>
+      <p class="lead">Tell us about your lodge and we'll reply with the right plan and a short demo. Or reach us directly below.</p>
+      <div class="contact-list">
+        <a class="contact-item" href="mailto:lesomdynamics@gmail.com">
+          <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg></span>
+          <span><small>Email</small><b>lesomdynamics@gmail.com</b></span>
+        </a>
+        <a class="contact-item" href="tel:+254758750620">
+          <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></span>
+          <span><small>Phone</small><b>+254 758 750 620</b></span>
+        </a>
+        <a class="contact-item" href="https://wa.me/254758750620" rel="noopener">
+          <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg></span>
+          <span><small>WhatsApp</small><b>Message us on WhatsApp</b></span>
+        </a>
+      </div>
+    </div>
+
+    <form class="form" id="contact-form" novalidate>
+      <div class="form-row">
+        <div class="field">
+          <label for="f-name">Your name</label>
+          <input id="f-name" name="name" type="text" autocomplete="name" required maxlength="80">
+        </div>
+        <div class="field">
+          <label for="f-phone">Phone or WhatsApp</label>
+          <input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="25" placeholder="0712 345 678">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="f-lodge">Lodge name</label>
+          <input id="f-lodge" name="lodge" type="text" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="f-rooms">Number of rooms</label>
+          <input id="f-rooms" name="rooms" type="text" inputmode="numeric" maxlength="4">
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-plan">Plan you're interested in</label>
+        <select id="f-plan" name="plan">
+          <option value="not-sure">Not sure yet</option>
+          <option value="lodge">Lodge (KES 2,500 a month)</option>
+          <option value="lodge-plus">Lodge Plus (KES 4,500 a month)</option>
+          <option value="pay-as-you-go">Pay as you go (KES 8 a minute)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-message">Message</label>
+        <textarea id="f-message" name="message" maxlength="2000" placeholder="How many rooms, and what you'd like Simu Desk to handle."></textarea>
+      </div>
+      <button class="btn btn-block" type="submit">Open in email</button>
+      <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+      <p class="form-foot">This opens your email app with your message ready to send to <a href="mailto:lesomdynamics@gmail.com">lesomdynamics@gmail.com</a>. We don't store anything on this website.</p>
+    </form>
+  </div>
+</section>
+
+<!-- Final CTA -->
+<section class="cta">
+  <div class="wrap">
+    <h2>Stop missing the calls that fill your rooms.</h2>
+    <p>Set up Simu Desk on your lodge's number and let it answer while you tend to your guests.</p>
+    <a class="btn" href="#contact">Get started</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="#top"><img src="logo.svg" width="32" height="32" alt="">Simu Desk</a>
+        <p>An AI phone receptionist for small lodges and guesthouses, by LESOM Dynamics Company Limited.</p>
+      </div>
+      <div>
+        <h3>Product</h3>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Company</h3>
+        <ul>
+          <li><a href="#contact">Contact</a></li>
+          <li><a href="terms.html">Terms of service</a></li>
+          <li><a href="privacy.html">Privacy policy</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Reach us</h3>
+        <ul>
+          <li><a href="mailto:lesomdynamics@gmail.com">lesomdynamics@gmail.com</a></li>
+          <li><a href="tel:+254758750620">+254 758 750 620</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-legal">
+      <span>&copy; 2026 LESOM Dynamics Company Limited. All rights reserved.</span>
+      <span>Simu Desk is a product of LESOM Dynamics Company Limited.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="script.js" defer></script>
+</body>
+</html>

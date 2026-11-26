@@ -166,6 +166,8 @@ app.post("/api/console", async (c) => {
   return c.json({ reply: result.reply, action: result.action ?? null });
 });
 
+// Public PWA files (manifest, service worker, icons, offline page). No owner password: they hold no data.
+registerPwa(app);
 app.route("/", dashboardRoutes);
 
 app.notFound((c) => c.text("Simu Desk: not found", 404));
