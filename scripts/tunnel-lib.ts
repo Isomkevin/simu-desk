@@ -175,7 +175,14 @@ async function ngrok(port: number, logDir: string): Promise<Tunnel> {
     if (proc.exitCode !== null) break;
   }
   proc.kill();
-  throw new TunnelError("ngrok started but didn't report an address. Check that your authtoken is set: ngrok config add-authtoken <token>");
+  const log = l.text();
+  if (/too old|ERR_NGROK_121/i.test(log))
+    throw new TunnelError(
+      `Your ngrok (${/agent version \\?"([\d.]+)/.exec(log)?.[1] ?? "installed copy"}) is too old for your ngrok account.\n  Update it in PowerShell:  ngrok update   (or: winget upgrade ngrok.ngrok)\n  Meanwhile use cloudflared: double-click tunnel-cloudflare.cmd`,
+    );
+  if (/authentication failed|ERR_NGROK_10[57]|authtoken/i.test(log))
+    throw new TunnelError("ngrok rejected your authtoken. Run in PowerShell:  ngrok config add-authtoken <token from dashboard.ngrok.com>");
+  throw new TunnelError(`ngrok started but didn't report an address. Its log is in ${join(logDir, "ngrok.err.log")}.\n${log.trim().split("\n").filter((x) => /err|eror|crit/i.test(x)).slice(-3).join("\n")}`);
 }
 
 /**
