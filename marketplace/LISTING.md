@@ -11,6 +11,11 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | **AT products** | Voice, Bulk SMS, USSD |
 | **Industry** | **Other** (AT's industry list is Gaming, Education, Clean Energy, Fintech, Government, Other); mention *Hospitality & Tourism* in the descriptions |
 | **Container** | Built from this repo's `Dockerfile` (port 3000, health check `GET /health`) |
+| **Company** | LESOM Dynamics Company Limited |
+| **Website** | `https://simu-desk.vercel.app` (the public marketing site in `site/`; switch to the custom domain once connected) |
+| **Privacy policy URL** | `https://simu-desk.vercel.app/privacy` |
+| **Terms of service URL** | `https://simu-desk.vercel.app/terms` |
+| **Support email** | `lesomdynamics@gmail.com` (phone `+254758750620`) |
 
 **Short description (≤140 chars)**
 > An AI receptionist on your lodge's phone number. Answers in Swahili and English, books rooms, and collects M-Pesa deposits around the clock.

@@ -15,6 +15,7 @@ import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties, roomTypes } from "./repo";
 import { log, normalizePhone } from "./lib/util";
 import { dashboardRoutes } from "./web/dashboard";
+import { registerPwa } from "./web/pwa";
 import { setRealtimeEnabled, sipStatus } from "./voice/sip/ua";
 import { buildIcs, propertyForToken } from "./integrations/calendar";
 

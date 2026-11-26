@@ -276,6 +276,8 @@ export function layout(o: LayoutOpts): string {
     : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E5A43"><title>${h(o.title)} · Simu Desk</title><link rel="icon" href="/logo.svg">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Simu Desk"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin><style>${CSS}</style></head>
 <body${o.live ? ` data-live="${h(`/api/state${qs(p)}`)}"` : ""}${p ? ` data-phone="${h(`/dashboard/softphone/token${qs(p)}`)}"` : ""}>
 <a class="skip" href="#main">Skip to content</a>
@@ -384,6 +386,7 @@ export const CSS = `
  --side:252px;--ease:cubic-bezier(.2,.7,.2,1)
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--body);font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
 a{color:var(--forest);text-underline-offset:3px}
@@ -795,7 +798,8 @@ dialog::backdrop{background:rgba(20,33,28,.38)}
 .sp-key:hover{background:var(--sunk)}
 .sp-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
 .sp-actions .btn{min-height:48px;flex:1 1 120px}
-.sp-actions [hidden]{display:none!important}
+.install-a{margin:10px 0 6px}
+.install p+p{margin-top:8px}
 .sp-call,.sp-answer{background:#1F9D63;border-color:#1F9D63}.sp-call:hover,.sp-answer:hover{background:#178352;border-color:#178352}
 
 /* Responsive */
@@ -847,6 +851,22 @@ const ICON_OK='<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="n
 const ICON_ERR='<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>';
 function toast(text,err){const t=document.createElement('div');t.className='toast'+(err?' err':'');t.innerHTML=(err?ICON_ERR:ICON_OK)+'<span></span>';t.lastChild.textContent=text;$('#toasts').appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300)},err?7000:4200)}
 window.simuToast=toast;
+let deferredInstall=null;
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function syncInstall(root){
+ $$('[data-install]',root).forEach(box=>{
+  const q=s=>box.querySelector(s);
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!isStandalone();
+  if(q('[data-install-btn]'))q('[data-install-btn]').hidden=!deferredInstall||isStandalone();
+  if(q('[data-install-done]'))q('[data-install-done]').hidden=!isStandalone();
+  if(q('[data-install-ios]'))q('[data-install-ios]').hidden=!ios;
+  if(q('[data-install-other]'))q('[data-install-other]').hidden=!!deferredInstall||isStandalone()||ios;
+ });
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;syncInstall(document)});
+addEventListener('appinstalled',()=>{deferredInstall=null;syncInstall(document)});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-install-btn]');if(!b||!deferredInstall)return;const p=deferredInstall;deferredInstall=null;p.prompt();try{await p.userChoice}catch(x){}syncInstall(document)});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{})})}
 const u=new URL(location.href);let dirty=false;
 for(const k of ['msg','err']){const v=u.searchParams.get(k);if(v){toast(v,k==='err');u.searchParams.delete(k);dirty=true}}
 if(dirty)history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);
@@ -862,6 +882,7 @@ function init(root){
  $$('[data-goto]',root).forEach(r=>r.addEventListener('click',e=>{if(e.target.closest('a,button,form,input,select'))return;location.href=r.dataset.goto}));
  $$('[data-fill]',root).forEach(b=>b.addEventListener('click',()=>{const t=document.getElementById(b.dataset.target);if(!t)return;for(const [k,v] of Object.entries(JSON.parse(b.dataset.fill))){const el=t.querySelector('[name="'+k+'"]');if(el){if(el.type==='checkbox')el.checked=!!v;else el.value=v}}if(b.dataset.action)t.action=b.dataset.action;const h=t.closest('dialog');if(h)openDlg(h.id)}));
  $$('[data-autoscroll]',root).forEach(el=>el.scrollTop=el.scrollHeight);
+ syncInstall(root);
 }
 function applyFilter(id){const list=document.getElementById(id);if(!list)return;const q=(($('input[data-filter="'+id+'"]')||{}).value||'').trim().toLowerCase();const chip=$('[data-chip="'+id+'"].on');const want=chip?chip.dataset.value:'';let shown=0;
  $$('[data-search]',list).forEach(r=>{const ok=(!q||r.dataset.search.toLowerCase().includes(q))&&(!want||(' '+(r.dataset.tags||'')+' ').includes(' '+want+' '));r.classList.toggle('hidden-by-filter',!ok);if(ok)shown++});

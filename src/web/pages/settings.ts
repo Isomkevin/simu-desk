@@ -45,6 +45,15 @@ ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sauti
       )
       .join("")}</div><div class="list-foot"><button class="btn btn-quiet btn-sm" data-open="new-lodge">${icon("plus", 15)}Add another lodge</button></div>`;
 
+    // Install prompt: buttons and hints are shown or hidden by the page script (see SCRIPT in ui.ts).
+    const install = `<div class="install" data-install>
+<p class="prose small">Add Simu Desk to this device's home screen to open the dashboard like an app. Your password is still needed to sign in.</p>
+<div class="install-a"><button type="button" class="btn btn-sm" data-install-btn hidden>${icon("plus", 15)}Install Simu Desk</button></div>
+<p class="field-h" data-install-done hidden>${icon("check", 14, "inl")}Simu Desk is installed on this device.</p>
+<p class="field-h" data-install-ios hidden>On iPhone or iPad, tap Share, then Add to Home Screen.</p>
+<p class="field-h" data-install-other>In Chrome or Edge, use the install icon in the address bar or the browser menu.</p>
+</div>`;
+
     const body = `${pageHead("Settings", "Lodge details, the links your phone provider needs, and your lodges.")}
 <div class="grid g-main">
 <div class="stack">
@@ -57,6 +66,7 @@ ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sauti
    "Dashboard access",
    `<p class="prose small">Sign in as <b>owner</b> with the password set in the server settings (<code>DASHBOARD_PASSWORD</code>). Change it there to change your password.</p>`,
  )}
+ ${panel("Install the app", install, { sub: "Open the dashboard from your home screen." })}
  ${panel("More settings", `<div class="list">${[
    ["/dashboard/receptionist", "receptionist", "Receptionist", "On/off, numbers, missed calls"],
    ["/dashboard/knowledge", "knowledge", "What it knows", "Lodge facts and answers"],

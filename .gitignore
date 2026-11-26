@@ -4,3 +4,7 @@ data/
 *.sqlite*
 deploy/.env
 deploy/CALLBACKS.txt
+
+# Vercel local project link (site/)
+site/.vercel
+
