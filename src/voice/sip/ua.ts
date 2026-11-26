@@ -101,6 +101,8 @@ export class SipUserAgent {
       port: number;
       localPort: number;
       publicIp?: string;
+      rtpPortMin?: number;
+      rtpPortMax?: number;
       stun?: string;
       expires: number;
     },
@@ -342,7 +344,7 @@ export class SipUserAgent {
       return;
     }
 
-    const rtp = await RtpSession.create();
+    const rtp = await RtpSession.createInRange(this.opts.rtpPortMin ?? 0, this.opts.rtpPortMax ?? 0);
     rtp.codec = codec.codec;
     rtp.pt = codec.pt;
     rtp.dtmfPt = offer.telephoneEvent;
@@ -516,6 +518,8 @@ export async function startSipPhone(): Promise<SipUserAgent | null> {
     port: s.port,
     localPort: s.localPort,
     publicIp: s.publicIp || undefined,
+    rtpPortMin: s.rtpPortMin,
+    rtpPortMax: s.rtpPortMax,
     stun: s.stun || undefined,
     expires: s.expires,
   });

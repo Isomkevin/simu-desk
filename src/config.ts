@@ -18,6 +18,8 @@ const num = (key: string, fallback: number): number => {
 
 export const config = {
   port: num("PORT", 3000),
+  /** Interface to listen on. 0.0.0.0 = all; set 127.0.0.1 when a reverse proxy (Caddy) on the same host fronts the app. */
+  host: env("HOST") || "0.0.0.0",
   /** Public HTTPS base URL that Africa's Talking / SautiKit can reach, e.g. https://simu.example.com */
   publicBaseUrl: env("PUBLIC_BASE_URL", `http://localhost:${env("PORT", "3000")}`).replace(/\/+$/, ""),
   /** When PUBLIC_BASE_URL is not set (e.g. a Marketplace instance), learn it from the first public request. */
@@ -106,6 +108,12 @@ export const config = {
       localPort: num("SIP_LOCAL_PORT", 0),
       /** Set on a server with a public IP; leave empty behind NAT (rport + STUN are used). */
       publicIp: env("SIP_PUBLIC_IP"),
+      /**
+       * UDP ports for call audio (RTP). 0/0 = any free port (fine behind NAT on a laptop).
+       * On a server, set a fixed range (e.g. 40000–40100) and open exactly that range in the firewall.
+       */
+      rtpPortMin: num("SIP_RTP_PORT_MIN", 0),
+      rtpPortMax: num("SIP_RTP_PORT_MAX", 0),
       stun: env("SIP_STUN", "stun.l.google.com:19302"),
       expires: num("SIP_EXPIRES", 300),
     };

@@ -46,6 +46,27 @@ export class RtpSession {
     return s;
   }
 
+  /**
+   * Bind the first free port in [min, max] (both > 0), starting from a rotating offset so back-to-back
+   * calls don't race for the same port. With no range, any free port is used.
+   */
+  static async createInRange(min: number, max: number, bindHost = "0.0.0.0"): Promise<RtpSession> {
+    if (!(min > 0 && max >= min)) return RtpSession.create(bindHost, 0);
+    const span = max - min + 1;
+    const start = RtpSession.nextOffset++ % span;
+    let lastErr: unknown;
+    for (let i = 0; i < span; i++) {
+      const port = min + ((start + i) % span);
+      try {
+        return await RtpSession.create(bindHost, port);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw new Error(`No free RTP port in ${min}-${max} (${(lastErr as Error)?.message ?? "all in use"})`);
+  }
+  private static nextOffset = 0;
+
   get localPort(): number {
     return this.sock.port;
   }

@@ -17,6 +17,7 @@ if (!properties.all().length && process.env.SEED_DEMO !== "false") {
 
 const server = Bun.serve<RealtimeData>({
   port: config.port,
+  hostname: config.host,
   idleTimeout: 60,
   fetch(req, srv) {
     const url = new URL(req.url);
