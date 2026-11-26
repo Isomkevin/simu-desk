@@ -14,6 +14,7 @@
 | `bun run seed` | Create the demo lodge (only if it doesn't exist yet) |
 | `bun run typecheck` | TypeScript check |
 | `docker build -t simu-desk .` | Build the Marketplace image |
+| `sudo bash deploy/install.sh` | Install on a Linux server with HTTPS ([guide 10](10-deploy.md)); `--update`, `--uninstall` |
 
 ## Settings (`.env`)
 
@@ -23,6 +24,7 @@
 |---|---|---|
 | `PUBLIC_BASE_URL` | auto-detected | Public HTTPS URL that AT calls back. Leave empty on the Marketplace. |
 | `PORT` | `3000` | HTTP port |
+| `HOST` | `0.0.0.0` | Interface to listen on. `127.0.0.1` behind a reverse proxy on the same server (the deploy kit sets this) |
 | `DASHBOARD_PASSWORD` | `simu-desk` | Dashboard password (user `owner`). **Change it.** |
 | `WEBHOOK_SECRET` | none | Adds `?key=` to all callback URLs and rejects calls without it |
 | `DATABASE_PATH` | `./data/simu-desk.sqlite` (`/data/…` in Docker) | SQLite file; cached speech goes in `media/` next to it |
@@ -73,6 +75,7 @@
 | `SIP_PORT` | `5060` | Registrar UDP port |
 | `SIP_LOCAL_PORT` | `0` (random) | Local UDP port |
 | `SIP_PUBLIC_IP` | none | Set on a server with a public IP (skips NAT discovery) |
+| `SIP_RTP_PORT_MIN` / `SIP_RTP_PORT_MAX` | any free port | Fixed UDP range for call audio, so a firewall can open exactly it (deploy kit: `40000`–`40100`) |
 | `SIP_STUN` | `stun.l.google.com:19302` | STUN server for the media address behind NAT (empty = off) |
 | `SIP_EXPIRES` | `300` | Registration lifetime in seconds (refreshed at 80%) |
 

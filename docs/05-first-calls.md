@@ -83,6 +83,15 @@ To turn forwarding off after the hackathon, dial **`##002#`** on the owner phone
 
 There's one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's number. For the demo, set `CALLBACK_DELAY_SECONDS=10` in `.env` so the ring-back comes quickly on stage, then restart the server.
 
-✅ **Done when:** you've made a booking by phone, seen the SMS, used USSD, and had a missed call picked up.
+## 5.7 Call a guest back from the dashboard
+
+1. Open the dashboard on its **HTTPS** address (the tunnel or your server, not `localhost`).
+2. Tap the green **phone** button at the bottom right, or tap any guest's number on **Today**, **Calls** or a booking.
+3. The first time, the browser asks to use the microphone: **Allow**.
+4. Press **Call**. The guest's phone rings, showing the **lodge's AT number**, not yours. Use **Mute** and **Hang up** as on a normal phone.
+
+If it says the phone couldn't start, check that `AT_API_KEY` and the lodge's AT number are set (**Settings**), and that the AT number's Voice callback URL points at this server: the browser call reaches the guest through that same callback.
+
+✅ **Done when:** you've made a booking by phone, seen the SMS, used USSD, had a missed call picked up, and called a guest back from the dashboard.
 
 Next: [6. Publish on the AT Marketplace →](06-marketplace.md)

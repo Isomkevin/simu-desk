@@ -113,7 +113,7 @@ No `✅ registered` line? Go to [Troubleshooting → SIP](08-troubleshooting.md#
 ## 3.5 Point Africa's Talking at Simu Desk
 
 1. Open **<http://localhost:3000/dashboard>**. Log in with user `owner` and your `DASHBOARD_PASSWORD`.
-2. Click **Setup**. The status table should show ✅ for Public URL, Africa's Talking API key, Gemini and *Realtime AI voice*. Below it are the exact URLs to paste, with your webhook secret already included.
+2. Open **Go-live checklist** (in the sidebar). It shows ✅ for each essential that is in place: public address, Africa's Talking key, Gemini and the realtime AI voice. The exact URLs to paste, with your webhook secret already included, are under **Settings → Links for your phone provider**.
 3. **Voice callback**: in the AT dashboard (live app `lesom_AT`), go to **Voice → Phone numbers**, find your number, then open **Actions → … → Callback URL**. Paste the **Voice callback URL** (`https://…/voice/africastalking?key=…`) and save.
 4. **Events URL** (optional, same place): paste the **Voice events URL**.
 5. **USSD** (sandbox app): **USSD → your channel → Callback URL**. Paste the **USSD callback URL** (`https://…/ussd?key=…`).

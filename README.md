@@ -89,6 +89,8 @@ Built for a lodge owner on a phone as much as on a laptop: a sidebar on desktop,
 | **Connections** | Booking.com / Airbnb calendar sync per room type, and the status of Africa's Talking, Gemini, M-Pesa, realtime voice and SautiKit |
 | **Settings** / **Go-live checklist** | Lodge details, provider links, more lodges; a step-by-step checklist from first setup to live calls |
 
+**Dashboard phone.** The green phone button (bottom right) is a full softphone on Africa's Talking WebRTC. Tap any guest's number anywhere in the dashboard, or use the keypad, and the guest's phone rings from the **lodge's own number**. It also takes calls, with mute and hang up. It needs the dashboard on HTTPS (a tunnel or a deployed server) and microphone permission in the browser. The AT API key and voice number are all it uses; no extra setup.
+
 No frontend framework: server-rendered HTML from Hono with one small progressive-enhancement script (sheets, confirmations, toasts, filters, live refresh). Headings use Bricolage Grotesque (SIL OFL), self-hosted in `src/web/assets`.
 
 ## Check everything before a live call
@@ -138,10 +140,10 @@ Owner's own system instead of a calendar link? `src/booking.ts` is the only plac
 
 1. In the AT dashboard, open **Voice → SIP phones** and copy one SIP phone's username, password and SIP domain.
 2. Put them in `.env` as `SIP_USERNAME`, `SIP_PASSWORD` and `SIP_DOMAIN`.
-3. Start the app and look for `SIP: ✅ registered …` in the log, or check the **Setup** page or `/health`.
+3. Start the app and look for `SIP: ✅ registered …` in the log, or check **Settings → Realtime AI voice** in the dashboard, or `/health`.
 4. Call your AT number. The guest talks to Gemini Live in real time.
 
-Running on a laptop: Windows will ask whether Bun may use the network. **Allow** it on private and public networks, otherwise incoming SIP/RTP UDP is blocked. On a VPS, set `SIP_PUBLIC_IP` and open UDP 5060 plus a high UDP range for RTP.
+Running on a laptop: Windows will ask whether Bun may use the network. **Allow** it on private and public networks, otherwise incoming SIP/RTP UDP is blocked. On a server, `deploy/install.sh` sets `SIP_PUBLIC_IP`, a fixed SIP port (5062) and RTP range (40000–40100) and opens them; see [docs/10-deploy.md](docs/10-deploy.md).
 
 Troubleshooting: if registration fails, first register the same SIP phone in Zoiper to confirm the credentials and domain. If the call connects but there's no audio, your network is blocking UDP media; try another network or run the app on a VPS.
 
@@ -165,14 +167,27 @@ Troubleshooting: if registration fails, first register the same SIP phone in Zoi
 
 The realtime bridge (`src/voice/realtime.ts`) accepts Twilio-style JSON media streams (µ-law 8 kHz or PCM) and raw binary PCM. It uses the same booking tools, transcripts and owner summaries as the turn-based flow.
 
-## Deploy (Docker / AT Marketplace)
+## Deploy to production
+
+A server of your own with a fixed address, automatic HTTPS and realtime SIP calls. Every route runs the same installer and ends by printing the links to paste into Africa's Talking.
+
+| Where | One click / one command | Guide |
+|---|---|---|
+| Any Ubuntu server (DigitalOcean, Hetzner, Linode, Vultr, …) | `curl -fsSL https://raw.githubusercontent.com/Isomkevin/simu-desk/main/deploy/install.sh \| sudo bash` | [docs/10-deploy.md](docs/10-deploy.md) |
+| AWS | **Launch Stack** (CloudFormation: EC2 + Elastic IP + security group + Session Manager) | [docs/11-deploy-aws.md](docs/11-deploy-aws.md) |
+| Azure | [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2FIsomkevin%2Fsimu-desk%2Fmain%2Fdeploy%2Fazure%2Fazuredeploy.json) | [docs/12-deploy-azure.md](docs/12-deploy-azure.md) |
+| Africa's Talking Marketplace | The container image (`Dockerfile`, port 3000, `GET /health`, volume `/data`) | [docs/06-marketplace.md](docs/06-marketplace.md) |
+
+Updates keep your settings and data: `sudo bash /opt/simu-desk/deploy/install.sh --update`. Backups: `deploy/backup.sh` and `deploy/restore.sh`.
+
+Plain Docker works too:
 
 ```bash
 docker build -t simu-desk .
 docker run -p 3000:3000 -v simu-data:/data --env-file .env simu-desk
 ```
 
-SQLite and cached speech live in `/data`, so mount a persistent volume there. Marketplace listing copy, environment variables, pricing plans and the logo are in [`marketplace/`](marketplace/LISTING.md).
+SQLite and cached speech live in `/data`, so mount a persistent volume there. CI publishes the image to `ghcr.io/isomkevin/simu-desk` (amd64 + arm64) on every push to `main`, and to the AT registry when its secrets are set. Marketplace listing copy, environment variables, pricing plans and the logo are in [`marketplace/`](marketplace/LISTING.md).
 
 ## Project layout
 

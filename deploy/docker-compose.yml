@@ -1,0 +1,48 @@
+# Simu Desk production stack: the app + Caddy (automatic HTTPS).
+#
+# Normally started by deploy/install.sh, which writes deploy/.env and builds or pulls the image.
+# Manual use:   cd deploy && docker compose up -d
+#
+# Both services use the host network:
+#   - SIP and call audio (RTP) are UDP and must keep their real ports and the server's public IP.
+#   - Caddy listens on 80/443 and forwards to the app on 127.0.0.1:${PORT}.
+name: simu-desk
+
+services:
+  app:
+    image: ${SIMU_DESK_IMAGE:-simu-desk:current}
+    pull_policy: never # install.sh pulls or builds the image and tags it
+    build:
+      context: ..
+    env_file: .env
+    environment:
+      HOST: 127.0.0.1 # only Caddy talks to the app
+      DATABASE_PATH: /data/simu-desk.sqlite
+    network_mode: host
+    volumes:
+      - simu-data:/data
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  caddy:
+    image: caddy:2-alpine
+    network_mode: host
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN must be set in deploy/.env}
+      APP_PORT: ${PORT:-3000}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    depends_on: [app]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  simu-data:
+  caddy-data:
+  caddy-config:

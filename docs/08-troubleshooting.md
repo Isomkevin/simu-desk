@@ -23,7 +23,7 @@ Start with `bun run doctor`. It usually names the problem. The server log (Power
 | `REGISTER rejected: 403` / `401` repeatedly | Wrong username or password. Copy them again from the AT dashboard and paste the full `agent…@ke.sip.africastalking.com` into `SIP_USERNAME`. Confirm with Zoiper. |
 | `REGISTER rejected: 404` | Wrong domain: use the server shown in the AT dashboard as `SIP_DOMAIN` |
 | Registered, but calls still use turn-based | `GEMINI_API_KEY` missing; realtime needs both SIP and Gemini |
-| Registered, call connects, **no audio** | Network blocks RTP (UDP media). Use a phone hotspot or a VPS with `SIP_PUBLIC_IP` set |
+| Registered, call connects, **no audio** | Network blocks RTP (UDP media). Use a phone hotspot, or a server installed with [`deploy/install.sh`](10-deploy.md) (it sets `SIP_PUBLIC_IP` and opens the RTP ports) |
 | Calls go to Zoiper instead of Simu Desk | Remove the SIP account from Zoiper; only one device should register |
 | Works, then stops after a while | Laptop slept, or the network changed. Restart `bun run dev` (it re-registers every few minutes automatically) |
 

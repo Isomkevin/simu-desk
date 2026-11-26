@@ -67,7 +67,7 @@ A live USSD code costs money and takes time to get. For the demo, use AT's **san
 
 1. In the AT dashboard, switch to the **Sandbox** app (top-left app switcher → *Go to sandbox app*).
 2. Go to **USSD → Create channel** and pick a free code, e.g. `*384*1234#`.
-3. For the **callback URL**, use the USSD URL from Simu Desk's **Setup** page. You'll have it after [guide 3](03-run-and-connect.md).
+3. For the **callback URL**, use the USSD link from Simu Desk's **Settings → Links for your phone provider**. You'll have it after [guide 3](03-run-and-connect.md).
 4. Put the same code in `.env` as `AT_USSD_CODE`. It's only used for display.
 
 You'll test it at <https://simulator.africastalking.com> using the **owner's phone number** (`DEMO_OWNER_PHONE`). The USSD menu only answers the registered owner's number.

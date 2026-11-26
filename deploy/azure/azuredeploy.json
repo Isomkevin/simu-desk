@@ -1,0 +1,397 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Simu Desk — AI phone receptionist for lodges on Africa's Talking. Ubuntu 24.04 VM with a static IP and Azure DNS name, automatic HTTPS, and SIP/RTP ports for the built-in SIP phone. Runs deploy/install.sh on first boot."
+  },
+  "parameters": {
+    "atUsername": {
+      "type": "string",
+      "metadata": {
+        "description": "Africa's Talking app username (\"sandbox\" for the sandbox)."
+      },
+      "defaultValue": "sandbox"
+    },
+    "atApiKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Africa's Talking API key."
+      }
+    },
+    "atPhoneNumber": {
+      "type": "string",
+      "metadata": {
+        "description": "Your Africa's Talking voice number, e.g. +254711082XXX."
+      }
+    },
+    "sipUsername": {
+      "type": "string",
+      "metadata": {
+        "description": "Optional: an AT SIP phone for full live AI conversations, e.g. agent1.myapp@ke.sip.africastalking.com. Empty = turn-based voice."
+      },
+      "defaultValue": ""
+    },
+    "sipPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "SIP phone password (if you set a SIP phone)."
+      },
+      "defaultValue": ""
+    },
+    "geminiApiKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Google Gemini API key (aistudio.google.com/apikey)."
+      }
+    },
+    "dashboardPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Owner dashboard password (user \"owner\"), at least 8 characters."
+      },
+      "minLength": 8
+    },
+    "ownerPhone": {
+      "type": "string",
+      "metadata": {
+        "description": "Optional: lodge owner's phone for booking SMS, summaries and call transfers."
+      },
+      "defaultValue": ""
+    },
+    "vmSize": {
+      "type": "string",
+      "metadata": {
+        "description": "B1ms (2 GB) runs a few lodges; B2s for more."
+      },
+      "defaultValue": "Standard_B1ms",
+      "allowedValues": [
+        "Standard_B1ms",
+        "Standard_B2s",
+        "Standard_B2ms",
+        "Standard_D2s_v5"
+      ]
+    },
+    "adminUsername": {
+      "type": "string",
+      "metadata": {
+        "description": "Admin user for SSH."
+      },
+      "defaultValue": "azureuser"
+    },
+    "authenticationType": {
+      "type": "string",
+      "metadata": {
+        "description": "SSH public key (recommended) or password."
+      },
+      "defaultValue": "sshPublicKey",
+      "allowedValues": [
+        "sshPublicKey",
+        "password"
+      ]
+    },
+    "adminPasswordOrKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Your SSH public key (ssh-ed25519 …/ssh-rsa …) or a password."
+      }
+    },
+    "sshSourceAddressPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Who may SSH in: * for anywhere, or your IP like 41.90.1.2/32. Use None to close SSH (Run command in the portal still works)."
+      },
+      "defaultValue": "*"
+    },
+    "dnsLabel": {
+      "type": "string",
+      "metadata": {
+        "description": "Name for the free Azure address <label>.<region>.cloudapp.azure.com (lowercase letters, digits, hyphens)."
+      },
+      "defaultValue": "[concat('simu-desk-', uniqueString(resourceGroup().id))]"
+    },
+    "domain": {
+      "type": "string",
+      "metadata": {
+        "description": "Optional own domain, e.g. desk.mylodge.co.ke (point its DNS A record at the public IP). Empty = use the Azure address above."
+      },
+      "defaultValue": ""
+    },
+    "repoUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "Git repository to install from."
+      },
+      "defaultValue": "https://github.com/Isomkevin/simu-desk"
+    },
+    "branch": {
+      "type": "string",
+      "metadata": {
+        "description": "Branch."
+      },
+      "defaultValue": "main"
+    },
+    "gitHubToken": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Only if the repository is private: a GitHub token with read access."
+      },
+      "defaultValue": ""
+    },
+    "imageUri": {
+      "type": "string",
+      "metadata": {
+        "description": "Optional prebuilt image, e.g. ghcr.io/isomkevin/simu-desk:latest. Empty = build from source on the VM."
+      },
+      "defaultValue": ""
+    },
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Region."
+      },
+      "defaultValue": "[resourceGroup().location]"
+    }
+  },
+  "variables": {
+    "vmName": "simu-desk",
+    "pipName": "simu-desk-ip",
+    "nsgName": "simu-desk-nsg",
+    "vnetName": "simu-desk-vnet",
+    "nicName": "simu-desk-nic",
+    "subnetName": "default",
+    "azureFqdn": "[toLower(concat(parameters('dnsLabel'), '.', parameters('location'), '.cloudapp.azure.com'))]",
+    "hostName": "[if(empty(parameters('domain')), variables('azureFqdn'), toLower(parameters('domain')))]",
+    "linuxConfiguration": {
+      "disablePasswordAuthentication": true,
+      "ssh": {
+        "publicKeys": [
+          {
+            "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+            "keyData": "[parameters('adminPasswordOrKey')]"
+          }
+        ]
+      }
+    },
+    "baseRules": [
+      {
+        "name": "http",
+        "properties": {
+          "priority": 100,
+          "direction": "Inbound",
+          "access": "Allow",
+          "protocol": "Tcp",
+          "sourceAddressPrefix": "*",
+          "sourcePortRange": "*",
+          "destinationAddressPrefix": "*",
+          "destinationPortRange": "80",
+          "description": "HTTP (certificate issuance + redirect)"
+        }
+      },
+      {
+        "name": "https",
+        "properties": {
+          "priority": 110,
+          "direction": "Inbound",
+          "access": "Allow",
+          "protocol": "Tcp",
+          "sourceAddressPrefix": "*",
+          "sourcePortRange": "*",
+          "destinationAddressPrefix": "*",
+          "destinationPortRange": "443",
+          "description": "Dashboard and Africa's Talking callbacks"
+        }
+      },
+      {
+        "name": "sip",
+        "properties": {
+          "priority": 120,
+          "direction": "Inbound",
+          "access": "Allow",
+          "protocol": "Udp",
+          "sourceAddressPrefix": "*",
+          "sourcePortRange": "*",
+          "destinationAddressPrefix": "*",
+          "destinationPortRange": "5062",
+          "description": "SIP signalling"
+        }
+      },
+      {
+        "name": "rtp",
+        "properties": {
+          "priority": 130,
+          "direction": "Inbound",
+          "access": "Allow",
+          "protocol": "Udp",
+          "sourceAddressPrefix": "*",
+          "sourcePortRange": "*",
+          "destinationAddressPrefix": "*",
+          "destinationPortRange": "40000-40100",
+          "description": "Call audio (RTP)"
+        }
+      }
+    ],
+    "sshRule": {
+      "name": "ssh",
+      "properties": {
+        "priority": 300,
+        "direction": "Inbound",
+        "access": "Allow",
+        "protocol": "Tcp",
+        "sourceAddressPrefix": "[parameters('sshSourceAddressPrefix')]",
+        "sourcePortRange": "*",
+        "destinationAddressPrefix": "*",
+        "destinationPortRange": "22",
+        "description": "SSH"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('nsgName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "securityRules": "[concat(variables('baseRules'), if(equals(parameters('sshSourceAddressPrefix'), 'None'), createArray(), createArray(variables('sshRule'))))]"
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('pipName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "dnsSettings": {
+          "domainNameLabel": "[toLower(parameters('dnsLabel'))]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('vnetName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgName'))]"
+      ],
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.81.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "[variables('subnetName')]",
+            "properties": {
+              "addressPrefix": "10.81.1.0/24",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgName'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('nicName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))]"
+              },
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), variables('subnetName'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('vmName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
+      ],
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vmSize')]"
+        },
+        "osProfile": {
+          "computerName": "[variables('vmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "adminPassword": "[parameters('adminPasswordOrKey')]",
+          "linuxConfiguration": "[if(equals(parameters('authenticationType'), 'password'), null(), variables('linuxConfiguration'))]",
+          "customData": "[base64(concat('#!/bin/bash\n# Simu Desk first boot: run the installer with this deployment''s settings. Log: /var/log/simu-desk-install.log\nset -euo pipefail\nexec > >(tee -a /var/log/simu-desk-install.log) 2>&1\nexport HOME=/root NONINTERACTIVE=1\nd() { printf ''%s'' \"${1:-}\" | base64 -d; }\n', 'REPO_URL=\"$(d ''', base64(string(parameters('repoUrl'))), ''')\"; export REPO_URL\n', 'BRANCH=\"$(d ''', base64(string(parameters('branch'))), ''')\"; export BRANCH\n', 'GITHUB_TOKEN=\"$(d ''', base64(string(parameters('gitHubToken'))), ''')\"; export GITHUB_TOKEN\n', 'SIMU_DESK_IMAGE=\"$(d ''', base64(string(parameters('imageUri'))), ''')\"; export SIMU_DESK_IMAGE\n', 'DOMAIN=\"$(d ''', base64(string(variables('hostName'))), ''')\"; export DOMAIN\n', 'PUBLIC_IP=\"$(d ''', base64(string(reference(resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))).ipAddress)), ''')\"; export PUBLIC_IP\n', 'AT_USERNAME=\"$(d ''', base64(string(parameters('atUsername'))), ''')\"; export AT_USERNAME\n', 'AT_API_KEY=\"$(d ''', base64(string(parameters('atApiKey'))), ''')\"; export AT_API_KEY\n', 'AT_PHONE_NUMBER=\"$(d ''', base64(string(parameters('atPhoneNumber'))), ''')\"; export AT_PHONE_NUMBER\n', 'SIP_USERNAME=\"$(d ''', base64(string(parameters('sipUsername'))), ''')\"; export SIP_USERNAME\n', 'SIP_PASSWORD=\"$(d ''', base64(string(parameters('sipPassword'))), ''')\"; export SIP_PASSWORD\n', 'GEMINI_API_KEY=\"$(d ''', base64(string(parameters('geminiApiKey'))), ''')\"; export GEMINI_API_KEY\n', 'DASHBOARD_PASSWORD=\"$(d ''', base64(string(parameters('dashboardPassword'))), ''')\"; export DASHBOARD_PASSWORD\n', 'DEMO_OWNER_PHONE=\"$(d ''', base64(string(parameters('ownerPhone'))), ''')\"; export DEMO_OWNER_PHONE\n', 'RAW=\"$(printf ''%s'' \"$REPO_URL\" | sed -E ''s#\\.git$##; s#https://github.com/#https://raw.githubusercontent.com/#'')/$BRANCH/deploy/install.sh\"\nAUTH=(); [ -n \"$GITHUB_TOKEN\" ] && AUTH=(-H \"Authorization: token $GITHUB_TOKEN\")\nfor _ in 1 2 3 4 5; do curl -fsSL \"${AUTH[@]}\" \"$RAW\" -o /root/simu-desk-install.sh && break; sleep 10; done\nbash /root/simu-desk-install.sh\n'))]"
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "diskSizeGB": 30,
+            "managedDisk": {
+              "storageAccountType": "StandardSSD_LRS"
+            },
+            "deleteOption": "Delete"
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]",
+              "properties": {
+                "deleteOption": "Delete"
+              }
+            }
+          ]
+        },
+        "diagnosticsProfile": {
+          "bootDiagnostics": {
+            "enabled": true
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "dashboardUrl": {
+      "type": "string",
+      "value": "[concat('https://', variables('hostName'), '/dashboard')]"
+    },
+    "voiceCallbackUrl": {
+      "type": "string",
+      "value": "[concat('https://', variables('hostName'), '/voice/africastalking  (add the ?key=… shown in the dashboard: Settings → Links)')]"
+    },
+    "publicIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))).ipAddress]"
+    },
+    "ssh": {
+      "type": "string",
+      "value": "[concat('ssh ', parameters('adminUsername'), '@', variables('azureFqdn'), '   then: sudo cat /opt/simu-desk/deploy/CALLBACKS.txt')]"
+    }
+  }
+}

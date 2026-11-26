@@ -16,7 +16,7 @@ Expected: `24 pass, 0 fail`. These cover the booking engine, a full AT call, USS
 bun run e2e
 ```
 
-This starts the **real server process** on a spare port and plays the part of AT, a guest, the lodge owner and Gemini, using stand-ins for those outside services. Expected last line: `✅ All 43 end-to-end checks passed`.
+This starts the **real server process** on a spare port and plays the part of AT, a guest, the lodge owner and Gemini, using stand-ins for those outside services. Expected last line: `✅ All 52 end-to-end checks passed`.
 
 It covers:
 - **Turn-based call:** greeting, booking, press 1, M-Pesa, SMS, hang-up, owner summary

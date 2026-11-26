@@ -1,0 +1,12 @@
+# Caddy gets and renews the HTTPS certificate for DOMAIN automatically (Let's Encrypt / ZeroSSL).
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:{$APP_PORT}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

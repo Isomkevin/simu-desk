@@ -1,0 +1,7 @@
+# Server-side files must keep Unix line endings even when committed from Windows, or bash/Docker on the server break.
+*.sh text eol=lf
+deploy/** text eol=lf
+Dockerfile text eol=lf
+.github/** text eol=lf
+*.png binary
+*.woff2 binary

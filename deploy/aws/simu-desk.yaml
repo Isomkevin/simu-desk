@@ -1,0 +1,252 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Simu Desk - AI phone receptionist for lodges on Africa's Talking. One EC2 instance (Ubuntu 24.04) with a fixed
+  Elastic IP, automatic HTTPS (Caddy), SIP/RTP ports open for the built-in SIP phone, and browser shell access via
+  Systems Manager. The instance runs deploy/install.sh on first boot.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: "Africa's Talking" }
+        Parameters: [AtUsername, AtApiKey, AtPhoneNumber, SipUsername, SipPassword]
+      - Label: { default: AI and dashboard }
+        Parameters: [GeminiApiKey, DashboardPassword, OwnerPhone]
+      - Label: { default: Server }
+        Parameters: [InstanceType, Domain, SshCidr, KeyName, LatestUbuntuAmi]
+      - Label: { default: Source (leave as is unless the repo is private or you publish your own image) }
+        Parameters: [RepoUrl, Branch, GitHubToken, ImageUri]
+    ParameterLabels:
+      AtUsername: { default: Username }
+      AtApiKey: { default: API key }
+      AtPhoneNumber: { default: Voice number }
+      SipUsername: { default: SIP phone (optional) }
+      SipPassword: { default: SIP phone password }
+      GeminiApiKey: { default: Gemini API key }
+      DashboardPassword: { default: Dashboard password (user "owner") }
+      OwnerPhone: { default: Owner phone (optional) }
+      Domain: { default: Your domain (optional) }
+      SshCidr: { default: Allow SSH from (optional) }
+      KeyName: { default: EC2 key pair (optional) }
+
+Parameters:
+  AtUsername:
+    Type: String
+    Default: sandbox
+    Description: Africa's Talking app username ("sandbox" for the sandbox).
+    AllowedPattern: "^[A-Za-z0-9_.-]+$"
+  AtApiKey:
+    Type: String
+    NoEcho: true
+    Description: Africa's Talking API key.
+    MinLength: 1
+    AllowedPattern: "^[^'\\n]*$"
+  AtPhoneNumber:
+    Type: String
+    Description: Your Africa's Talking voice number, e.g. +254711082XXX.
+    AllowedPattern: "^\\+?[0-9]{6,15}$"
+  SipUsername:
+    Type: String
+    Default: ""
+    Description: >-
+      For full live AI conversations: an AT SIP phone, e.g. agent1.myapp@ke.sip.africastalking.com
+      (AT dashboard - Voice - SIP phones). Leave empty to use the turn-based voice flow.
+    AllowedPattern: "^[A-Za-z0-9_.@-]*$"
+  SipPassword:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^[^'\\n]*$"
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Description: Google Gemini API key (aistudio.google.com/apikey).
+    MinLength: 1
+    AllowedPattern: "^[^'\\n]*$"
+  DashboardPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    Description: Password for the owner dashboard (at least 8 characters, no single quotes).
+    AllowedPattern: "^[^'\\n]*$"
+  OwnerPhone:
+    Type: String
+    Default: ""
+    Description: Lodge owner's phone for booking SMS, summaries and call transfers.
+    AllowedPattern: "^(\\+?[0-9]{6,15})?$"
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small, t3.medium, t3a.small, t3a.medium, c6i.large]
+    Description: t3.small (2 GB) is plenty for a few lodges. t3.micro is free-tier eligible but tight.
+  Domain:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional, e.g. desk.mylodge.co.ke. Point its DNS A record at the Elastic IP shown in Outputs. Leave empty to use
+      a free <ip>.sslip.io address with a real HTTPS certificate.
+    AllowedPattern: "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9-]*$"
+  SshCidr:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional, e.g. 41.90.1.2/32. Leave empty to keep SSH closed and use EC2 - Connect - Session Manager instead.
+    AllowedPattern: "^(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}/\\d{1,2})?$"
+  KeyName:
+    Type: String
+    Default: ""
+    Description: Optional EC2 key pair name for SSH.
+  LatestUbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  RepoUrl:
+    Type: String
+    Default: https://github.com/Isomkevin/simu-desk
+    Description: Git repository to install from (no .git suffix needed).
+  Branch:
+    Type: String
+    Default: main
+  GitHubToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Only if the repository is private - a GitHub token with read access to it.
+    AllowedPattern: "^[A-Za-z0-9_]*$"
+  ImageUri:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional prebuilt image, e.g. ghcr.io/isomkevin/simu-desk:latest. Empty = build from source on the instance.
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref Domain, ""]]
+  HasSsh: !Not [!Equals [!Ref SshCidr, ""]]
+  HasKey: !Not [!Equals [!Ref KeyName, ""]]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.80.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}" }]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.80.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-public" }]
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref RouteTable }
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Simu Desk - HTTPS for dashboard and Africas Talking callbacks, UDP for the SIP phone
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP (certificate issuance + redirect) }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS dashboard and callbacks }
+        - { IpProtocol: udp, FromPort: 5062, ToPort: 5062, CidrIp: 0.0.0.0/0, Description: SIP signalling }
+        - { IpProtocol: udp, FromPort: 40000, ToPort: 40100, CidrIp: 0.0.0.0/0, Description: Call audio (RTP) }
+        - !If
+          - HasSsh
+          - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr, Description: SSH }
+          - !Ref AWS::NoValue
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref InstanceRole] }
+
+  Eip:
+    Type: AWS::EC2::EIP
+    DependsOn: IgwAttach
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}" }]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref LatestUbuntuAmi
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      KeyName: !If [HasKey, !Ref KeyName, !Ref AWS::NoValue]
+      SubnetId: !Ref Subnet
+      SecurityGroupIds: [!Ref SecurityGroup]
+      MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}" }]
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            # Simu Desk first boot: run the installer with this stack's settings. Log: /var/log/simu-desk-install.log
+            set -euo pipefail
+            exec > >(tee -a /var/log/simu-desk-install.log) 2>&1
+            export HOME=/root NONINTERACTIVE=1
+            export REPO_URL='${RepoUrl}' BRANCH='${Branch}' GITHUB_TOKEN='${GitHubToken}' SIMU_DESK_IMAGE='${ImageUri}'
+            export PUBLIC_IP='${Eip}' DOMAIN='${HostName}'
+            export AT_USERNAME='${AtUsername}' AT_API_KEY='${AtApiKey}' AT_PHONE_NUMBER='${AtPhoneNumber}'
+            export SIP_USERNAME='${SipUsername}' SIP_PASSWORD='${SipPassword}'
+            export GEMINI_API_KEY='${GeminiApiKey}' DASHBOARD_PASSWORD='${DashboardPassword}' DEMO_OWNER_PHONE='${OwnerPhone}'
+            RAW="$(printf '%s' "$REPO_URL" | sed -E 's#\.git$##; s#https://github.com/#https://raw.githubusercontent.com/#')/$BRANCH/deploy/install.sh"
+            AUTH=(); [ -n "$GITHUB_TOKEN" ] && AUTH=(-H "Authorization: token $GITHUB_TOKEN")
+            for _ in 1 2 3 4 5; do curl -fsSL "${!AUTH[@]}" "$RAW" -o /root/simu-desk-install.sh && break; sleep 10; done
+            bash /root/simu-desk-install.sh
+          - HostName: !If
+              - HasDomain
+              - !Ref Domain
+              - !Join ["", [!Join ["-", !Split [".", !Ref Eip]], ".sslip.io"]]
+
+  EipAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Eip.AllocationId, InstanceId: !Ref Instance }
+
+Outputs:
+  DashboardUrl:
+    Description: Open this about 5 minutes after the stack finishes (user "owner"). Settings - Links for your phone provider shows the callback URLs to paste into Africa's Talking.
+    Value: !Sub
+      - "https://${H}/dashboard"
+      - H: !If [HasDomain, !Ref Domain, !Join ["", [!Join ["-", !Split [".", !Ref Eip]], ".sslip.io"]]]
+  VoiceCallbackUrl:
+    Description: Paste into Africa's Talking - Voice - Phone numbers - Callback URL, adding the ?key=... shown in the dashboard (Settings - Links).
+    Value: !Sub
+      - "https://${H}/voice/africastalking"
+      - H: !If [HasDomain, !Ref Domain, !Join ["", [!Join ["-", !Split [".", !Ref Eip]], ".sslip.io"]]]
+  PublicIp:
+    Description: Fixed public IP. If you entered a domain, point its DNS A record here.
+    Value: !Ref Eip
+  ShellAccess:
+    Description: Browser shell without SSH keys (then sudo cat /opt/simu-desk/deploy/CALLBACKS.txt).
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${Instance}?region=${AWS::Region}"
+  InstallLog:
+    Description: First-boot log on the instance.
+    Value: /var/log/simu-desk-install.log

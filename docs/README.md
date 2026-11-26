@@ -2,7 +2,7 @@
 
 Simu Desk is an AI phone desk for small lodges and guesthouses, built on Africa's Talking (AT). A guest calls the lodge and talks to the AI in Swahili or English. The AI books a room and collects an M-Pesa deposit, and the owner gets the details by SMS. If the owner misses a call on their own phone, Simu Desk picks it up.
 
-These guides take you from "the code is on my laptop" to **a live demo on stage and a published AT Marketplace plugin**. Do them in order. Every step says what you should see when it worked.
+These guides take you from "the code is on my laptop" to **a published AT Marketplace plugin and a production server**. Guides 1–9 are the original hackathon path; 10–12 put Simu Desk on your own server (any VPS, AWS or Azure). Every step says what you should see when it worked. Before submitting, go through [`marketplace/CHECKLIST.md`](../marketplace/CHECKLIST.md).
 
 | # | Guide | What you get | Time |
 |---|---|---|---|
@@ -15,6 +15,9 @@ These guides take you from "the code is on my laptop" to **a live demo on stage 
 | 7 | [Demo day runbook](07-demo-day.md) | Checklists, 3-minute demo script, backup plans | read tonight |
 | 8 | [Troubleshooting](08-troubleshooting.md) | Symptom → cause → fix | when needed |
 | 9 | [Reference](09-reference.md) | Every setting, endpoint, script and file | when needed |
+| 10 | [Deploy to production](10-deploy.md) | Your own server with HTTPS and realtime SIP: one command on any Ubuntu VPS | 5 min |
+| 11 | [Deploy on AWS](11-deploy-aws.md) | Launch Stack button or one CLI command (CloudFormation) | 7 min |
+| 12 | [Deploy on Azure](12-deploy-azure.md) | Deploy to Azure button or one CLI command (ARM) | 7 min |
 
 ## The road to the finish line
 
@@ -39,7 +42,9 @@ Tick these off in order. The **bold** items block the next ones.
 
 ## What's already done for you
 
-- All features are built and tested: 32 unit/integration tests and 43 end-to-end checks against the real server process.
+- All features are built and tested: 32 unit/integration tests and 52 end-to-end checks against the real server process.
+- **Dashboard phone:** the owner can call any guest back from the browser, from the lodge's own number (Africa's Talking WebRTC).
+- **Production deploys:** one command on any Ubuntu server, a Launch Stack template for AWS, and a Deploy to Azure template, all with automatic HTTPS, backups and updates.
 - **Realtime AI voice** runs over AT SIP with a SIP phone built into the app, so you don't need FreeSWITCH. If SIP isn't working, calls automatically switch to the turn-based mode.
 - **Missed calls:** forwarding from the owner's phone, plus automatic ring-backs.
 - **Owner tools:** an owner dashboard and a USSD menu.

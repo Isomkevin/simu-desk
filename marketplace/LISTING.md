@@ -22,7 +22,9 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 >
 > It also covers the owner's own phone. Calls the owner can't answer are forwarded by the network to Simu Desk, which picks up as their assistant. Guests who hang up before speaking are rung back automatically, or sent an SMS if they don't answer.
 >
-> The owner gets an SMS for every booking and a one-line summary of every call. They run the lodge from any phone using the USSD menu: tonight's rooms, today's arrivals, closing a room for a night, and switching the AI desk off so calls forward to them. No smartphone or data is needed. A web dashboard shows bookings, call transcripts and every SMS sent.
+> The owner gets an SMS for every booking and a one-line summary of every call. From the web dashboard they can call any guest back with one tap, straight from the browser and from the lodge's own number, using Africa's Talking WebRTC, so no handset or SIM is needed at the front desk.
+>
+> Away from the desk, the owner runs the lodge from any phone with the USSD menu: tonight's rooms, today's arrivals, closing a room for a night, and switching the AI desk off so calls forward to them. No smartphone or data is needed. The dashboard also shows every booking, call transcript and SMS sent.
 >
 > It stays in step with the lodge's online listings. Two-way calendar sync with Booking.com, Airbnb, Expedia/Vrbo and Google Calendar means a room sold online is never offered on the phone, and a room booked by phone closes online too.
 >
@@ -46,7 +48,8 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | `MPESA_ENV`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY` | for `daraja` | Daraja STK Push credentials |
 | `VOICE_TTS` | optional | `gemini` (Swahili + English voice) or `say` |
 | `SIP_USERNAME`, `SIP_PASSWORD`, `SIP_DOMAIN` | recommended | AT SIP phone credentials for full realtime AI conversation (built-in SIP client) |
-| `SIP_PUBLIC_IP`, `SIP_PORT`, `SIP_STUN` | optional | NAT / network settings for the SIP client |
+| `SIP_PUBLIC_IP`, `SIP_PORT`, `SIP_LOCAL_PORT`, `SIP_STUN` | optional | NAT / network settings for the SIP client |
+| `SIP_RTP_PORT_MIN`, `SIP_RTP_PORT_MAX` | optional | Fixed UDP range for call audio when the host firewall must list ports (e.g. 40000–40100) |
 | `VOICE_SIP_AGENT` | optional | SIP address of an external realtime media bridge |
 | `SAUTIKIT_ENABLED`, `SAUTIKIT_API_KEY`, `SAUTIKIT_MODE` | optional | SautiKit as an extra voice provider |
 | `CALENDAR_SYNC_MINUTES` | optional | Minutes between Booking.com/Airbnb calendar syncs (default 10; 0 = manual) |
@@ -55,12 +58,15 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 
 - **SQLite** at `DATABASE_PATH` (default `/data/simu-desk.sqlite`). Mount a **persistent volume at `/data`**, which also holds the cached speech audio (`/data/media`).
 - No external database is required.
-- Realtime voice needs **UDP** egress/ingress for SIP (5060) and RTP. Where the platform allows HTTP only, Simu Desk automatically runs the turn-based voice flow over AT callbacks.
+- Realtime voice needs **UDP** for SIP and RTP (set `SIP_LOCAL_PORT` and `SIP_RTP_PORT_MIN`/`MAX` to pin them). Where the platform allows HTTP only, Simu Desk automatically runs the turn-based voice flow over AT callbacks.
+- Runs as a non-root user; health check is built into the image (`GET /health`).
+- Self-hosting outside the Marketplace: one-command installer and AWS/Azure templates in [`deploy/`](../deploy/) ([docs/10-deploy.md](../docs/10-deploy.md)).
 
-## Callback URLs (shown on the dashboard **Setup** page)
+## Callback URLs (shown in the dashboard under **Settings → Links for your phone provider**)
 
-- Voice callback: `{PUBLIC_BASE_URL}/voice/africastalking`
-- USSD callback: `{PUBLIC_BASE_URL}/ussd`
+- Voice callback: `{PUBLIC_BASE_URL}/voice/africastalking?key={WEBHOOK_SECRET}`
+- Voice events (optional): `{PUBLIC_BASE_URL}/voice-events?key={WEBHOOK_SECRET}`
+- USSD callback: `{PUBLIC_BASE_URL}/ussd?key={WEBHOOK_SECRET}`
 - M-Pesa STK callback: `{PUBLIC_BASE_URL}/payments/mpesa/callback` (set automatically)
 - Calendar export for Booking.com/Airbnb: `{PUBLIC_BASE_URL}/calendar/{token}/{room}.ics` (private links on the dashboard **Integrations** page)
 

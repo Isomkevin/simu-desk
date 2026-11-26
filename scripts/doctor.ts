@@ -231,7 +231,7 @@ if (callTo) {
       name: "Test call",
       ok,
       detail: ok ? `AT is ringing ${callTo} from ${config.at.phoneNumber} — answer and talk to Simu Desk` : `HTTP ${res.status} ${JSON.stringify(body).slice(0, 160)}`,
-      fix: "Make sure the number's callback URL in the AT dashboard is the Voice callback URL from the Setup page.",
+      fix: "Make sure the number's callback URL in the AT dashboard is the Voice link from Settings → Links for your phone provider.",
     });
   }
 }
