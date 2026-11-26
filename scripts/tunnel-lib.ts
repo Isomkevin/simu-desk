@@ -18,7 +18,7 @@ export const INSTALL_HELP =
   "  then close and reopen the window and run this again.\n" +
   "  Or use ngrok:  winget install ngrok.ngrok  →  ngrok config add-authtoken <token>  →  add --ngrok";
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -117,6 +117,39 @@ export function findNgrok(): { bin: string | null; version: number; olderOnPath?
   return { bin: older ?? null, version: older ? ngrokMajor(older) : 0 };
 }
 
+/**
+ * ngrok's own config may be in a newer format than the installed ngrok reads ("unknown version '3'"), e.g. when
+ * `ngrok config add-authtoken` ran with a newer copy. We give ngrok a small version-2 config of our own with the
+ * same authtoken (from NGROK_AUTHTOKEN or ngrok's default config), which every ngrok v3 understands.
+ */
+function ngrokConfig(logDir: string): string | null {
+  let token = process.env.NGROK_AUTHTOKEN?.trim() ?? "";
+  if (!token) {
+    const home = process.env.USERPROFILE || process.env.HOME || "";
+    const paths = [
+      process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "ngrok", "ngrok.yml"),
+      home && join(home, "AppData", "Local", "ngrok", "ngrok.yml"),
+      home && join(home, ".config", "ngrok", "ngrok.yml"),
+      home && join(home, "Library", "Application Support", "ngrok", "ngrok.yml"),
+      home && join(home, ".ngrok2", "ngrok.yml"),
+    ].filter(Boolean) as string[];
+    for (const p of paths) {
+      try {
+        const m = /^\s*authtoken:\s*["']?([A-Za-z0-9_\-]+)["']?\s*$/m.exec(readFileSync(p, "utf8"));
+        if (m) {
+          token = m[1]!;
+          break;
+        }
+      } catch {}
+    }
+  }
+  if (!token) return null;
+  mkdirSync(logDir, { recursive: true });
+  const file = join(logDir, "ngrok-simu-desk.yml");
+  writeFileSync(file, `version: "2"\nauthtoken: ${token}\n`);
+  return file;
+}
+
 async function ngrok(port: number, logDir: string): Promise<Tunnel> {
   const found = findNgrok();
   const bin = found.bin;
@@ -126,7 +159,9 @@ async function ngrok(port: number, logDir: string): Promise<Tunnel> {
       `The ngrok at ${bin} is version ${found.version}; Simu Desk needs version 3.\n  Install it (PowerShell):  winget install ngrok.ngrok   or set NGROK_PATH in .env to the newer ngrok.exe.\n  Then:  ngrok config add-authtoken <token>`,
     );
   const domain = process.env.NGROK_DOMAIN?.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  const l = launch([bin, "http", ...(domain ? [`--domain=${domain}`] : []), `127.0.0.1:${port}`, "--log=stdout"], logDir, "ngrok");
+  const cfg = ngrokConfig(logDir);
+  if (!cfg) throw new TunnelError("ngrok has no authtoken yet. Run once in PowerShell:  ngrok config add-authtoken <token from dashboard.ngrok.com>\n  (or put NGROK_AUTHTOKEN=<token> in .env)");
+  const l = launch([bin, "http", ...(domain ? [`--domain=${domain}`] : []), `127.0.0.1:${port}`, "--log=stdout", `--config=${cfg}`], logDir, "ngrok");
   const proc = l.proc;
   for (let i = 0; i < 60; i++) {
     const m = /https:\/\/[a-z0-9.-]+\.ngrok(-free)?\.(app|dev|io)/.exec(l.text());
