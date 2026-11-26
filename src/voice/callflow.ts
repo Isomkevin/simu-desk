@@ -19,6 +19,7 @@ import type { GreetingKind } from "../ai/prompt";
 import { log } from "../lib/util";
 import type { VoiceEvent, VoiceProvider } from "./inbound";
 import { cancelSipHandoff, expectSipCall, sipAddress, sipReady } from "./sip/ua";
+import { softphoneDialledNumber } from "./softphone";
 import { Dial, GetDigits, Play, Record, Redirect, Say, Speak, response, type Action } from "./xml";
 
 const FILLERS = ["Mmh, sawa.", "Okay.", "Alright, sawa."];
@@ -86,6 +87,19 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       await markCallbackEnded(ev.raw.clientRequestId);
     }
     return response();
+  }
+
+  // ── The owner calling out from the dashboard phone (AT browser client) → connect, no AI ──
+  if (!calls.bySession(sessionId)) {
+    const lodges = properties.all();
+    const dialled = softphoneDialledNumber(ev.raw, lodges.map((p) => p.at_number));
+    if (dialled !== null) {
+      const slug = /simudesk_([\w]+)/i.exec(String(ev.raw.callerNumber ?? ""))?.[1] ?? "";
+      const lodge = lodges.find((p) => p.slug.replace(/[^a-zA-Z0-9]/g, "_") === slug) ?? lodges.find((p) => p.at_number) ?? lodges[0];
+      log.info(`☎️  dashboard phone → ${dialled || "(no number)"} from ${lodge?.at_number || "?"}`);
+      if (!dialled) return response(Say("Sorry, that number could not be dialled from the dashboard."));
+      return response(Dial(dialled, { callerId: lodge?.at_number || undefined }));
+    }
   }
 
   let call = calls.bySession(sessionId);

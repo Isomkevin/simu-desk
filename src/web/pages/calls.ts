@@ -6,7 +6,7 @@ import { escapeHtml as h } from "../../lib/util";
 import { bookingForCall, callLanguage, callOutcome } from "../data";
 import { current, kes, roomName } from "../ctx";
 import { callRow, describeSystemLine, outcomeBadge, stayLine } from "../parts";
-import { bookingBadge, duration, empty, filterBar, href, icon, layout, pageHead, panel, paymentBadge, phone, when } from "../ui";
+import { bookingBadge, dialLink, duration, empty, filterBar, href, icon, layout, pageHead, panel, paymentBadge, phone, when } from "../ui";
 
 const voiceLabel = (c: CallRecord) =>
   c.provider === "web-console"
@@ -81,7 +81,7 @@ ${all.length ? filterBar("clist", "Search number or what was said", chips.filter
     const title = call.provider === "web-console" ? "Test chat" : call.origin === "callback" ? `Ring-back to ${phone(call.caller)}` : `Call from ${phone(call.caller)}`;
     const body = `<a class="back" href="${href("/dashboard/calls", p, { scope: call.provider === "web-console" ? "tests" : undefined })}">${icon("left", 16)}Calls</a>
 <div class="ph"><div><h1>${h(title)}</h1><p class="ph-sub">${when(call.started_at)}${call.duration_seconds ? `, ${duration(call.duration_seconds)}` : ""} ${outcomeBadge(o)}</p></div>
-<div class="ph-actions">${call.caller && call.provider !== "web-console" ? `<a class="btn" href="tel:${h(call.caller)}">${icon("calls", 16)}Call back</a>` : ""}${b ? `<a class="btn btn-quiet" href="${href(`/dashboard/bookings/${b.id}`, p)}">${icon("bookings", 16)}Open booking</a>` : ""}</div></div>
+<div class="ph-actions">${call.caller && call.provider !== "web-console" ? dialLink(call.caller, "Call back", "btn", 16) : ""}${b ? `<a class="btn btn-quiet" href="${href(`/dashboard/bookings/${b.id}`, p)}">${icon("bookings", 16)}Open booking</a>` : ""}</div></div>
 <div class="grid g-main">
  <section class="panel"><header class="panel-h"><h2>Conversation</h2>${
    lines.length > 6 ? `<label class="search" style="max-width:240px">${icon("search", 15)}<input type="search" placeholder="Find in conversation" id="tfind" aria-label="Find in conversation"></label>` : ""

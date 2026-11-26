@@ -8,7 +8,7 @@ import { escapeHtml as h, normalizePhone, prettyDate, today } from "../../lib/ut
 import { allBookings, bookingCalls, messagesForPhone } from "../data";
 import { current, go, kes, roomName, safeTo } from "../ctx";
 import { bookingForm, bookingRow, callRow, newBookingSheet, QUOTE_SCRIPT } from "../parts";
-import { badge, bookingBadge, confirmForm, dateLabel, empty, filterBar, href, icon, initials, layout, pageHead, panel, paymentBadge, phone, plural, sheet, sourceLabel, when } from "../ui";
+import { badge, bookingBadge, confirmForm, dialLink, dateLabel, empty, filterBar, href, icon, initials, layout, pageHead, panel, paymentBadge, phone, plural, sheet, sourceLabel, when } from "../ui";
 
 export function registerBookings(r: Hono) {
   r.get("/dashboard/bookings", (c) => {
@@ -68,7 +68,7 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
       b.status === "held"
         ? `<form method="post" action="${href(`/dashboard/bookings/${b.id}/confirm`, p)}"><input type="hidden" name="_to" value="/dashboard/bookings/${b.id}"><button class="btn">${icon("check", 17)}Confirm booking</button></form>`
         : "";
-    const actions = `${primary}${active ? `<button class="btn btn-quiet" data-open="change">${icon("edit", 16)}Change dates or room</button>` : ""}<a class="btn btn-quiet" href="tel:${h(b.guest_phone)}">${icon("calls", 16)}Call guest</a>${
+    const actions = `${primary}${active ? `<button class="btn btn-quiet" data-open="change">${icon("edit", 16)}Change dates or room</button>` : ""}${dialLink(b.guest_phone, "Call guest", "btn btn-quiet", 16)}${
       active ? `<button class="btn btn-quiet" data-open="sms">${icon("messages", 16)}Text guest</button>` : ""
     }`;
     const body = `<a class="back" href="${href("/dashboard/bookings", p)}">${icon("left", 16)}Bookings</a>
@@ -78,7 +78,7 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
  ${panel(
    "Stay",
    `<div class="stay"><div class="stay-d"><span class="muted small">Check-in</span><b>${dateLabel(b.check_in)}</b><span class="muted small">from ${h(p.checkin_time)}</span></div><div class="stay-n">${icon("moon", 16)}${plural(b.nights, "night")}</div><div class="stay-d"><span class="muted small">Check-out</span><b>${dateLabel(b.check_out)}</b><span class="muted small">by ${h(p.checkout_time)}</span></div></div>
-<dl class="kv" style="margin-top:18px"><dt>Room</dt><dd>${h(room?.name ?? "Room")}${b.units > 1 ? ` ×${b.units}` : ""}</dd><dt>Guests</dt><dd>${b.guests}</dd><dt>Phone</dt><dd><a href="tel:${h(b.guest_phone)}">${h(phone(b.guest_phone))}</a></dd><dt>Booked</dt><dd>${when(b.created_at)}, ${h(sourceLabel(b.source).toLowerCase())}</dd>${
+<dl class="kv" style="margin-top:18px"><dt>Room</dt><dd>${h(room?.name ?? "Room")}${b.units > 1 ? ` ×${b.units}` : ""}</dd><dt>Guests</dt><dd>${b.guests}</dd><dt>Phone</dt><dd><a href="tel:${h(b.guest_phone)}" data-dial="${h(b.guest_phone)}">${h(phone(b.guest_phone))}</a></dd><dt>Booked</dt><dd>${when(b.created_at)}, ${h(sourceLabel(b.source).toLowerCase())}</dd>${
      notes ? `<dt>Notes</dt><dd>${h(notes)}</dd>` : ""
    }</dl>`,
  )}

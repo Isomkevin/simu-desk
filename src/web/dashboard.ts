@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { db } from "../db";
 import { LOGO_SVG } from "./brand";
 import { current } from "./ctx";
+import { requestSoftphoneToken } from "../voice/softphone";
 import { registerToday } from "./pages/today";
 import { registerBookings } from "./pages/bookings";
 import { registerCalendar } from "./pages/calendar";
@@ -43,6 +44,17 @@ dashboardRoutes.get("/api/state", (c) => {
     )
     .get({ p: p.id });
   return c.json(sig);
+});
+
+// Dashboard phone: a short-lived Africa's Talking browser-calling token (the API key stays on the server).
+dashboardRoutes.get("/dashboard/softphone/token", async (c) => {
+  const p = current(c);
+  if (!p) return c.json({ error: "No lodge yet." }, 400);
+  try {
+    return c.json(await requestSoftphoneToken(p));
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
 });
 
 registerForms(dashboardRoutes);

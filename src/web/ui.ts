@@ -167,6 +167,10 @@ export function sheet(id: string, title: string, body: string, opts: { sub?: str
 <div class="sheet-b">${body}</div></div></dialog>`;
 }
 
+/** A call button: uses the dashboard phone when it's available, the device's dialler otherwise. */
+export const dialLink = (number: string, label: string, cls = "btn btn-sm", size = 15) =>
+  `<a class="${cls}" href="tel:${h(number)}" data-dial="${h(number)}">${icon("calls", size)}${label}</a>`;
+
 export const copyField = (value: string, label = "Copy") =>
   `<div class="copy"><input readonly value="${h(value)}" aria-label="${h(label)}"><button type="button" class="btn btn-quiet btn-sm" data-copy="${h(value)}">${icon("copy", 15)}<span>${h(label)}</span></button></div>`;
 
@@ -273,7 +277,7 @@ export function layout(o: LayoutOpts): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E5A43"><title>${h(o.title)} · Simu Desk</title><link rel="icon" href="/logo.svg">
 <link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin><style>${CSS}</style></head>
-<body${o.live ? ` data-live="${h(`/api/state${qs(p)}`)}"` : ""}>
+<body${o.live ? ` data-live="${h(`/api/state${qs(p)}`)}"` : ""}${p ? ` data-phone="${h(`/dashboard/softphone/token${qs(p)}`)}"` : ""}>
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
 <aside class="side" aria-label="Main navigation">
@@ -295,10 +299,75 @@ ${moreSheet}
 <dialog class="confirm" id="confirm-dlg" aria-labelledby="confirm-t"><form method="dialog"><h2 id="confirm-t"></h2><p id="confirm-m"></p>
 <div class="confirm-a"><button class="btn btn-quiet" value="no">Keep it</button><button class="btn btn-danger-solid" value="yes" id="confirm-yes">Yes</button></div></form></dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+${p ? PHONE_UI(p) : ""}
 <div id="after">${o.after ?? ""}</div>
 <script>${SCRIPT}</script>
 </body></html>`;
 }
+
+// ── Dashboard phone (Africa's Talking browser client) ──
+function PHONE_UI(p: Property): string {
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+  return `<button class="fab" type="button" data-open="phone" aria-label="Open the phone" id="sp-fab">${icon("calls", 18)}<span>Phone</span></button>
+${sheet(
+  "phone",
+  "Phone",
+  `<div class="sp">
+<p class="sp-status" id="sp-status" role="status">Calls go out from ${h(p.at_number || "your lodge number")}.</p>
+<label class="sr" for="sp-num">Number to call</label>
+<input id="sp-num" class="sp-num" type="tel" inputmode="tel" autocomplete="off" placeholder="0712 345 678" value="">
+<p class="sp-timer" id="sp-timer" aria-live="off"></p>
+<div class="sp-keys">${keys.map((k) => `<button type="button" class="sp-key" data-key="${k}">${k}</button>`).join("")}</div>
+<div class="sp-actions">
+ <button type="button" class="btn sp-call" id="sp-call">${icon("calls", 18)}Call</button>
+ <button type="button" class="btn sp-answer" id="sp-answer" hidden>${icon("incoming", 18)}Answer</button>
+ <button type="button" class="btn btn-quiet" id="sp-mute" hidden>Mute</button>
+ <button type="button" class="btn btn-danger-solid" id="sp-hangup" hidden>${icon("x", 18)}Hang up</button>
+</div>
+<p class="field-h" style="text-align:center;margin-top:14px">Uses your microphone and Africa's Talking's browser calling. Guests see ${h(p.at_number || "the lodge number")}. You can close this panel during a call.</p>
+</div>`,
+  { sub: "Call guests back from the lodge number" },
+)}
+<script>${PHONE_SCRIPT}</script>`;
+}
+
+const PHONE_SCRIPT = `
+(()=>{
+const tokenUrl=document.body.dataset.phone;if(!tokenUrl)return;
+const $=id=>document.getElementById(id);
+const P={client:null,init:null,ready:false,pending:null,timer:null,t0:0,muted:false,state:'idle'};
+function status(t,tone){const s=$('sp-status');s.textContent=t;s.dataset.tone=tone||''}
+function setState(st){P.state=st;$('sp-call').hidden=st!=='idle';$('sp-answer').hidden=st!=='incoming';$('sp-hangup').hidden=st==='idle';$('sp-mute').hidden=st!=='incall';
+ const f=$('sp-fab');f.classList.toggle('live',st!=='idle');f.querySelector('span').textContent=st==='idle'?'Phone':st==='incoming'?'Incoming…':'On a call';if(st==='idle'){$('sp-timer').textContent='';P.muted=false;$('sp-mute').textContent='Mute'}}
+function tick(){clearInterval(P.timer);P.timer=setInterval(()=>{const s=Math.round((Date.now()-P.t0)/1000);$('sp-timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000)}
+function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+async function sdk(){if(window.Africastalking)return;try{await load('https://unpkg.com/africastalking-client@1.0.7/build/africastalking.js')}catch(e){try{await load('https://cdn.jsdelivr.net/npm/africastalking-client@1.0.7/build/africastalking.js')}catch(e2){}}if(!window.Africastalking)throw new Error("The Africa's Talking phone library didn't load. Check your internet connection.")}
+function init(){if(P.init)return P.init;P.init=(async()=>{status("Connecting to Africa's Talking…");await sdk();
+ const r=await fetch(tokenUrl,{cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok||!j.token)throw new Error(j.error||'Could not get a phone session.');
+ const c=new window.Africastalking.Client(j.token);P.client=c;
+ c.on('ready',()=>{P.ready=true;status('Ready. Calls go out from your lodge number.','ok');if(P.pending){const n=P.pending;P.pending=null;dial(n)}},false);
+ c.on('notready',()=>{P.ready=false;status('The phone is not ready. Check your internet connection.','bad')},false);
+ c.on('calling',()=>{setState('calling');status('Calling '+(P.number||'')+'…')},false);
+ c.on('incomingcall',(x)=>{setState('incoming');status('Incoming call from '+((x&&x.from)||'unknown number'));open()},false);
+ c.on('callaccepted',()=>{setState('incall');status('Connected'+(P.number?' to '+P.number:'')+'.','ok');P.t0=Date.now();tick()},false);
+ c.on('hangup',(h)=>{clearInterval(P.timer);setState('idle');status('Call ended'+(h&&h.reason?': '+h.reason:'')+'.')},false);
+ c.on('offline',()=>{P.client=null;P.init=null;P.ready=false;setState('idle');status('The phone session expired. Press Call to reconnect.','bad')},false);
+ c.on('closed',()=>{P.ready=false;status("Disconnected from Africa's Talking.","bad")},false);
+})().catch(e=>{P.init=null;status((e&&e.message)||'Could not start the phone.','bad');throw e});return P.init}
+function norm(n){n=String(n||'').replace(/[^0-9+]/g,'');if(/^0\\d{9}$/.test(n))n='+254'+n.slice(1);else if(/^254\\d{9}$/.test(n))n='+'+n;return n}
+function dial(n){n=norm(n);if(!/^\\+\\d{9,15}$/.test(n)){status('Enter a full phone number, e.g. 0712 345 678.','bad');return}P.number=n;$('sp-num').value=n;
+ if(!P.ready){P.pending=n;init().catch(()=>{});return}try{P.client.call(n)}catch(e){status('Could not start the call: '+e.message,'bad')}}
+function open(){if(window.simuOpen)window.simuOpen('phone')}
+$('sp-fab').addEventListener('click',()=>{if(!P.init)init().catch(()=>{})});
+$('sp-call').addEventListener('click',()=>dial($('sp-num').value));
+$('sp-num').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();dial($('sp-num').value)}});
+$('sp-hangup').addEventListener('click',()=>{try{P.client&&P.client.hangup()}catch(e){}setState('idle');status('Call ended.')});
+$('sp-answer').addEventListener('click',()=>{try{P.client.answer()}catch(e){status('Could not answer: '+e.message,'bad')}});
+$('sp-mute').addEventListener('click',()=>{try{if(P.muted){P.client.unmuteAudio()}else{P.client.muteAudio()}P.muted=!P.muted;$('sp-mute').textContent=P.muted?'Unmute':'Mute'}catch(e){}});
+document.querySelectorAll('.sp-key').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.key;if(P.state==='incall'){try{P.client.dtmf(k)}catch(e){}}else{$('sp-num').value+=k}}));
+document.addEventListener('click',e=>{const a=e.target.closest('[data-dial]');if(!a)return;e.preventDefault();open();dial(a.dataset.dial)});
+})();
+`;
 
 // ── Tokens and styles ──
 export const CSS = `
@@ -712,6 +781,23 @@ dialog::backdrop{background:rgba(20,33,28,.38)}
  .chat-who h2{font-size:15px}
 }
 
+/* Dashboard phone */
+.fab{position:fixed;right:24px;bottom:24px;z-index:40;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 18px;border-radius:999px;border:0;background:var(--ink);color:#fff;font:600 14px var(--body);cursor:pointer;box-shadow:var(--shadow)}
+.fab:hover{background:#24352E}
+.fab.live{background:#2BAE73;animation:pulse 2.4s var(--ease) infinite}
+.sp{display:flex;flex-direction:column;align-items:stretch;gap:10px;max-width:340px;margin:0 auto}
+.sp-status{text-align:center;color:var(--ink2);font-size:14px;min-height:21px}
+.sp-status[data-tone=ok]{color:var(--forest)}.sp-status[data-tone=bad]{color:var(--clay)}
+.sp-num{font:600 24px var(--display);text-align:center;letter-spacing:.02em;min-height:52px}
+.sp-timer{text-align:center;font:600 15px var(--display);color:var(--forest);min-height:20px}
+.sp-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sp-key{min-height:52px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--surface);font:600 20px var(--display);cursor:pointer;color:var(--ink)}
+.sp-key:hover{background:var(--sunk)}
+.sp-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.sp-actions .btn{min-height:48px;flex:1 1 120px}
+.sp-actions [hidden]{display:none!important}
+.sp-call,.sp-answer{background:#1F9D63;border-color:#1F9D63}.sp-call:hover,.sp-answer:hover{background:#178352;border-color:#178352}
+
 /* Responsive */
 @media (max-width:1180px){.g-main{grid-template-columns:1fr}.g-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){
@@ -737,6 +823,7 @@ dialog::backdrop{background:rgba(20,33,28,.38)}
  .sheet[open] .sheet-in{animation:slideUp .28s var(--ease)}
  .sheet-b{padding-bottom:max(20px,env(safe-area-inset-bottom))}
  .toasts{bottom:84px}
+ .fab{right:14px;bottom:calc(72px + env(safe-area-inset-bottom));min-height:44px;padding:0 15px}
  .msg{max-width:92%}
  .panel-h{padding:14px 16px 0}.panel-b{padding:14px 16px 16px}
  .row,.attn-i,.key-row,.room-card,.faq,.int,.step{padding-left:16px;padding-right:16px}
@@ -763,6 +850,7 @@ window.simuToast=toast;
 const u=new URL(location.href);let dirty=false;
 for(const k of ['msg','err']){const v=u.searchParams.get(k);if(v){toast(v,k==='err');u.searchParams.delete(k);dirty=true}}
 if(dirty)history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);
+window.simuOpen=id=>openDlg(id);
 function openDlg(id){const d=document.getElementById(id);if(d&&!d.open){d.showModal();const f=d.querySelector('[autofocus],input:not([type=hidden]):not([readonly]),select,textarea');if(f&&matchMedia('(min-width:901px)').matches)f.focus()}}
 function init(root){
  $$('[data-open]',root).forEach(b=>b.addEventListener('click',e=>{e.preventDefault();openDlg(b.dataset.open)}));

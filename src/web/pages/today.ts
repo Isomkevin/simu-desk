@@ -6,7 +6,7 @@ import { escapeHtml as h, today } from "../../lib/util";
 import { allBookings, arrivals, callbackRepo, conflicts, departuresOn, failedDeposits, feedErrors, goLiveChecks, heldBookings, inHouse, needsFollowUp, type Attention } from "../data";
 import { current, go, kes, roomName } from "../ctx";
 import { bookingRow, callRow, closeSheets, keyBoard, newBookingSheet, QUOTE_SCRIPT } from "../parts";
-import { badge, dateLabel, empty, href, icon, initials, layout, panel, phone, plural, when } from "../ui";
+import { badge, dateLabel, dialLink, empty, href, icon, initials, layout, panel, phone, plural, when } from "../ui";
 import { occupancy } from "../../booking";
 import { properties } from "../../repo";
 
@@ -68,7 +68,7 @@ export function registerToday(r: Hono) {
         icon: "wallet",
         title: `${h(b.guest_name)}'s M-Pesa deposit didn't go through`,
         text: `${kes(p, b.deposit)} for ${h(b.ref)}, arriving ${dateLabel(b.check_in)}. The booking is still confirmed.`,
-        actions: `<a class="btn btn-sm" href="tel:${h(b.guest_phone)}">${icon("calls", 15)}Call ${h(b.guest_name.split(" ")[0]!)}</a><a class="btn btn-quiet btn-sm" href="${q(`/dashboard/bookings/${b.id}`)}">View booking</a>`,
+        actions: `${dialLink(b.guest_phone, `Call ${h(b.guest_name.split(" ")[0]!)}`)}<a class="btn btn-quiet btn-sm" href="${q(`/dashboard/bookings/${b.id}`)}">View booking</a>`,
       });
     for (const x of conflicts(p.id).slice(0, 3))
       items.push({
@@ -92,7 +92,7 @@ export function registerToday(r: Hono) {
         icon: "missed",
         title: `Missed guest: ${h(phone(cb.guest_phone))}`,
         text: `The receptionist rang back ${when(cb.updated_at)} but nobody answered. They were sent an SMS.`,
-        actions: `<a class="btn btn-sm" href="tel:${h(cb.guest_phone)}">${icon("calls", 15)}Call back</a>`,
+        actions: dialLink(cb.guest_phone, "Call back"),
       });
     for (const call of recent.filter((x) => needsFollowUp(x.summary) && Date.now() - Date.parse(x.started_at) < 2 * 86_400_000).slice(0, 3))
       items.push({
@@ -100,7 +100,7 @@ export function registerToday(r: Hono) {
         icon: "calls",
         title: `Follow up with ${h(phone(call.caller))}`,
         text: h(call.summary),
-        actions: `<a class="btn btn-sm" href="tel:${h(call.caller)}">${icon("calls", 15)}Call</a><a class="btn btn-quiet btn-sm" href="${q(`/dashboard/calls/${call.id}`)}">Read the call</a>`,
+        actions: `${dialLink(call.caller, "Call")}<a class="btn btn-quiet btn-sm" href="${q(`/dashboard/calls/${call.id}`)}">Read the call</a>`,
       });
     const setup = goLiveChecks(p).filter((x) => !x.done && !x.optional);
     if (setup.length)
