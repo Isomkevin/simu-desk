@@ -1,10 +1,10 @@
 # Test, lint the deployment kit, and publish the Simu Desk image on every push to main.
 #
 # Images:
-#   ghcr.io/<owner>/simu-desk:latest and :<sha>   — always (uses the built-in GITHUB_TOKEN; no setup needed).
+#   ghcr.io/<owner>/simu-desk:latest and :<sha>   — always, amd64 + arm64 (uses the built-in GITHUB_TOKEN; no setup needed).
 #     A new package is private; make it public under GitHub → Packages → simu-desk → Package settings so servers can
 #     pull it without a login (or pass REGISTRY_USERNAME/REGISTRY_PASSWORD to deploy/install.sh).
-#   Africa's Talking Marketplace registry          — only when these repository secrets exist
+#   Africa's Talking Marketplace registry          — amd64, only when these repository secrets exist
 #     (Settings → Secrets and variables → Actions):
 #       AT_REGISTRY           registry host from the Marketplace submission form (e.g. registry.example.com)
 #       AT_REGISTRY_USERNAME  registry username from the submission form
@@ -82,7 +82,6 @@ jobs:
             echo "list<<EOF"
             echo "${{ steps.name.outputs.ghcr }}:latest"
             echo "${{ steps.name.outputs.ghcr }}:${GITHUB_SHA}"
-            if [ -n "$AT_IMAGE" ]; then echo "$AT_IMAGE:latest"; echo "$AT_IMAGE:${GITHUB_SHA}"; fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
@@ -96,3 +95,11 @@ jobs:
             org.opencontainers.image.description=Simu Desk - AI phone receptionist for lodges on Africa's Talking
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The AT registry accepts plain single-platform Docker manifests only (a multi-arch index is
+      # rejected with 412), so push to it the way AT's own sample workflow does.
+      - name: Push to the Africa's Talking registry
+        if: env.AT_IMAGE != ''
+        run: |
+          docker buildx build --builder default --load -t "$AT_IMAGE:latest" -t "$AT_IMAGE:${GITHUB_SHA}" .
+          docker push "$AT_IMAGE:latest"
+          docker push "$AT_IMAGE:${GITHUB_SHA}"
