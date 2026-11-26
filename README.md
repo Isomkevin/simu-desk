@@ -93,6 +93,33 @@ Built for a lodge owner on a phone as much as on a laptop: a sidebar on desktop,
 
 No frontend framework: server-rendered HTML from Hono with one small progressive-enhancement script (sheets, confirmations, toasts, filters, live refresh). Headings use Bricolage Grotesque (SIL OFL), self-hosted in `src/web/assets`.
 
+### Install as an app (PWA)
+
+The owner dashboard installs on a phone or computer and opens full screen like an app.
+
+- **Android, or Chrome or Edge on a computer:** open **Settings → Install the app** and tap **Install Simu Desk**, or use the install icon in the address bar.
+- **iPhone or iPad:** open the dashboard in Safari, tap Share, then **Add to Home Screen**.
+
+Installing needs HTTPS, or `localhost` on your own machine, so use the public address from `bun run tunnel` or your deployment. You still sign in with the owner password. The service worker (`src/web/assets/sw.js`) caches only the app shell and the offline page. Bookings, calls, guest details and the API are never cached. With no connection, the app shows **You're offline** (`/offline`).
+
+The icons in `src/web/assets/icons` come from the logo. Regenerate them after a logo change with `bun scripts/make-icons.ts`, which uses the Chrome or Edge already installed on your machine.
+
+## Public website (`site/`)
+
+The LESOM Dynamics marketing site is a static site in `site/`: landing page, pricing, FAQ, contact, `/terms` and `/privacy`. It has no server and no secrets, so it is deployed on its own to Vercel and does not run inside the Simu Desk app. Installed instances only serve the dashboard, and `/` there redirects to the dashboard.
+
+```bash
+cd site
+vercel login
+vercel --prod
+```
+
+Prices and plan names in `site/index.html` must match `marketplace/LISTING.md`. `bun test tests/site.test.ts` checks this, the contact details, the security headers and that the site links to nothing in the app.
+
+The `/terms` and `/privacy` pages are drafts for review by a lawyer. Remove the **Draft for legal review** notice from both pages once they are approved.
+
+When you connect a custom domain, update the canonical links in `site/*.html`, `site/robots.txt`, `site/sitemap.xml` and the Website, Privacy policy and Terms URLs in `marketplace/LISTING.md`.
+
 ## Check everything before a live call
 
 ```bash
@@ -209,6 +236,7 @@ src/
   payments/mpesa.ts    Daraja STK Push + callback parsing (demo mode built in)
   web/                 owner dashboard: ui.ts (design system + app shell), pages/ (one file per page),
                        data.ts (read-only queries), parts.ts (bookings, calls, room key board)
+site/                  public marketing site for Vercel (landing, pricing, contact, terms, privacy)
 tests/                 booking engine, calendar sync, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live)
 marketplace/           listing copy, logo
 ```
