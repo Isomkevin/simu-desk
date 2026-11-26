@@ -18,7 +18,7 @@ export const INSTALL_HELP =
   "  then close and reopen the window and run this again.\n" +
   "  Or use ngrok:  winget install ngrok.ngrok  →  ngrok config add-authtoken <token>  →  add --ngrok";
 
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -81,9 +81,50 @@ async function cloudflared(port: number, logDir: string): Promise<Tunnel> {
   }
 }
 
+const ngrokMajor = (bin: string): number => {
+  try {
+    const r = Bun.spawnSync([bin, "version"], { stdout: "pipe", stderr: "pipe" });
+    return Number(/version\s+(\d+)/i.exec(r.stdout.toString() + r.stderr.toString())?.[1] ?? 0);
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Finds ngrok v3 (needed for --domain and the v3 config that `ngrok config add-authtoken` writes).
+ * Order: NGROK_PATH, the copy winget installs (often shadowed on PATH by an older v2), then PATH.
+ */
+export function findNgrok(): { bin: string | null; version: number; olderOnPath?: string } {
+  const candidates: string[] = [];
+  if (process.env.NGROK_PATH) candidates.push(process.env.NGROK_PATH);
+  const local = process.env.LOCALAPPDATA;
+  if (local) {
+    const pk = join(local, "Microsoft", "WinGet", "Packages");
+    try {
+      for (const d of readdirSync(pk)) if (/^ngrok\.ngrok_/i.test(d)) candidates.push(join(pk, d, "ngrok.exe"));
+    } catch {}
+    candidates.push(join(local, "Microsoft", "WinGet", "Links", "ngrok.exe"));
+  }
+  const onPath = which("ngrok");
+  if (onPath) candidates.push(onPath);
+  let older: string | undefined;
+  for (const c of candidates) {
+    if (!existsSync(c)) continue;
+    const v = ngrokMajor(c);
+    if (v >= 3) return { bin: c, version: v, olderOnPath: older };
+    older ??= c;
+  }
+  return { bin: older ?? null, version: older ? ngrokMajor(older) : 0 };
+}
+
 async function ngrok(port: number, logDir: string): Promise<Tunnel> {
-  const bin = which("ngrok");
+  const found = findNgrok();
+  const bin = found.bin;
   if (!bin) throw new TunnelError("ngrok is not installed.\n  Install it (PowerShell):  winget install ngrok.ngrok\n  then:  ngrok config add-authtoken <token from dashboard.ngrok.com>");
+  if (found.version && found.version < 3)
+    throw new TunnelError(
+      `The ngrok at ${bin} is version ${found.version}; Simu Desk needs version 3.\n  Install it (PowerShell):  winget install ngrok.ngrok   or set NGROK_PATH in .env to the newer ngrok.exe.\n  Then:  ngrok config add-authtoken <token>`,
+    );
   const domain = process.env.NGROK_DOMAIN?.replace(/^https?:\/\//, "").replace(/\/+$/, "");
   const l = launch([bin, "http", ...(domain ? [`--domain=${domain}`] : []), `127.0.0.1:${port}`, "--log=stdout"], logDir, "ngrok");
   const proc = l.proc;
@@ -108,7 +149,7 @@ async function ngrok(port: number, logDir: string): Promise<Tunnel> {
  */
 export function wantsNgrok(args: string[]): boolean {
   if (args.includes("--cloudflared") || process.env.TUNNEL === "cloudflared" || process.env.TUNNEL_TOKEN) return false;
-  return args.includes("--ngrok") || process.env.TUNNEL === "ngrok" || !!process.env.NGROK_DOMAIN || (!which("cloudflared") && !!which("ngrok"));
+  return args.includes("--ngrok") || process.env.TUNNEL === "ngrok" || !!process.env.NGROK_DOMAIN || (!which("cloudflared") && !!findNgrok().bin);
 }
 
 /** `logDir` receives the tool's own log (useful when something goes wrong). */
