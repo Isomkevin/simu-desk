@@ -73,7 +73,7 @@ async function cloudflared(port: number, logDir: string): Promise<Tunnel> {
   }
   const l = launch([bin, "tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], logDir, "cloudflared");
   try {
-    const url = await waitFor(l, /https:\/\/[a-z0-9-]+\.trycloudflare\.com/, 45_000, "cloudflared");
+    const url = await waitFor(l, /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/, 45_000, "cloudflared");
     return { url, provider: "cloudflared", changesEachRun: true, stop: () => l.proc.kill() };
   } catch (e) {
     l.proc.kill();
