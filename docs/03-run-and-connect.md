@@ -49,13 +49,22 @@ bun run tunnel
 
 It starts cloudflared, reads the public `https://…trycloudflare.com` address, starts Simu Desk with `PUBLIC_BASE_URL` set to it (you don't edit `.env`), checks the address answers from the internet, and prints the exact URLs for step 3.5 with your `WEBHOOK_SECRET` already in them. They are also saved to `data\public-urls.txt`. Keep the window open; **Ctrl+C** stops both. If you use this, skip 3.4: the server is already running.
 
-To keep the **same address every run** (no re-pasting into Africa's Talking):
+To keep the **same address every run** (paste into Africa's Talking once, never again), use ngrok's free static domain:
 
-```powershell
-$env:NGROK_DOMAIN="your-name.ngrok-free.app"; bun run tunnel --ngrok
-```
+1. Sign in at **dashboard.ngrok.com** (free). Copy your **authtoken** (Getting Started → Your Authtoken), and open **Domains** to see or claim your free static domain, e.g. `kijani-desk.ngrok-free.app`.
+2. In PowerShell, once:
+   ```powershell
+   winget install ngrok.ngrok
+   ngrok config add-authtoken <your authtoken>
+   ```
+   Close and reopen PowerShell.
+3. Add the domain to `.env`:
+   ```ini
+   NGROK_DOMAIN=kijani-desk.ngrok-free.app
+   ```
+4. Double-click **`tunnel.cmd`**. With `NGROK_DOMAIN` set it uses ngrok automatically and prints the same callback URLs every time.
 
-A free ngrok account includes one static domain (dashboard.ngrok.com → Domains). If you own a domain on Cloudflare, a named tunnel works too: set `TUNNEL_TOKEN` and `PUBLIC_BASE_URL=https://desk.yourdomain.com`, then `bun run tunnel`.
+People opening the dashboard in a browser see ngrok's one-time "You are about to visit" notice; Africa's Talking's callbacks don't, because they aren't browsers. If you own a domain on Cloudflare, a named tunnel works too: set `TUNNEL_TOKEN` and `PUBLIC_BASE_URL=https://desk.yourdomain.com`, then `bun run tunnel`.
 
 Realtime voice over SIP doesn't need the tunnel: the built-in SIP phone connects out to Africa's Talking by itself.
 

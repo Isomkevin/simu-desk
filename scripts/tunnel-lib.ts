@@ -102,9 +102,13 @@ async function ngrok(port: number, logDir: string): Promise<Tunnel> {
   throw new TunnelError("ngrok started but didn't report an address. Check that your authtoken is set: ngrok config add-authtoken <token>");
 }
 
-/** Prefers cloudflared; uses ngrok with --ngrok / TUNNEL=ngrok, or when only ngrok is installed. */
+/**
+ * Uses ngrok with --ngrok, TUNNEL=ngrok, or NGROK_DOMAIN set in .env (your fixed address), or when only ngrok is
+ * installed. Otherwise cloudflared. --cloudflared forces cloudflared.
+ */
 export function wantsNgrok(args: string[]): boolean {
-  return args.includes("--ngrok") || process.env.TUNNEL === "ngrok" || (!which("cloudflared") && !!which("ngrok") && !process.env.TUNNEL_TOKEN);
+  if (args.includes("--cloudflared") || process.env.TUNNEL === "cloudflared" || process.env.TUNNEL_TOKEN) return false;
+  return args.includes("--ngrok") || process.env.TUNNEL === "ngrok" || !!process.env.NGROK_DOMAIN || (!which("cloudflared") && !!which("ngrok"));
 }
 
 /** `logDir` receives the tool's own log (useful when something goes wrong). */
