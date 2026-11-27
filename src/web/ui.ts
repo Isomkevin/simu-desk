@@ -51,6 +51,9 @@ const ICONS: Record<string, string> = {
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
   keypad: '<circle cx="7" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="17" cy="6" r="1.2"/><circle cx="7" cy="11" r="1.2"/><circle cx="12" cy="11" r="1.2"/><circle cx="17" cy="11" r="1.2"/><circle cx="7" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/><circle cx="17" cy="16" r="1.2"/><circle cx="12" cy="21" r="1.2"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+  up: '<path d="m6 14.5 6-6 6 6"/>',
+  down: '<path d="m6 9.5 6 6 6-6"/>',
   volume: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   external: '<path d="M13.5 4.5h6v6M19.5 4.5 11 13"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -666,6 +669,23 @@ details.more>summary::-webkit-details-marker{display:none}
 details.more[open]>summary{margin-bottom:12px}
 .int{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:16px 20px;border-top:1px solid var(--line)}
 .int:first-child{border-top:0}
+.brain-a{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+.brain-a form{display:contents}
+.brain-note{padding:10px 20px;border-top:1px solid var(--line)}
+.brain-add{padding:16px 20px;border-top:1px solid var(--line)}
+.kind-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:8px}
+.kind-card{display:grid;gap:4px;align-content:start;text-align:left;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-m);background:var(--surface);font:inherit;color:var(--ink);cursor:pointer}
+.kind-card:hover,.kind-card:focus-visible{border-color:var(--ink2)}
+.tbl-wrap{overflow-x:auto;margin-top:10px}
+.tbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.tbl th{text-align:left;font-weight:550;color:var(--ink2);padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+.tbl td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}
+.talk-log{max-height:46vh;overflow:auto;display:grid;gap:6px;margin:12px 0;font-size:14px}
+.talk-l{margin:0;padding:8px 10px;border-radius:var(--r-s);background:var(--sunk)}
+.talk-l.guest{justify-self:end;max-width:85%}
+.talk-l.agent{max-width:85%}
+.talk-l.tool{font-size:12px;color:var(--ink2);background:none;padding:2px 10px}
+@media (max-width:720px){.brain-row{grid-template-columns:auto minmax(0,1fr)}.brain-row .brain-a{grid-column:1/-1;justify-content:flex-start}}
 .int-logo{width:40px;height:40px;border-radius:var(--r-m);display:grid;place-items:center;background:var(--sunk);color:var(--ink2);font:700 13px var(--display)}
 .feed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;padding:12px 0;border-top:1px solid var(--line)}
 .feed:first-child{border-top:0}

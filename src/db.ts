@@ -96,6 +96,12 @@ export interface CallRecord {
   cost: string;
   /** inbound | callback */
   origin: string;
+  /** Voice brain that handled a realtime call, e.g. "openai: OpenAI Realtime". */
+  engine: string;
+  /** Milliseconds from answering to the agent's first audio. */
+  first_audio_ms: number | null;
+  tool_calls: number;
+  tool_errors: number;
 }
 
 export type CallbackStatus = "scheduled" | "dialing" | "answered" | "no_answer" | "failed" | "cancelled";
@@ -250,6 +256,39 @@ CREATE TABLE IF NOT EXISTS calendar_blocks (
 );
 CREATE INDEX IF NOT EXISTS idx_calendar_blocks_room ON calendar_blocks(room_type_id, date);
 
+CREATE TABLE IF NOT EXISTS voice_connections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  settings TEXT NOT NULL DEFAULT '{}',
+  secret TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 0,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'untested',
+  status_detail TEXT NOT NULL DEFAULT '',
+  checked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_voice_connections_property ON voice_connections(property_id, priority);
+
+CREATE TABLE IF NOT EXISTS brain_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  brain TEXT NOT NULL,
+  scenario TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT '',
+  booked INTEGER NOT NULL DEFAULT 0,
+  turns INTEGER NOT NULL DEFAULT 0,
+  first_audio_ms INTEGER,
+  avg_reply_ms INTEGER,
+  tool_calls INTEGER NOT NULL DEFAULT 0,
+  tool_errors INTEGER NOT NULL DEFAULT 0,
+  seconds INTEGER NOT NULL DEFAULT 0,
+  error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   property_id INTEGER,
@@ -292,6 +331,10 @@ function migrate(db: Database) {
   addColumn("properties", "auto_callback", "INTEGER NOT NULL DEFAULT 1");
   addColumn("calls", "origin", "TEXT NOT NULL DEFAULT 'inbound'");
   addColumn("properties", "ical_token", "TEXT NOT NULL DEFAULT ''");
+  addColumn("calls", "engine", "TEXT NOT NULL DEFAULT ''");
+  addColumn("calls", "first_audio_ms", "INTEGER");
+  addColumn("calls", "tool_calls", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("calls", "tool_errors", "INTEGER NOT NULL DEFAULT 0");
 }
 
 // `bun test` sets NODE_ENV=test: always use an in-memory database there.

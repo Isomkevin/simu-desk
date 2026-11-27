@@ -8,6 +8,7 @@ marketplace
 deploy
 docs
 scripts
+!scripts/brain-test.ts
 .github
 *.cmd
 showcase*

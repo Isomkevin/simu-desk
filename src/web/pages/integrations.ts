@@ -6,11 +6,12 @@ import { escapeHtml as h } from "../../lib/util";
 import { sipStatus } from "../../voice/sip/ua";
 import { calendarFeeds, conflicts, exportUrl, importedNights, rotateCalendarToken, syncAllFeeds, syncFeed } from "../../integrations/calendar";
 import { current, go, hidden } from "../ctx";
+import { toolApiPanel, voiceBrainPanel, voiceBrainSheets } from "./voice";
 import { shownUrl } from "../../lib/origin";
 import { ago, badge, confirmForm, copyField, dateLabel, empty, field, href, icon, input, layout, pageHead, panel, plural, sheet } from "../ui";
 
 export function registerIntegrations(r: Hono) {
-  r.get("/dashboard/integrations", (c) => {
+  r.get("/dashboard/integrations", async (c) => {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
     const rooms = roomTypes.forProperty(p.id);
@@ -37,7 +38,7 @@ export function registerIntegrations(r: Hono) {
       svc(
         "G",
         "Google Gemini",
-        "Understands callers and writes the receptionist's replies.",
+        "Turn-by-turn calls, call summaries, and the default voice brain.",
         config.ai.geminiApiKey ? badge("ok", "Connected") : badge("bad", "Missing key"),
         config.ai.geminiApiKey ? "" : `<p>Create a key at Google AI Studio and add it as ${env("GEMINI_API_KEY")}.</p>`,
       ),
@@ -101,6 +102,7 @@ ${nights.length ? `<p class="muted small" style="margin-top:12px">Taken elsewher
     const body = `${pageHead("Connections", "The services Simu Desk runs on, and the other places you sell rooms.")}
 <div class="stack">
 ${clashPanel}
+${await voiceBrainPanel(p)}
 ${panel(
   "Booking.com, Airbnb and other channels",
   rooms.length
@@ -110,6 +112,7 @@ ${panel(
   { flush: true, sub: "Keep every channel in step so no night is sold twice." },
 )}
 ${panel("Services", `<div>${services}</div>`, { flush: true, sub: "Changed in the server settings by whoever installed Simu Desk." })}
+${toolApiPanel(p, shownUrl(config.publicBaseUrl, c))}
 </div>`;
     const after = rooms
       .map((rt) =>
@@ -122,7 +125,7 @@ ${field("Name", input("name", "", 'placeholder="Booking.com"'), "Optional. Shown
 <div class="form-foot"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button class="btn">Connect and sync</button></div></form>`,
         ),
       )
-      .join("");
+      .join("") + voiceBrainSheets(p);
     return c.html(layout({ title: "Connections", p, active: "integrations", body, after }));
   });
 

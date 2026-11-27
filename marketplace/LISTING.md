@@ -43,7 +43,10 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | `AT_USERNAME` | yes | Africa's Talking app username |
 | `AT_API_KEY` | yes | Africa's Talking API key (SMS) |
 | `AT_PHONE_NUMBER` | yes | Voice number mapped to the app (+254…) |
-| `GEMINI_API_KEY` | yes | Google Gemini key for the AI receptionist and speech |
+| `GEMINI_API_KEY` | yes | Google Gemini key for the AI receptionist, summaries and the default voice brain |
+| `VOICE_BRAINS` | optional | Server-default voice brains in order (`gemini`, `openai`, `elevenlabs`, `local`); lodges can connect their own in the dashboard |
+| `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` | optional | Keys for those default brains |
+| `SECRET_KEY` | recommended | Encrypts the voice-brain keys lodges store (otherwise generated next to the database) |
 | `DASHBOARD_PASSWORD` | yes | Owner dashboard password (user `owner`) |
 | `DEMO_OWNER_PHONE` | recommended | Owner phone: SMS alerts, transfers, USSD access |
 | `WEBHOOK_SECRET` | recommended | Locks webhook URLs with `?key=` |

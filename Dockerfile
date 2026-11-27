@@ -12,6 +12,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
+COPY scripts/brain-test.ts ./scripts/brain-test.ts
 RUN mkdir -p /data /app/data && chown -R bun:bun /data /app/data
 USER bun
 VOLUME ["/data"]

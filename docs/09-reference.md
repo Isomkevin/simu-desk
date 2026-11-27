@@ -9,6 +9,7 @@
 | `bun run start` | Start the server (production) |
 | `bun test` | Unit and integration tests |
 | `bun run e2e` | Full-system end-to-end run, no credentials needed |
+| `bun run brain-test` | Ring every voice brain with the same simulated booking calls and compare them ([guide 13](13-voice-brains.md)) |
 | `bun run doctor` | Check your real setup (Gemini, AT, public URL, SIP, STUN, M-Pesa) |
 | `bun run doctor --call +2547…` | Also have AT ring that phone from your AT number |
 | `bun run seed` | Create the demo lodge (only if it doesn't exist yet) |
@@ -64,6 +65,18 @@
 | `VOICE_MAX_TURN_SECONDS` | `25` | Longest single guest turn |
 | `VOICE_SIP_AGENT` | none | External realtime bridge (FreeSWITCH/Asterisk) instead of the built-in SIP phone |
 
+**Voice brains** ([guide 13](13-voice-brains.md))
+
+| Variable | Default | Description |
+|---|---|---|
+| `VOICE_BRAINS` | `gemini` | Server-default brains, in order, for lodges without their own: `gemini`, `openai`, `elevenlabs`, `local` |
+| `OPENAI_API_KEY` / `OPENAI_REALTIME_MODEL` / `OPENAI_REALTIME_VOICE` | none / `gpt-realtime` / `marin` | OpenAI Realtime |
+| `ELEVENLABS_API_KEY` / `ELEVENLABS_AGENT_ID` | none | ElevenLabs Agents (agent with Simu Desk's client tools and overrides on) |
+| `ELEVENLABS_VOICE_ID` / `ELEVENLABS_LANGUAGE` | agent default | Voice and listening language override |
+| `LOCAL_VOICE_URL` / `LOCAL_VOICE_TOKEN` | none | Self-hosted brain (`deploy/voice-local`), e.g. `ws://127.0.0.1:8765` |
+| `VOICE_CONNECT_TIMEOUT_MS` | `8000` | Time a brain gets to answer before the next one takes the call |
+| `SECRET_KEY` | generated (`data/.secret-key`) | Encrypts the brain keys lodges store in the database. Keep it, or owners must paste keys again |
+
 **Built-in SIP phone (realtime)**
 
 | Variable | Default | Description |
@@ -118,6 +131,10 @@ Calendar links per room type are managed in the dashboard (**Integrations**).
 | Method | Path | Who calls it |
 |---|---|---|
 | GET | `/health` | You or the doctor; includes SIP status |
+| POST | `/hooks/vapi?p=<lodge>&key=<key>` | Vapi: assistant-request, tool-calls, end-of-call-report (key made by the one-click setup) |
+| GET | `/api/tools/<lodge>/openapi.json` | Booking tools described for other voice platforms |
+| POST | `/api/tools/<lodge>/<tool>` | Run a booking tool (`Authorization: Bearer <key from Connections>`) |
+| WS | `/voice-test?token=…` | Dashboard "Talk to it" (one-time token from `/dashboard/voice/token`) |
 | POST | `/voice/africastalking` | AT voice callback (new call, recordings, hang-up) |
 | POST | `/voice/africastalking/turn` | AT `<Record>` result |
 | POST | `/voice/africastalking/next` | AT `<Redirect>` after the filler |

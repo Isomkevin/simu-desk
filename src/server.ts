@@ -21,6 +21,11 @@ const server = Bun.serve<RealtimeData>({
   idleTimeout: 60,
   fetch(req, srv) {
     const url = new URL(req.url);
+    if (url.pathname === "/voice-test") {
+      // Dashboard "Talk to it": authorised by a one-time token from /dashboard/voice/token (behind the dashboard login).
+      const ok = srv.upgrade(req, { data: { provider: "voice-test", query: Object.fromEntries(url.searchParams) } });
+      return ok ? undefined : new Response("WebSocket upgrade required", { status: 426 });
+    }
     if (url.pathname.startsWith("/realtime/")) {
       if (config.webhookSecret && url.searchParams.get("key") !== config.webhookSecret) return new Response("forbidden", { status: 403 });
       const provider = url.pathname.split("/")[2] || "stream";
@@ -41,5 +46,5 @@ startSipPhone().then((ua) => {
 });
 
 log.info(`Simu Desk listening on :${server.port} — dashboard ${config.publicBaseUrl}/dashboard (user "owner")`);
-if (!config.ai.geminiApiKey) log.warn("GEMINI_API_KEY is not set — the AI receptionist cannot answer until it is.");
+if (!config.ai.geminiApiKey) log.warn("GEMINI_API_KEY is not set — call summaries and the turn-by-turn voice flow need it; realtime calls use the voice brains under Connections.");
 if (!config.at.apiKey) log.warn("AT_API_KEY is not set — SMS will be logged but not sent.");

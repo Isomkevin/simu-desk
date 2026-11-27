@@ -125,6 +125,10 @@ export const calls = {
       "UPDATE calls SET ended_at = COALESCE(ended_at, ?), duration_seconds = COALESCE(?, duration_seconds), cost = COALESCE(?, cost), status = ? WHERE session_id = ?",
     ).run(nowIso(), info.duration ?? null, info.cost ?? null, info.status ?? "completed", sessionId);
   },
+  setEngineStats: (sessionId: string, s: { engine: string; firstAudioMs: number | null; toolCalls: number; toolErrors: number }) =>
+    db
+      .query("UPDATE calls SET engine = ?, first_audio_ms = ?, tool_calls = ?, tool_errors = ? WHERE session_id = ?")
+      .run(s.engine, s.firstAudioMs, s.toolCalls, s.toolErrors, sessionId),
   setSummary: (sessionId: string, summary: string) =>
     db.query("UPDATE calls SET summary = ? WHERE session_id = ?").run(summary, sessionId),
 };

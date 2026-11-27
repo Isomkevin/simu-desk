@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "doctor": "bun scripts/doctor.ts",
     "e2e": "bun scripts/e2e.ts",
+    "brain-test": "bun scripts/brain-test.ts",
     "showcase": "bun scripts/showcase.ts",
     "tunnel": "bun scripts/tunnel.ts"
   },

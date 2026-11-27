@@ -16,6 +16,7 @@ import { registerKnowledge } from "./pages/knowledge";
 import { registerReceptionist } from "./pages/receptionist";
 import { registerConsole } from "./pages/console";
 import { registerIntegrations } from "./pages/integrations";
+import { registerVoice } from "./pages/voice";
 import { registerSettings } from "./pages/settings";
 import { registerForms } from "./pages/forms";
 
@@ -68,4 +69,5 @@ registerKnowledge(dashboardRoutes);
 registerReceptionist(dashboardRoutes);
 registerConsole(dashboardRoutes);
 registerIntegrations(dashboardRoutes);
+registerVoice(dashboardRoutes);
 registerSettings(dashboardRoutes);

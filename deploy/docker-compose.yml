@@ -42,7 +42,57 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # ── Optional: self-hosted voice brain on this server's GPU ─────────────────────────────
+  # docker compose --profile voice-gpu up -d && ./voice-local/pull-models.sh
+  # Then Connections → Voice brain → Self-hosted, address ws://127.0.0.1:8765 (docs/13-voice-brains.md).
+  voice-local:
+    profiles: [voice-gpu]
+    build: ./voice-local
+    network_mode: host
+    environment:
+      PORT: "8765"
+      LOCAL_VOICE_TOKEN: ${LOCAL_VOICE_TOKEN:-}
+      STT_URL: http://127.0.0.1:8000
+      STT_MODEL: ${STT_MODEL:-Systran/faster-whisper-small}
+      STT_LANGUAGE: ${STT_LANGUAGE:-}
+      TTS_URL: http://127.0.0.1:8000
+      TTS_MODEL: ${TTS_MODEL:-speaches-ai/Kokoro-82M-v1.0-ONNX}
+      TTS_VOICE: ${TTS_VOICE:-af_heart}
+      LLM_URL: http://127.0.0.1:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b-instruct}
+    restart: unless-stopped
+    depends_on: [speaches, ollama]
+
+  speaches: # speech-to-text (faster-whisper) and text-to-speech (Kokoro / Piper), OpenAI-compatible
+    profiles: [voice-gpu]
+    image: ghcr.io/speaches-ai/speaches:latest-cuda
+    network_mode: host # listens on :8000
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+    restart: unless-stopped
+
+  ollama: # the language model, OpenAI-compatible at :11434/v1
+    profiles: [voice-gpu]
+    image: ollama/ollama:latest
+    network_mode: host
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_KEEP_ALIVE: 24h # keep the model loaded so the first reply isn't slow
+    volumes:
+      - ollama-models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+    restart: unless-stopped
+
 volumes:
   simu-data:
   caddy-data:
   caddy-config:
+  speaches-models:
+  ollama-models:

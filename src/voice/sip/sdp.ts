@@ -68,3 +68,24 @@ export function buildAnswer(opts: { ip: string; port: number; pt: number; codec:
   ];
   return lines.join("\r\n") + "\r\n";
 }
+
+/** Our offer when we place a call (the Vapi bridge leg): G.711 μ-law and A-law, plus DTMF events. */
+export function buildOffer(opts: { ip: string; port: number }): string {
+  const sessId = Date.now();
+  return (
+    [
+      "v=0",
+      `o=SimuDesk ${sessId} ${sessId} IN IP4 ${opts.ip}`,
+      "s=Simu Desk",
+      `c=IN IP4 ${opts.ip}`,
+      "t=0 0",
+      `m=audio ${opts.port} RTP/AVP 0 8 101`,
+      "a=rtpmap:0 PCMU/8000",
+      "a=rtpmap:8 PCMA/8000",
+      "a=rtpmap:101 telephone-event/8000",
+      "a=fmtp:101 0-16",
+      "a=ptime:20",
+      "a=sendrecv",
+    ].join("\r\n") + "\r\n"
+  );
+}

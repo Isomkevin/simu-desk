@@ -46,12 +46,15 @@ export const callbackRepo = {
 const isDialable = (phone: string) => /^\+\d{10,15}$/.test(phone);
 
 /** Called whenever a call ends. Schedules a ring-back if the guest never got to speak to the agent. */
-export function handleCallEnded(sessionId: string, info: { durationSeconds?: number } = {}) {
+export function handleCallEnded(sessionId: string, info: { durationSeconds?: number; afterHandoff?: boolean } = {}) {
   const call = calls.bySession(sessionId);
   if (!call || call.origin === "callback" || call.provider === "web-console") return null;
+  // A call handed to another platform (Vapi) gets its transcript later, in that platform's report:
+  // decide about a ring-back only once the report is in (or we gave up waiting for it).
+  if (call.mode.startsWith("handoff") && !info.afterHandoff) return null;
   if (calls.guestSpoke(call)) return null;
   const reason =
-    call.mode === "realtime-sip" && !calls.transcript(call).some((l) => l.role === "agent")
+    (call.mode === "realtime-sip" || call.mode.startsWith("handoff")) && !calls.transcript(call).some((l) => l.role === "agent")
       ? "call did not connect to the AI desk"
       : info.durationSeconds !== undefined && info.durationSeconds < 8
         ? "guest hung up before speaking"

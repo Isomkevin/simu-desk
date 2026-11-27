@@ -138,6 +138,8 @@ esac
 if [ -n "$(getv DASHBOARD_PASSWORD)" ] && [ "$(getv DASHBOARD_PASSWORD | wc -c)" -lt 8 ]; then warn "the dashboard password is shorter than 8 characters; generating a strong one"; setv DASHBOARD_PASSWORD ""; fi
 if [ -z "$(getv DASHBOARD_PASSWORD)" ]; then GEN_PASS="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)"; setv DASHBOARD_PASSWORD "$GEN_PASS"; fi
 [ -n "$(getv WEBHOOK_SECRET)" ] || setv WEBHOOK_SECRET "$(openssl rand -hex 16)"
+# Encrypts the voice-brain keys lodges save in the dashboard. Kept in .env so a restored backup still decrypts.
+[ -n "$(getv SECRET_KEY)" ] || setv SECRET_KEY "$(openssl rand -hex 32)"
 
 # Public IP: given > cloud metadata (AWS, Azure) > public lookup services.
 detect_ip() {

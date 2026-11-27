@@ -1,23 +1,23 @@
-// Transport-agnostic realtime conversation: caller audio in → Gemini Live (native audio, tools) → agent audio out.
-// Used by the built-in SIP phone (Africa's Talking SIP) and by WebSocket media streams (SautiKit, FreeSWITCH, …).
-import { config } from "../config";
+// Transport-agnostic realtime conversation, independent of which AI brain answers.
+// Used by the built-in SIP phone (Africa's Talking SIP), WebSocket media streams (SautiKit, FreeSWITCH, …),
+// the dashboard's "Talk to it" test, and the brain comparison harness.
+//
+// The session owns the call (transcript, booking tools, owner SMS, hang-up, metrics). A VoiceEngine
+// (./engines) moves audio to and from one provider. Brains are tried in order: if one can't start within
+// VOICE_CONNECT_TIMEOUT_MS (bad key, outage, model retired), the next one takes the call.
 import type { Property } from "../db";
 import { calls } from "../repo";
 import { summarizeCall } from "../ai/agent";
-import { greetingInstruction, systemPrompt, type GreetingKind } from "../ai/prompt";
+import { greeting, greetingInstruction, systemPrompt, type GreetingKind } from "../ai/prompt";
 import { executeTool, toolDeclarations, type AgentContext } from "../ai/tools";
 import { sendOwnerCallSummary } from "../flows";
 import { sendSms } from "../channels/sms";
 import { handleCallEnded } from "../callbacks";
-import { b64ToBytes, bytesToB64, bytesToInt16, int16ToBytes, resample } from "../lib/audio";
 import { log } from "../lib/util";
+import { createEngine, resolveBrains, type Brain } from "./brains";
+import type { EngineHandlers, EngineSetup, ToolCall, VoiceEngine } from "./engines/types";
 
-const liveUrl = () =>
-  process.env.GEMINI_LIVE_URL ||
-  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-
-export const GEMINI_IN_RATE = 16000;
-export const GEMINI_OUT_RATE = 24000;
+export { GEMINI_IN_RATE, GEMINI_OUT_RATE } from "./engines/gemini";
 
 export interface AudioSink {
   /** Agent speech, PCM16 mono at `rate`. */
@@ -37,19 +37,37 @@ export interface LiveSessionOptions {
   sink: AudioSink;
   greeting?: GreetingKind;
   callContext?: string;
+  /** Use exactly these brains (dashboard test, comparison harness) instead of the lodge's configured order. */
+  brains?: Brain[];
+  /** A test call: no owner SMS, no ring-back logic. */
+  test?: boolean;
+  /** Progress events for the dashboard test page. */
+  onEvent?: (e: { type: "brain" | "ready" | "failed" | "transcript" | "tool" | "ended"; text: string; role?: string }) => void;
 }
 
+const connectTimeoutMs = () => Number(process.env.VOICE_CONNECT_TIMEOUT_MS ?? 8000);
+const MAX_BUFFER_MS = 3000;
+
 export class LiveSession {
-  private ws: WebSocket | null = null;
+  readonly ctx: AgentContext;
+  private brains: Brain[] = [];
+  private brainIndex = -1;
+  private engine: VoiceEngine | null = null;
   private ready = false;
-  private queue: string[] = [];
-  private pending: Int16Array[] = [];
-  private pendingSamples = 0;
+  private closed = false;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private buffered: { pcm: Int16Array; rate: number }[] = [];
+  private bufferedMs = 0;
+  private notes: string[] = [];
   private guestText = "";
   private agentText = "";
   private hangupAfterTurn = false;
-  private closed = false;
-  readonly ctx: AgentContext;
+  private startedAt = 0;
+  private firstAudioMs: number | null = null;
+  private toolCalls = 0;
+  private toolErrors = 0;
+  private engineLabel = "";
+  private failures: string[] = [];
 
   constructor(private opts: LiveSessionOptions) {
     this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime", callContext: opts.callContext };
@@ -57,170 +75,204 @@ export class LiveSession {
     calls.setMode(opts.sessionId, opts.mode);
   }
 
-  private models: string[] = [...new Set([config.ai.liveModel, ...config.ai.fallbacks.live])];
-  private modelIndex = 0;
+  /** Which brain is (or was) answering, e.g. "OpenAI Realtime (gpt-realtime)". */
+  get brainLabel() {
+    return this.engineLabel;
+  }
 
   start() {
-    if (!config.ai.geminiApiKey) {
-      log.error("realtime: GEMINI_API_KEY missing");
-      this.opts.sink.hangup();
-      return;
-    }
+    this.startedAt = Date.now();
     log.info(`🎙️ realtime ${this.opts.mode} call ${this.opts.sessionId} from ${this.opts.callerPhone} → ${this.opts.property.name}`);
-    this.connect();
+    (this.opts.brains ? Promise.resolve(this.opts.brains) : resolveBrains(this.opts.property.id))
+      .then((brains) => {
+        this.brains = brains.filter((b) => b.kind !== "vapi");
+        if (!this.brains.length) {
+          log.error(`realtime: no voice brain configured for ${this.opts.property.name} (add one under Connections, or set GEMINI_API_KEY)`);
+          this.emit("failed", "No voice brain is connected.");
+          this.opts.sink.hangup();
+          return;
+        }
+        this.nextBrain();
+      })
+      .catch((e) => {
+        log.error("realtime: could not load voice brains", e);
+        this.opts.sink.hangup();
+      });
   }
 
-  private connect() {
-    const model = this.models[this.modelIndex]!;
-    const ws = new WebSocket(`${liveUrl()}?key=${encodeURIComponent(config.ai.geminiApiKey)}`);
-    this.ws = ws;
-    ws.onopen = () => {
-      ws.send(
-        JSON.stringify({
-          setup: {
-            model: `models/${model}`,
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ai.liveVoice } } },
-            },
-            systemInstruction: { parts: [{ text: systemPrompt(this.ctx.property, "realtime", this.ctx.callerPhone, this.ctx.callContext) }] },
-            // BLOCKING: the agent waits for booking results before speaking (3.8 Live defaults to NON_BLOCKING).
-            tools: [{ functionDeclarations: toolDeclarations("realtime").map((d) => ({ ...d, behavior: "BLOCKING" })) }],
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-          },
-        }),
-      );
-    };
-    ws.onmessage = (ev) => this.onGemini(typeof ev.data === "string" ? ev.data : new TextDecoder().decode(ev.data as ArrayBuffer));
-    ws.onerror = (e) => log.error("gemini live error", String((e as ErrorEvent).message ?? e));
-    ws.onclose = (e) => {
-      log.info(`gemini live closed (${e.code}) ${e.reason ?? ""}`);
-      if (this.ws !== ws) return;
-      // Rejected before setup completed (e.g. model retired / not found): try the next live model.
-      if (!this.ready && !this.closed && this.modelIndex < this.models.length - 1) {
-        this.modelIndex++;
-        log.warn(`gemini live: ${model} unavailable (${e.code} ${e.reason ?? ""}) — trying ${this.models[this.modelIndex]}`);
-        this.connect();
-        return;
-      }
-      if (!this.closed) this.opts.sink.hangup();
-      this.close();
+  private setup(): EngineSetup {
+    const kind = this.opts.greeting ?? (this.ctx.property.forwarding_enabled ? "forwarded" : "standard");
+    return {
+      prompt: systemPrompt(this.ctx.property, "realtime", this.ctx.callerPhone, this.ctx.callContext),
+      firstMessage: greeting(this.ctx.property, kind),
+      greetingInstruction: greetingInstruction(this.ctx.property, kind),
+      tools: toolDeclarations("realtime"),
     };
   }
 
-  /** Caller audio at any sample rate; batched into ~60 ms chunks for Gemini. */
-  pushAudio(pcm: Int16Array, rate: number) {
+  private nextBrain(): void {
     if (this.closed) return;
-    const at16k = resample(pcm, rate, GEMINI_IN_RATE);
-    this.pending.push(at16k);
-    this.pendingSamples += at16k.length;
-    if (this.pendingSamples < GEMINI_IN_RATE * 0.06) return;
-    const merged = new Int16Array(this.pendingSamples);
-    let o = 0;
-    for (const p of this.pending) {
-      merged.set(p, o);
-      o += p.length;
-    }
-    this.pending = [];
-    this.pendingSamples = 0;
-    this.send({ realtimeInput: { audio: { mimeType: `audio/pcm;rate=${GEMINI_IN_RATE}`, data: bytesToB64(int16ToBytes(merged)) } } });
-  }
-
-  /** A system event the agent should react to, e.g. a keypad press. */
-  pushNote(note: string) {
-    this.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `[${note}]` }] }], turnComplete: true } });
-  }
-
-  private send(msg: unknown) {
-    const s = JSON.stringify(msg);
-    if (this.ready && this.ws?.readyState === WebSocket.OPEN) this.ws.send(s);
-    else if (this.queue.length < 300) this.queue.push(s);
-  }
-
-  private onGemini(raw: string) {
-    let msg: any;
-    try {
-      msg = JSON.parse(raw);
-    } catch {
+    this.brainIndex++;
+    const brain = this.brains[this.brainIndex];
+    if (!brain) {
+      const why = this.failures.join("; ") || "no brain could start";
+      log.error(`realtime: every voice brain failed for ${this.opts.sessionId}: ${why}`);
+      calls.appendLine(this.ctx.sessionId, "system", `No voice brain could answer: ${why}`);
+      this.emit("failed", why);
+      this.opts.sink.hangup();
+      this.close();
       return;
     }
-    if (msg.setupComplete) {
-      this.ready = true;
-      this.ws!.send(
-        JSON.stringify({
-          clientContent: {
-            turns: [
-              {
-                role: "user",
-                parts: [{ text: greetingInstruction(this.ctx.property, this.opts.greeting ?? (this.ctx.property.forwarding_enabled ? "forwarded" : "standard")) }],
-              },
-            ],
-            turnComplete: true,
-          },
-        }),
-      );
-      for (const q of this.queue.splice(0)) this.ws!.send(q);
-      return;
-    }
-    if (msg.toolCall?.functionCalls) {
-      this.handleToolCalls(msg.toolCall.functionCalls).catch((e) => log.error("live tool", e));
-      return;
-    }
-    if (msg.goAway) log.warn("gemini live goAway", msg.goAway);
-    const sc = msg.serverContent;
-    if (!sc) return;
-    if (sc.interrupted) this.opts.sink.clear();
-    if (sc.inputTranscription?.text) this.guestText += sc.inputTranscription.text;
-    if (sc.outputTranscription?.text) this.agentText += sc.outputTranscription.text;
-    for (const part of sc.modelTurn?.parts ?? []) {
-      if (part.inlineData?.data) {
-        const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType ?? "")?.[1] ?? GEMINI_OUT_RATE);
-        this.opts.sink.play(bytesToInt16(b64ToBytes(part.inlineData.data)), rate);
-      }
-    }
-    if (sc.turnComplete) {
-      this.flushTranscript();
-      if (this.hangupAfterTurn) setTimeout(() => this.opts.sink.hangup(), 1500);
-    }
+    const engine = createEngine(brain);
+    if (!engine) return this.nextBrain();
+    this.engine = engine;
+    this.emit("brain", engine.label);
+    log.info(`realtime: ${this.opts.sessionId} → ${engine.label}${this.brainIndex ? " (backup)" : ""}`);
+    if (this.connectTimer) clearTimeout(this.connectTimer);
+    this.connectTimer = setTimeout(() => {
+      if (this.engine !== engine || this.ready) return;
+      this.failBrain(engine, `${engine.label} did not answer within ${Math.round(connectTimeoutMs() / 1000)} s`);
+    }, connectTimeoutMs());
+    engine.start(this.setup(), this.handlers(engine));
   }
 
-  private async handleToolCalls(fcs: { id: string; name: string; args?: Record<string, unknown> }[]) {
+  private failBrain(engine: VoiceEngine, reason: string) {
+    if (this.engine !== engine || this.ready) return;
+    this.failures.push(reason);
+    log.warn(`realtime: ${reason} — trying the next brain`);
+    engine.close();
+    this.engine = null;
+    this.nextBrain();
+  }
+
+  private handlers(engine: VoiceEngine): EngineHandlers {
+    const mine = () => this.engine === engine && !this.closed;
+    return {
+      onReady: () => {
+        if (!mine()) return;
+        if (this.connectTimer) clearTimeout(this.connectTimer);
+        this.ready = true;
+        this.engineLabel = engine.label;
+        if (this.brainIndex > 0) calls.appendLine(this.ctx.sessionId, "system", `Answered by backup brain ${engine.label} (${this.failures.join("; ")})`);
+        this.emit("ready", engine.label);
+        for (const b of this.buffered.splice(0)) engine.sendAudio(b.pcm, b.rate);
+        this.bufferedMs = 0;
+        for (const n of this.notes.splice(0)) engine.sendNote(n);
+      },
+      onAudio: (pcm, rate) => {
+        if (!mine()) return;
+        if (this.firstAudioMs === null) this.firstAudioMs = Date.now() - this.startedAt;
+        this.opts.sink.play(pcm, rate);
+      },
+      onInterrupted: () => mine() && this.opts.sink.clear(),
+      onTranscript: (role, text) => {
+        if (!mine()) return;
+        if (role === "guest") this.guestText += text;
+        else this.agentText += text;
+      },
+      onTurnEnd: () => {
+        if (!mine()) return;
+        this.flushTranscript();
+        if (this.hangupAfterTurn) setTimeout(() => this.opts.sink.hangup(), 1500);
+      },
+      onToolCalls: (list) => {
+        if (!mine()) return;
+        this.runTools(engine, list).catch((e) => log.error("live tool", e));
+      },
+      onClosed: (reason, beforeReady) => {
+        if (this.engine !== engine || this.closed) return;
+        if (!this.ready && beforeReady) return this.failBrain(engine, reason);
+        log.info(`realtime: ${reason}`);
+        this.opts.sink.hangup();
+        this.close();
+      },
+    };
+  }
+
+  private async runTools(engine: VoiceEngine, list: ToolCall[]) {
     const ctx = this.ctx;
-    const functionResponses = [];
-    for (const fc of fcs) {
+    const results = [];
+    // Words spoken before the tool call belong before its result in the transcript.
+    this.flushTranscript();
+    for (const fc of list) {
       ctx.action = undefined;
-      let result = await executeTool(fc.name, (fc.args ?? {}) as Record<string, any>, ctx);
+      this.toolCalls++;
+      let result = await executeTool(fc.name, fc.args as Record<string, any>, ctx);
+      if (typeof result.error === "string") this.toolErrors++;
       const action = ctx.action as AgentContext["action"];
       if (action?.type === "transfer") {
-        if (ctx.property.owner_phone)
+        if (ctx.property.owner_phone && !this.opts.test)
           await sendSms(ctx.property.owner_phone, `Simu Desk: please call back ${ctx.callerPhone} - ${action.reason}`, ctx.property.id, "owner-alert");
         result = { ...result, transferring: false, note: "Tell the guest the owner will call them back within a few minutes." };
       }
       if (action?.type === "hangup") this.hangupAfterTurn = true;
       calls.appendLine(ctx.sessionId, "system", `${fc.name}: ${JSON.stringify(result).slice(0, 300)}`);
-      functionResponses.push({ id: fc.id, name: fc.name, response: result });
+      this.emit("tool", `${fc.name}: ${JSON.stringify(result).slice(0, 160)}`);
+      results.push({ id: fc.id, name: fc.name, result });
     }
-    this.ws?.send(JSON.stringify({ toolResponse: { functionResponses } }));
+    if (this.engine === engine && !this.closed) engine.sendToolResults(results);
+  }
+
+  /** Caller audio at any sample rate. Held (up to 3 s) until a brain is ready. */
+  pushAudio(pcm: Int16Array, rate: number) {
+    if (this.closed) return;
+    if (this.ready && this.engine) return this.engine.sendAudio(pcm, rate);
+    this.buffered.push({ pcm, rate });
+    this.bufferedMs += (pcm.length / rate) * 1000;
+    while (this.bufferedMs > MAX_BUFFER_MS && this.buffered.length) {
+      const old = this.buffered.shift()!;
+      this.bufferedMs -= (old.pcm.length / old.rate) * 1000;
+    }
+  }
+
+  /** A system event the agent should react to, e.g. a keypad press. */
+  pushNote(note: string) {
+    if (this.closed) return;
+    if (this.ready && this.engine) this.engine.sendNote(note);
+    else this.notes.push(note);
   }
 
   private flushTranscript() {
-    if (this.guestText.trim()) calls.appendLine(this.ctx.sessionId, "guest", this.guestText);
-    if (this.agentText.trim()) calls.appendLine(this.ctx.sessionId, "agent", this.agentText);
+    if (this.guestText.trim()) {
+      calls.appendLine(this.ctx.sessionId, "guest", this.guestText);
+      this.emit("transcript", this.guestText.trim(), "guest");
+    }
+    if (this.agentText.trim()) {
+      calls.appendLine(this.ctx.sessionId, "agent", this.agentText);
+      this.emit("transcript", this.agentText.trim(), "agent");
+    }
     this.guestText = "";
     this.agentText = "";
+  }
+
+  private emit(type: Parameters<NonNullable<LiveSessionOptions["onEvent"]>>[0]["type"], text: string, role?: string) {
+    try {
+      this.opts.onEvent?.({ type, text, role });
+    } catch {}
+  }
+
+  /** Metrics for the comparison harness. */
+  stats() {
+    return { engine: this.engineLabel, firstAudioMs: this.firstAudioMs, toolCalls: this.toolCalls, toolErrors: this.toolErrors, failures: [...this.failures] };
   }
 
   close() {
     if (this.closed) return;
     this.closed = true;
+    if (this.connectTimer) clearTimeout(this.connectTimer);
     this.flushTranscript();
     try {
-      this.ws?.close();
+      this.engine?.close();
     } catch {}
     const id = this.ctx.sessionId;
+    calls.setEngineStats(id, { engine: this.engineLabel, firstAudioMs: this.firstAudioMs, toolCalls: this.toolCalls, toolErrors: this.toolErrors });
     calls.end(id, {});
+    this.emit("ended", "Call ended");
+    if (this.opts.test) return;
     handleCallEnded(id);
     sendOwnerCallSummary(id, summarizeCall).catch((e) => log.error("owner summary", e));
   }
 }
+
+/** The new name; LiveSession stays for existing imports. */
+export { LiveSession as VoiceSession };

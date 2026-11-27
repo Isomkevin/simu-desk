@@ -6,6 +6,7 @@
 //
 // While Gemini thinks, the caller hears a short filler and AT follows a <Redirect> that waits for the answer,
 // so there is no dead air.
+import { hasBrain } from "./brains";
 import { config, webhookUrl } from "../config";
 import { cancelBooking, getBooking } from "../booking";
 import { calls, properties } from "../repo";
@@ -133,8 +134,8 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       calls.setMode(sessionId, "forwarded");
       return response(Dial(property.owner_phone, { callerId: property.at_number || undefined }));
     }
-    if (ev.provider === "africastalking" && sipReady()) {
-      // Full-duplex path: hand the call to Simu Desk's built-in SIP phone (Gemini Live over RTP).
+    if (ev.provider === "africastalking" && sipReady() && hasBrain(property.id)) {
+      // Full-duplex path: hand the call to Simu Desk's built-in SIP phone (the lodge's voice brain over RTP).
       calls.setMode(sessionId, "realtime-sip");
       expectSipCall({ sessionId, caller: guestPhone, propertyId: property.id, greeting: greetingKind, callContext });
       return response(Dial(sipAddress(), { callerId: property.at_number || undefined }));

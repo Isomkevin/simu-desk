@@ -18,6 +18,8 @@ import { dashboardRoutes } from "./web/dashboard";
 import { registerPwa } from "./web/pwa";
 import { setRealtimeEnabled, sipStatus } from "./voice/sip/ua";
 import { buildIcs, propertyForToken } from "./integrations/calendar";
+import { handleVapiMessage, verifyHook } from "./voice/handoff/vapi";
+import { openApiFor, runToolApi, toolApiAuth } from "./voice/handoff/toolapi";
 
 export const app = new Hono();
 
@@ -121,6 +123,26 @@ app.post("/payments/mpesa/callback", requireWebhookKey, async (c) => {
 });
 
 // ── Generated speech for <Play> ──
+// Vapi hand-off: per-lodge key (made when the owner set up Vapi) in the URL or in X-Vapi-Secret.
+app.post("/hooks/vapi", async (c) => {
+  const property = verifyHook(c.req.query("p") ?? "", c.req.query("key") ?? "", c.req.header("x-vapi-secret") ?? "");
+  if (!property) return c.json({ error: "forbidden" }, 403);
+  const body = await c.req.json().catch(() => ({}));
+  return c.json(await handleVapiMessage(property, body));
+});
+
+// Tool API for other voice platforms (see src/voice/handoff/toolapi.ts).
+app.get("/api/tools/:slug/openapi.json", (c) => {
+  const p = properties.bySlug(c.req.param("slug"));
+  return p ? c.json(openApiFor(p)) : c.json({ error: "not found" }, 404);
+});
+app.post("/api/tools/:slug/:tool", async (c) => {
+  const p = toolApiAuth(c.req.param("slug"), c.req.header("authorization") ?? "");
+  if (!p) return c.json({ error: "Missing or wrong key", code: "unauthorized" }, 401);
+  const r = await runToolApi(p, c.req.param("tool"), await c.req.json().catch(() => ({})));
+  return c.json(r.json, r.status as 200);
+});
+
 app.get("/media/:id", async (c) => {
   const path = mediaPath(c.req.param("id"));
   if (!existsSync(path)) return c.text("not found", 404);

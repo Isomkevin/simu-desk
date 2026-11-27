@@ -186,6 +186,17 @@ Troubleshooting: if registration fails, first register the same SIP phone in Zoi
 | Transfer | Complaints, groups, discounts or emergencies are passed to the owner with `<Dial>`. |
 | Hang-up | AT posts `isActive=0`. Duration and cost are saved, Gemini writes a one-line summary, and the owner gets it by SMS. If the guest never spoke, a ring-back is scheduled. |
 
+## Voice brains: Gemini, OpenAI, ElevenLabs, Vapi or self-hosted
+
+The AI that talks on realtime calls is swappable per lodge under **Connections → Voice brain**: Google Gemini
+Live (default), OpenAI Realtime, ElevenLabs Agents (agent created in the owner's account in one click), a
+self-hosted brain on your own GPU (`deploy/voice-local`, `docker compose --profile voice-gpu`), or Vapi, which
+takes the whole call over SIP and books through Simu Desk's tools. Brains are tried in order, so a backup
+answers if the first can't. **Talk to it** tries any brain from the browser, and **Compare brains**
+(`bun run brain-test`) scores them on the same English and Swahili booking calls. Other platforms (Retell,
+Bland, your own agent) can use the booking tools through `/api/tools/<lodge>` (OpenAPI). See
+[docs/13-voice-brains.md](docs/13-voice-brains.md).
+
 ## Voice providers (no lock-in)
 
 - **Africa's Talking** (default): everything above.
@@ -228,7 +239,11 @@ src/
   flows.ts             confirmation → STK push → SMS; payment results; owner summaries
   ai/                  Gemini client, receptionist prompt, tools, agent loop, TTS
   voice/               AT XML builder, provider normalisation, turn-based call flow, SautiKit adapter
-  voice/live.ts        Gemini Live conversation (tools, barge-in, transcripts) behind an audio-sink interface
+  voice/live.ts        realtime call session (tools, barge-in, transcripts, failover between brains) behind an audio-sink interface
+  voice/engines/       one adapter per voice brain: Gemini Live, OpenAI Realtime (also self-hosted), ElevenLabs Agents
+  voice/brains.ts      which brains a lodge uses, in what order, with encrypted keys; health checks; ElevenLabs setup
+  voice/handoff/       Vapi (SIP hand-off + webhooks) and the Tool API for other platforms
+  voice/braintest.ts   simulated-caller comparison behind `bun run brain-test`
   voice/sip/           built-in SIP phone: SIP messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
   voice/realtime.ts    WebSocket media streams (SautiKit Stream, FreeSWITCH) → live.ts
   channels/            SMS (AT), owner USSD menu
@@ -237,7 +252,9 @@ src/
   web/                 owner dashboard: ui.ts (design system + app shell), pages/ (one file per page),
                        data.ts (read-only queries), parts.ts (bookings, calls, room key board)
 site/                  public marketing site for Vercel (landing, pricing, contact, terms, privacy)
-tests/                 booking engine, calendar sync, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live)
+tests/                 booking engine, calendar sync, AT turn-based call, USSD, WebSocket realtime, SIP realtime (fake AT SIP + fake Gemini Live),
+                       every voice brain against a protocol-faithful fake, Vapi SIP hand-off, self-hosted sidecar, comparison harness
+deploy/voice-local/    self-hosted voice brain (Python; speaches + Ollama/vLLM)
 marketplace/           listing copy, logo
 ```
 

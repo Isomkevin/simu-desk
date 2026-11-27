@@ -1,8 +1,9 @@
 // Built-in SIP phone. Registers to Africa's Talking as one of your SIP phones, auto-answers calls that the
-// voice callback <Dial>s to it, and bridges the RTP audio to a Gemini Live conversation (LiveSession).
+// voice callback <Dial>s to it, and connects the RTP audio to the lodge's voice brain.
 //
 //   guest ─PSTN─► AT number ─callback─► Simu Desk: <Dial phoneNumbers="agent@ke.sip.africastalking.com"/>
-//                                         AT ─SIP INVITE─► this UA ─RTP⇄─► Gemini Live (tools, Swahili/English)
+//                                         AT ─SIP INVITE─► this UA ─RTP⇄─► VoiceSession (Gemini / OpenAI / ElevenLabs / self-hosted)
+//                                                                 └─RTP relay─► Vapi SIP number (hand-off brain)
 //
 // NAT-friendly for laptops behind a router: Via rport/received, CRLF keep-alives, STUN for the media port,
 // and symmetric RTP (we send to wherever the far end's media comes from).
@@ -18,7 +19,10 @@ import type { GreetingKind } from "../../ai/prompt";
 import { digestHeader, parseChallenge } from "./digest";
 import { buildSip, header, headersAll, newBranch, paramOf, parseSip, randomToken, tagOf, uriOf, userOf, type SipMessage } from "./message";
 import { RtpSession } from "./rtp";
-import { buildAnswer, chooseCodec, parseSdp } from "./sdp";
+import { buildAnswer, buildOffer, chooseCodec, parseSdp } from "./sdp";
+import { calls } from "../../repo";
+import { anyBrain, hasBrain, resolveBrains, type Brain } from "../brains";
+import { endBridge, registerBridge } from "../handoff/vapi";
 
 type Sock = udp.Socket<"buffer">;
 
@@ -63,7 +67,24 @@ interface Dialog {
   acked: boolean;
   rtp: RtpSession;
   live?: LiveSession;
+  bridge?: BridgeLeg;
+  sessionId?: string;
+  answeredAt: number;
   retransmit?: ReturnType<typeof setTimeout>;
+  ended: boolean;
+}
+
+/** Our outgoing leg to a hand-off platform (Vapi), relayed to the guest's leg. */
+interface BridgeLeg {
+  callId: string;
+  from: string; // our From with tag
+  to: string; // their To with tag (once answered)
+  remoteTarget: string;
+  routeSet: string[];
+  cseq: number;
+  dest: { ip: string; port: number };
+  rtp: RtpSession;
+  ack?: string;
   ended: boolean;
 }
 
@@ -88,8 +109,9 @@ export class SipUserAgent {
   private fromTag = randomToken(8);
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private keepAlive: ReturnType<typeof setInterval> | null = null;
-  private pending = new Map<string, { resolve: (m: SipMessage) => void; timer: ReturnType<typeof setTimeout> }>();
+  private pending = new Map<string, { resolve: (m: SipMessage) => void; timer: ReturnType<typeof setTimeout>; onProvisional?: () => void }>();
   private dialogs = new Map<string, Dialog>();
+  private bridges = new Map<string, Dialog>(); // bridge leg Call-ID → the guest's dialog
   readonly status: SipStatus;
 
   constructor(
@@ -226,24 +248,46 @@ export class SipUserAgent {
     log.warn(`SIP: ${msg}`);
   }
 
-  /** Sends a request and resolves with its final response (retransmits over UDP per RFC 3261 timer A). */
-  private request(raw: string, branch: string): Promise<SipMessage> {
+  /**
+   * Sends a request and resolves with its final response (retransmits over UDP per RFC 3261 timer A).
+   * By default to the registrar; for an INVITE, a provisional (100/180) stops retransmits and we wait up to timeoutMs.
+   */
+  private request(raw: string, branch: string, o: { dest?: { ip: string; port: number }; timeoutMs?: number; invite?: boolean } = {}): Promise<SipMessage> {
+    const dest = o.dest ?? { ip: this.proxyIp, port: this.opts.port };
+    const timeoutMs = o.timeoutMs ?? 8000;
     return new Promise((resolve, reject) => {
       let interval = 500;
       let elapsed = 0;
-      const send = () => this.sendRaw(raw, this.proxyIp, this.opts.port);
+      let provisional = false;
+      const send = () => this.sendRaw(raw, dest.ip, dest.port);
+      const giveUp = () => {
+        clearTimeout(entry.timer);
+        clearTimeout(deadline);
+        this.pending.delete(branch);
+        reject(new Error("no response"));
+      };
       const retry = () => {
         elapsed += interval;
-        if (elapsed >= 8000) {
-          this.pending.delete(branch);
-          reject(new Error("no response"));
-          return;
-        }
+        if (elapsed >= 8000 && !o.invite) return giveUp();
+        if (provisional) return;
         send();
         interval = Math.min(interval * 2, 4000);
         entry.timer = setTimeout(retry, interval);
       };
-      const entry = { resolve, timer: setTimeout(retry, interval) };
+      const deadline = setTimeout(giveUp, Math.max(timeoutMs, 1000));
+      const entry = {
+        resolve: (m: SipMessage) => {
+          clearTimeout(deadline);
+          resolve(m);
+        },
+        timer: setTimeout(retry, interval),
+        onProvisional: o.invite
+          ? () => {
+              provisional = true;
+              clearTimeout(entry.timer);
+            }
+          : undefined,
+      };
       this.pending.set(branch, entry);
       send();
     });
@@ -255,9 +299,18 @@ export class SipUserAgent {
     const msg = parseSip(raw);
     if (!msg) return;
     if (!msg.isRequest) {
-      if (msg.status < 200) return; // provisional
       const branch = paramOf(header(msg, "via"), "branch") ?? "";
       const p = this.pending.get(branch);
+      if (msg.status < 200) {
+        p?.onProvisional?.(); // INVITE: stop retransmitting, keep waiting for the answer
+        return;
+      }
+      if (!p && msg.status < 300) {
+        // A retransmitted 200 OK for our bridge INVITE: our ACK was lost, send it again.
+        const leg = this.bridges.get(header(msg, "call-id"))?.bridge;
+        if (leg?.ack) this.sendRaw(leg.ack, leg.dest.ip, leg.dest.port);
+        return;
+      }
       if (p) {
         clearTimeout(p.timer);
         this.pending.delete(branch);
@@ -281,6 +334,11 @@ export class SipUserAgent {
         this.respond(msg, ip, port, 200, "OK");
         const d = this.dialogs.get(header(msg, "call-id"));
         if (d) this.endDialog(d, "remote hangup");
+        const bridged = this.bridges.get(header(msg, "call-id"));
+        if (bridged?.bridge) {
+          bridged.bridge.ended = true; // they hung up: no BYE back to them
+          this.hangup(bridged);
+        }
         break;
       }
       case "CANCEL": {
@@ -339,7 +397,7 @@ export class SipUserAgent {
     const handoff = takeHandoff(userOf(header(req, "from")));
     const property =
       (handoff && properties.byId(handoff.propertyId)) || properties.forNumber(userOf(header(req, "to"))) || properties.all()[0];
-    if (!property || !config.ai.geminiApiKey) {
+    if (!property || !hasBrain(property.id)) {
       this.respond(req, ip, port, 480, "Temporarily Unavailable", [], "", localTag);
       return;
     }
@@ -350,17 +408,7 @@ export class SipUserAgent {
     rtp.dtmfPt = offer.telephoneEvent;
     rtp.setRemote(offer.ip, offer.port);
 
-    // Work out the media address the far end should send to.
-    let mediaIp = this.opts.publicIp || this.contactHost;
-    let mediaPort = rtp.localPort;
-    if (!this.opts.publicIp && this.opts.stun) {
-      const [host, p] = this.opts.stun.split(":");
-      const mapped = await rtp.stun(host!, Number(p ?? 3478)).catch(() => null);
-      if (mapped) {
-        mediaIp = mapped.ip;
-        mediaPort = mapped.port;
-      }
-    }
+    const { ip: mediaIp, port: mediaPort } = await this.mediaAddress(rtp);
     const answer = buildAnswer({ ip: mediaIp, port: mediaPort, pt: codec.pt, codec: codec.codec, telephoneEvent: offer.telephoneEvent });
 
     const dialog: Dialog = {
@@ -374,6 +422,7 @@ export class SipUserAgent {
       inviteSource: { ip, port },
       acked: false,
       rtp,
+      answeredAt: Date.now(),
       ended: false,
     };
     this.dialogs.set(callId, dialog);
@@ -404,9 +453,31 @@ export class SipUserAgent {
     };
     dialog.retransmit = setTimeout(resend, interval);
 
-    // Media + AI.
     const sessionId = handoff?.sessionId ?? `sip-${callId.slice(0, 24)}`;
     const caller = handoff ? handoff.caller : normalizePhone(userOf(dialog.remoteFrom));
+    dialog.sessionId = sessionId;
+    rtp.start();
+    log.info(`SIP: 📞 answered ${callId} (${codec.codec}) caller ${caller || "unknown"} media ${offer.ip}:${offer.port} ⇄ ${mediaIp}:${mediaPort}`);
+
+    // Which brain takes the call? A hand-off brain (Vapi) at the top of the list gets the whole call over SIP;
+    // if it can't be reached, the next streaming brain answers instead.
+    let brains = await resolveBrains(property.id);
+    const first = brains[0];
+    if (first?.kind === "vapi" && first.settings.sipUri) {
+      if (await this.bridgeTo(dialog, first, { propertyId: property.id, sessionId, caller, greeting: handoff?.greeting, callContext: handoff?.callContext })) return;
+      if (dialog.ended) return;
+      brains = brains.filter((b) => b.kind !== "vapi");
+      if (!brains.length) return this.hangup(dialog);
+      log.warn(`SIP: Vapi hand-off failed for ${property.name}; ${brains[0]!.label} takes the call`);
+    }
+    this.startLive(dialog, { property, sessionId, caller, greeting: handoff?.greeting, callContext: handoff?.callContext, brains });
+  }
+
+  private startLive(
+    dialog: Dialog,
+    o: { property: NonNullable<ReturnType<typeof properties.byId>>; sessionId: string; caller: string; greeting?: GreetingKind; callContext?: string; brains: Brain[] },
+  ) {
+    const { rtp } = dialog;
     const sink: AudioSink = {
       play: (pcm, rate) => rtp.play(resample(pcm, rate, 8000)),
       clear: () => rtp.clear(),
@@ -418,21 +489,170 @@ export class SipUserAgent {
       },
     };
     const live = new LiveSession({
-      property,
-      sessionId,
-      callerPhone: caller,
+      property: o.property,
+      sessionId: o.sessionId,
+      callerPhone: o.caller,
       provider: "africastalking-sip",
       mode: "realtime-sip",
       sink,
-      greeting: handoff?.greeting,
-      callContext: handoff?.callContext,
+      greeting: o.greeting,
+      callContext: o.callContext,
+      brains: o.brains,
     });
     dialog.live = live;
     rtp.onAudio = (pcm) => live.pushAudio(pcm, 8000);
     rtp.onDtmf = (digit) => live.pushNote(`The guest pressed ${digit} on the keypad`);
-    rtp.start();
     live.start();
-    log.info(`SIP: 📞 answered ${callId} (${codec.codec}) caller ${caller || "unknown"} media ${offer.ip}:${offer.port} ⇄ ${mediaIp}:${mediaPort}`);
+  }
+
+  /** The address the far end should send media to (public IP, STUN mapping, or our contact host). */
+  private async mediaAddress(rtp: RtpSession): Promise<{ ip: string; port: number }> {
+    if (!this.opts.publicIp && this.opts.stun) {
+      const [host, p] = this.opts.stun.split(":");
+      const mapped = await rtp.stun(host!, Number(p ?? 3478)).catch(() => null);
+      if (mapped) return mapped;
+    }
+    return { ip: this.opts.publicIp || this.contactHost, port: rtp.localPort };
+  }
+
+  // ── Hand-off: call the lodge's Vapi SIP number and relay audio between the two legs ──
+  private async bridgeTo(
+    a: Dialog,
+    brain: Brain,
+    o: { propertyId: number; sessionId: string; caller: string; greeting?: GreetingKind; callContext?: string },
+  ): Promise<boolean> {
+    const target = brain.settings.sipUri!;
+    let dest: { ip: string; port: number };
+    try {
+      const override = (process.env.VAPI_SIP_PROXY ?? "").trim();
+      const [host, port] = override ? override.split(":") : [/@([^;>:]+)/.exec(target)?.[1] ?? "", "5060"];
+      dest = { ip: /^\d+\.\d+\.\d+\.\d+$/.test(host!) ? host! : (await lookup(host!, { family: 4 })).address, port: Number(port || 5060) };
+    } catch (e) {
+      log.warn(`SIP bridge: cannot resolve ${target}: ${(e as Error).message}`);
+      return false;
+    }
+    const rtp = await RtpSession.createInRange(this.opts.rtpPortMin ?? 0, this.opts.rtpPortMax ?? 0);
+    const media = await this.mediaAddress(rtp);
+    const leg: BridgeLeg = {
+      callId: `${randomToken(16)}@simu-desk`,
+      from: `<sip:simudesk@${this.contactHost}:${this.contactPort}>;tag=${randomToken(8)}`,
+      to: `<${target}>`,
+      remoteTarget: target,
+      routeSet: [],
+      cseq: 1,
+      dest,
+      rtp,
+      ended: false,
+    };
+    a.bridge = leg;
+    this.bridges.set(leg.callId, a);
+    const branch = newBranch();
+    const invite = buildSip(
+      `INVITE ${target} SIP/2.0`,
+      [
+        ["Via", `SIP/2.0/UDP ${this.contactHost}:${this.contactPort};branch=${branch};rport`],
+        ["Max-Forwards", "70"],
+        ["From", leg.from],
+        ["To", leg.to],
+        ["Call-ID", leg.callId],
+        ["CSeq", "1 INVITE"],
+        ["Contact", `<sip:simudesk@${this.contactHost}:${this.contactPort};transport=udp>`],
+        ["Allow", "INVITE, ACK, CANCEL, BYE, OPTIONS"],
+        ["X-Simu-Session", o.sessionId],
+        ...(o.caller ? ([["X-Simu-Caller", o.caller]] as [string, string][]) : []),
+        ["User-Agent", "SimuDesk/0.2"],
+        ["Content-Type", "application/sdp"],
+      ],
+      buildOffer(media),
+    );
+    const timeoutMs = Number(process.env.VAPI_BRIDGE_TIMEOUT_MS ?? 20_000);
+    let res: SipMessage;
+    try {
+      res = await this.request(invite, branch, { dest, timeoutMs, invite: true });
+    } catch {
+      log.warn(`SIP bridge: no answer from ${target} within ${timeoutMs / 1000}s`);
+      return this.dropBridge(a, leg);
+    }
+    if (res.status < 200 || res.status >= 300) {
+      // ACK for a failed INVITE uses the INVITE's branch and the To tag from the response.
+      this.sendRaw(
+        buildSip(`ACK ${target} SIP/2.0`, [
+          ["Via", `SIP/2.0/UDP ${this.contactHost}:${this.contactPort};branch=${branch};rport`],
+          ["Max-Forwards", "70"],
+          ["From", leg.from],
+          ["To", header(res, "to")],
+          ["Call-ID", leg.callId],
+          ["CSeq", "1 ACK"],
+        ]),
+        dest.ip,
+        dest.port,
+      );
+      log.warn(`SIP bridge: ${target} answered ${res.status} ${res.reason}`);
+      return this.dropBridge(a, leg);
+    }
+    const answer = parseSdp(res.body);
+    const codec = answer && chooseCodec(answer);
+    leg.to = header(res, "to");
+    leg.remoteTarget = uriOf(header(res, "contact")) || target;
+    leg.routeSet = headersAll(res, "record-route").reverse();
+    leg.ack = buildSip(`ACK ${leg.remoteTarget} SIP/2.0`, [
+      ["Via", `SIP/2.0/UDP ${this.contactHost}:${this.contactPort};branch=${newBranch()};rport`],
+      ["Max-Forwards", "70"],
+      ...leg.routeSet.map((r): [string, string] => ["Route", r]),
+      ["From", leg.from],
+      ["To", leg.to],
+      ["Call-ID", leg.callId],
+      ["CSeq", "1 ACK"],
+    ]);
+    this.sendRaw(leg.ack, dest.ip, dest.port);
+    if (!answer || !codec) {
+      log.warn(`SIP bridge: ${target} answered without a G.711 audio stream`);
+      this.byeBridge(leg);
+      return this.dropBridge(a, leg);
+    }
+    if (a.ended) {
+      this.byeBridge(leg);
+      this.dropBridge(a, leg);
+      return true;
+    }
+    rtp.codec = codec.codec;
+    rtp.pt = codec.pt;
+    rtp.dtmfPt = answer.telephoneEvent;
+    rtp.setRemote(answer.ip, answer.port);
+    // Both legs are 8 kHz G.711: decode one side, re-encode for the other (codecs may differ).
+    a.rtp.onAudio = (pcm) => rtp.play(pcm);
+    rtp.onAudio = (pcm) => a.rtp.play(pcm);
+    rtp.start();
+
+    calls.start(o.sessionId, o.propertyId, o.caller, "africastalking-sip", "handoff-vapi");
+    calls.setMode(o.sessionId, "handoff-vapi");
+    registerBridge({ sessionId: o.sessionId, propertyId: o.propertyId, callerPhone: o.caller, callContext: o.callContext, greeting: o.greeting, hangup: () => this.hangup(a) });
+    log.info(`SIP: 🔀 ${a.callId} handed to Vapi (${target}, ${codec.codec})`);
+    return true;
+  }
+
+  private dropBridge(a: Dialog, leg: BridgeLeg): false {
+    leg.ended = true;
+    this.bridges.delete(leg.callId);
+    if (a.bridge === leg) a.bridge = undefined;
+    setTimeout(() => leg.rtp.close(), 300);
+    return false;
+  }
+
+  private byeBridge(leg: BridgeLeg) {
+    if (leg.ended) return;
+    leg.ended = true;
+    const raw = buildSip(`BYE ${leg.remoteTarget} SIP/2.0`, [
+      ["Via", `SIP/2.0/UDP ${this.contactHost}:${this.contactPort};branch=${newBranch()};rport`],
+      ["Max-Forwards", "70"],
+      ...leg.routeSet.map((r): [string, string] => ["Route", r]),
+      ["From", leg.from],
+      ["To", leg.to],
+      ["Call-ID", leg.callId],
+      ["CSeq", `${++leg.cseq} BYE`],
+      ["User-Agent", "SimuDesk/0.2"],
+    ]);
+    this.sendRaw(raw, leg.dest.ip, leg.dest.port);
   }
 
   /** We hang up (agent said goodbye, or Gemini closed). */
@@ -464,6 +684,14 @@ export class SipUserAgent {
     log.info(`SIP: call ${d.callId} ended (${why}); rtp in ${d.rtp.packetsIn} / out ${d.rtp.packetsOut}`);
     d.rtp.stopClock();
     d.live?.close();
+    if (d.bridge) {
+      const leg = d.bridge;
+      this.byeBridge(leg);
+      leg.rtp.stopClock();
+      setTimeout(() => leg.rtp.close(), 300);
+      this.bridges.delete(leg.callId);
+      if (d.sessionId) endBridge(d.sessionId, Math.round((Date.now() - d.answeredAt) / 1000));
+    }
     setTimeout(() => d.rtp.close(), 300);
     this.dialogs.delete(d.callId);
     this.status.activeCalls = this.dialogs.size;
@@ -500,7 +728,7 @@ export function setRealtimeEnabled(on: boolean) {
 
 /** True when calls can be handed to the built-in realtime SIP phone. */
 export function sipReady(): boolean {
-  return realtimeEnabled && !!ua?.status.registered && !!config.ai.geminiApiKey;
+  return realtimeEnabled && !!ua?.status.registered && anyBrain();
 }
 
 export function sipAddress(): string {
