@@ -216,7 +216,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { key: "receptionist", href: "/dashboard/receptionist", label: "Receptionist", icon: "receptionist" },
       { key: "knowledge", href: "/dashboard/knowledge", label: "What it knows", icon: "knowledge" },
       { key: "console", href: "/dashboard/console", label: "Try it out", icon: "console" },
-      { key: "spend", href: "/dashboard/spend", label: "Spend", icon: "spend" },
+      { key: "spend", href: "/dashboard/spend", label: "Usage", icon: "spend" },
     ],
   },
   {
@@ -308,6 +308,39 @@ ${moreSheet}
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 ${p ? PHONE_UI(p) : ""}
 <div id="after">${o.after ?? ""}</div>
+<script>${SCRIPT}</script>
+</body></html>`;
+}
+
+// ── Operator admin panel (/admin) ──
+const ADMIN_NAV = [
+  { key: "overview", href: "/admin", label: "Overview", icon: "today" },
+  { key: "usage", href: "/admin/usage", label: "Usage log", icon: "calls" },
+  { key: "settings", href: "/admin/settings", label: "Server settings", icon: "settings" },
+];
+export function adminLayout(o: { title: string; active: string; body: string }): string {
+  const nav = ADMIN_NAV.map(
+    (it) => `<a class="nav-a${it.key === o.active ? " on" : ""}" href="${it.href}"${it.key === o.active ? ' aria-current="page"' : ""}>${icon(it.icon, 19)}<span>${it.label}</span></a>`,
+  ).join("");
+  const tabs = ADMIN_NAV.map((it) => `<a class="tab${it.key === o.active ? " on" : ""}" href="${it.href}">${icon(it.icon, 19)}<span>${it.label.split(" ")[0]}</span></a>`).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E5A43"><meta name="robots" content="noindex"><title>${h(o.title)} · Simu Desk admin</title><link rel="icon" href="/logo.svg">
+<link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin><style>${CSS}</style></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<div class="app">
+<aside class="side" aria-label="Admin navigation">
+ <a class="brand" href="/admin">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></a>
+ <p class="lodge-name">Operator admin</p>
+ <nav><div class="nav-g">${nav}</div><div class="nav-g"><p class="nav-gl">Lodges</p><a class="nav-a" href="/dashboard">${icon("door", 19)}<span>Lodge dashboard</span></a></div></nav>
+</aside>
+<div class="col">
+ <header class="top"><a class="brand" href="/admin">${LOGO_SVG.replace("<svg", '<svg width="28" height="28"')}<span>Admin</span></a></header>
+ <main id="main" tabindex="-1">${o.body}</main>
+</div></div>
+<nav class="tabs admin-tabs" aria-label="Admin">${tabs}</nav>
+<dialog class="confirm" id="confirm-dlg" aria-labelledby="confirm-t"><form method="dialog"><h2 id="confirm-t"></h2><p id="confirm-m"></p>
+<div class="confirm-a"><button class="btn btn-quiet" value="no">Keep it</button><button class="btn btn-danger-solid" value="yes" id="confirm-yes">Yes</button></div></form></dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>${SCRIPT}</script>
 </body></html>`;
 }
@@ -680,6 +713,19 @@ details.more[open]>summary{margin-bottom:12px}
 .kind-card:hover,.kind-card:focus-visible{border-color:var(--ink2)}
 .banner{padding:12px 16px;border-radius:var(--r-m);margin-bottom:var(--s4);font-size:14px;border:1px solid var(--line)}
 .banner.bad{background:#FBEAE6;border-color:#EBB8AC;color:#7A2414}
+.usage-big{font-size:28px;font-weight:650;margin:0 0 10px;letter-spacing:-.01em}.usage-big .muted{font-size:16px;font-weight:450}
+.facts-3{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0}
+.usage-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.usage-list li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;font-size:14px}
+.usage-list li i{grid-column:1/-1;height:6px;border-radius:999px;background:var(--forest);opacity:.75}
+.usage-list.plain li form{display:contents}
+.choice{border:0;margin:0;padding:0;display:grid;gap:8px}
+.choice-c{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-m);cursor:pointer;background:var(--surface)}
+.choice-c:has(input:checked){border-color:var(--forest);box-shadow:0 0 0 1px var(--forest)}
+.choice-c input{width:auto;flex:none;margin:3px 0 0;accent-color:var(--forest);min-height:0}
+.choice-c>span{display:grid;gap:2px;text-align:left}
+.tabs.admin-tabs{grid-template-columns:repeat(3,1fr)}
+@media (max-width:720px){.facts-3{grid-template-columns:1fr}}
 .spend-meter{display:grid;gap:6px;margin-bottom:14px}
 .spend-meter .row-t{display:flex;justify-content:space-between;gap:12px}
 .meter.warn i{background:var(--acacia)}.meter.bad i{background:#C2452D}

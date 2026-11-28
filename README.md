@@ -199,8 +199,9 @@ Bland, your own agent) can use the booking tools through `/api/tools/<lodge>` (O
 
 ## Cost guardrails
 
-Every AI minute, AI reply, spoken clip, SMS and phone charge is metered per lodge and per call (the
-**Spend** page). Each lodge sets a monthly and daily budget (SMS alerts at 50/80/100 %), what happens when it
+Every AI minute, AI reply, spoken clip, SMS and phone charge is metered per lodge and per call. The operator
+gets an **admin panel** (`/admin`, `ADMIN_PASSWORD`) with every lodge's spend, guardrails, rates and a kill
+switch; lodge owners get a plain-language **Usage** page. Each lodge has a monthly and daily budget (SMS alerts at 50/80/100 %), what happens when it
 runs out (basic voice flow, take a message, ring the owner, or alert only), the longest call (the AI wraps up
 politely before the cap), calls per number per day, simultaneous AI calls and a blocklist. The operator has a
 server-wide budget, call-length ceiling and a kill switch. See [docs/14-cost-controls.md](docs/14-cost-controls.md).
@@ -252,7 +253,8 @@ src/
   voice/brains.ts      which brains a lodge uses, in what order, with encrypted keys; health checks; ElevenLabs setup
   voice/handoff/       Vapi (SIP hand-off + webhooks) and the Tool API for other platforms
   voice/braintest.ts   simulated-caller comparison behind `bun run brain-test`
-  governance.ts        cost metering, budgets and alerts, call admission, in-call limits (Spend page: web/pages/spend.ts)
+  governance.ts        cost metering, budgets and alerts, call admission, in-call limits
+  web/pages/admin.ts   operator admin panel (/admin); web/pages/spend.ts is the owners' Usage page
   voice/sip/           built-in SIP phone: SIP messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
   voice/realtime.ts    WebSocket media streams (SautiKit Stream, FreeSWITCH) → live.ts
   channels/            SMS (AT), owner USSD menu

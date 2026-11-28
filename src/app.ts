@@ -19,6 +19,7 @@ import { registerPwa } from "./web/pwa";
 import { setRealtimeEnabled, sipStatus } from "./voice/sip/ua";
 import { buildIcs, propertyForToken } from "./integrations/calendar";
 import { handleVapiMessage, verifyHook } from "./voice/handoff/vapi";
+import { adminRoutes } from "./web/pages/admin";
 import { openApiFor, runToolApi, toolApiAuth } from "./voice/handoff/toolapi";
 
 export const app = new Hono();
@@ -170,6 +171,17 @@ const auth = async (c: any, next: () => Promise<void>) => (authOff && !fromInter
 app.use("/dashboard/*", auth);
 app.use("/dashboard", auth);
 app.use("/api/*", auth);
+
+// ── Operator admin panel: separate login ("admin" / ADMIN_PASSWORD), off when no password is set ──
+const adminBasic = basicAuth({
+  realm: "Simu Desk admin",
+  verifyUser: (user, pass) => !!config.adminPassword && user === "admin" && pass === config.adminPassword,
+});
+const adminGate = async (c: any, next: () => Promise<void>) =>
+  config.adminPassword ? adminBasic(c, next) : c.text("The admin panel is off. Set ADMIN_PASSWORD on the server to use it.", 404);
+app.use("/admin", adminGate);
+app.use("/admin/*", adminGate);
+app.route("/", adminRoutes);
 
 app.post("/api/console", async (c) => {
   const { sessionId, message, slug, caller } = (await c.req.json()) as { sessionId: string; message?: string; slug?: string; caller?: string };

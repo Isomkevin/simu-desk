@@ -198,19 +198,32 @@ test("over budget with 'basic': the call skips the realtime brain", async () => 
   expect(calls.transcript(c).some((l) => l.text.startsWith("Basic voice flow"))).toBe(true);
 });
 
-test("Spend page renders and saves limits", async () => {
+const owner = async () => ({ Authorization: "Basic " + btoa(`owner:${(await import("../src/config")).config.dashboardPassword}`) });
+const form = (o: Record<string, string>) => ({ "Content-Type": "application/x-www-form-urlencoded", body: new URLSearchParams(o) });
+
+test("owner Usage page: plain words, choose what happens when full, block and unblock", async () => {
+  g.saveLimits(p.id, { monthBudgetKes: 1000 });
   g.meterVoiceMinutes(p.id, "x", "gemini", 600);
-  const auth = { Authorization: "Basic " + btoa(`owner:${(await import("../src/config")).config.dashboardPassword}`) };
+  const auth = await owner();
   const page = await (await app.request(`/dashboard/spend?p=${p.slug}`, { headers: auth })).text();
-  expect(page).toContain("Where it goes");
-  expect(page).toContain("AI voice (realtime calls)");
-  const res = await app.request(`/dashboard/spend?p=${p.slug}`, {
-    method: "POST",
-    headers: { ...auth, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ budget_month_kes: "3000", budget_day_kes: "", over_budget: "forward", max_call_minutes: "8", max_calls_per_caller: "5", max_concurrent: "2", blocklist: "0711 111 111\n0722 222 222" }),
-  });
-  expect(res.status).toBe(302);
-  const l = g.limitsFor(fresh());
-  expect(l).toMatchObject({ monthBudgetKes: 3000, dayBudgetKes: 0, overBudget: "forward", maxCallMinutes: 8, maxCallsPerCaller: 5, maxConcurrent: 2 });
-  expect(l.blocklist.length).toBe(2);
+  expect(page).toContain("Your allowance");
+  expect(page).toContain("AI conversations");
+  expect(page).not.toContain("COST_PRICES"); // no technical knobs for owners
+  expect(page).not.toContain('name="max_concurrent"');
+
+  const { body, ...h } = form({ over_budget: "forward" });
+  expect((await app.request(`/dashboard/spend/when-full?p=${p.slug}`, { method: "POST", headers: { ...auth, ...h }, body })).status).toBe(302);
+  expect(g.limitsFor(fresh()).overBudget).toBe("forward");
+
+  const b2 = form({ number: "0711 222 333" });
+  await app.request(`/dashboard/spend/block?p=${p.slug}`, { method: "POST", headers: { ...auth, "Content-Type": b2["Content-Type"] }, body: b2.body });
+  expect(g.limitsFor(fresh()).blocklist).toEqual(["+254711222333"]);
+  const b3 = form({ number: "+254711222333" });
+  await app.request(`/dashboard/spend/unblock?p=${p.slug}`, { method: "POST", headers: { ...auth, "Content-Type": b3["Content-Type"] }, body: b3.body });
+  expect(g.limitsFor(fresh()).blocklist).toEqual([]);
+  // owners can't change budgets: there is no such form action
+  const sneaky = form({ budget_month_kes: "999999" });
+  const r = await app.request(`/dashboard/spend?p=${p.slug}`, { method: "POST", headers: { ...auth, "Content-Type": sneaky["Content-Type"] }, body: sneaky.body });
+  expect(r.status).toBe(404);
+  expect(g.limitsFor(fresh()).monthBudgetKes).toBe(1000);
 });

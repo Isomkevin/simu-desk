@@ -81,6 +81,7 @@
 
 | Variable | Default | Description |
 |---|---|---|
+| `ADMIN_PASSWORD` | none (panel off) | Operator admin panel at `/admin`, user `admin`. Different from `DASHBOARD_PASSWORD` |
 | `AI_KILL_SWITCH` | off | `1` stops all AI calls on the server: calls ring the owner or become messages |
 | `SERVER_BUDGET_MONTH_KES` | none | Total monthly AI spend for every lodge on this server |
 | `MAX_CALL_MINUTES_CEILING` | `20` | No lodge can allow longer calls |

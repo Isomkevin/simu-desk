@@ -24,49 +24,76 @@ ones with `COST_PRICES` (only the keys you want to change):
 COST_PRICES={"usdToKes":129,"voiceUsdPerMin":{"gemini":0.03,"openai":0.18,"elevenlabs":0.10},"smsKes":0.8}
 ```
 
-The **Spend** page shows the rates in use. Each call's page shows what that call cost.
+Or set them in the admin panel under **Server settings**, which takes priority. Each call's page shows what
+that call cost.
 
-## The Spend page (per lodge)
+## Two views: operator and lodge owner
 
-- **This month and today** against the budgets, with the last 30 days day by day.
-- **Where it goes**: AI voice, AI replies, speech, SMS, phone minutes, tests.
-- **Most expensive calls** this month, linked to their transcripts.
-- **Limits** (below).
+| | Who | Where | What they can do |
+|---|---|---|---|
+| **Admin panel** | Whoever runs Simu Desk (you) | `/admin`, user `admin`, password `ADMIN_PASSWORD` | Everything: every lodge's spend, budgets, call length, calls per number, simultaneous calls, blocklists, AI rates, server limits, kill switch, usage log and CSV export |
+| **Usage page** | Each lodge owner | Dashboard → **Usage** | See their allowance and what it's spent on in plain words, choose what happens when it runs out, block and unblock numbers |
 
-## Limits each lodge sets
+The admin panel is off until `ADMIN_PASSWORD` is set (the deploy kit generates one and prints it at the end of
+the install). It must be different from `DASHBOARD_PASSWORD`, which lodge owners use.
+
+### Admin panel
+
+- **Overview**: total spend this month (and against the server budget), calls, average cost per call, AI
+  cost per booking, a row per lodge with its budget status, where the money goes, recent budget alerts and
+  the kill switch.
+- **A lodge**: its spend by day and by cost type, its guardrails (form below), and its most expensive calls.
+- **Usage log**: every metered cost with filters, marked *billed* when the provider reported the amount;
+  **Download CSV** for your accounts.
+- **Server settings**: server monthly budget, the longest call any lodge may allow, booking steps per call,
+  and your real rates. Saved settings take priority over the environment.
+
+Guardrails per lodge:
 
 | Limit | Default | What happens |
 |---|---|---|
-| Monthly AI budget | none | SMS to the owner at 50 %, 80 % and 100 % (once each per month) |
+| Monthly AI budget | none | The lodge's allowance. SMS to the owner at 50 %, 80 % and 100 % (once each per month) |
 | Daily AI budget | none | SMS at 100 %; stops one busy or abused day from using the whole month |
-| When the budget runs out | basic voice flow | **Basic**: turn-by-turn calls (cheaper, still books). **Message**: the caller hears a short message and the owner gets an SMS. **Forward**: the call rings the owner. **Alert only**: keep answering with the AI |
-| Longest call | 10 min | Two minutes before the end (or at 80 %) the receptionist is told to wrap up: confirm what's ready and offer to text the rest. At the limit it says goodbye; 15 s later the line is closed |
+| When the budget runs out | basic voice flow | **Basic**: turn-by-turn calls (cheaper, still books). **Message**: the caller hears a short message and the owner gets an SMS. **Forward**: the call rings the owner. **Alert only**: keep answering with the AI. The owner can change this too |
+| Max call length | 10 min | Two minutes before the end (or at 80 %) the receptionist is told to wrap up: confirm what's ready and offer to text the rest. At the limit it says goodbye; 15 s later the line is closed |
 | Calls per number per day | 8 | Further calls from that number hear a short message. The owner isn't texted for these, so a repeat caller can't run up SMS either |
-| AI calls at the same time | 3 | Extra callers ring the owner (or leave a message if the owner's phone forwards to Simu Desk) |
-| Blocked numbers | none | Calls are rejected before any AI or SMS is used |
+| Concurrent AI calls | 3 | Extra callers ring the owner (or leave a message if the owner's phone forwards to Simu Desk) |
+| Blocked numbers | none | Calls are rejected before any AI or SMS is used. The owner can manage these too |
+
+### Usage page (lodge owners)
+
+Plain words only, no rates or settings they can't act on:
+
+- **Your allowance**: "KES 2,819 of KES 3,000 this month", a bar, and today's use. Owners can't raise it.
+- **Calls this month, bookings from calls, cost per booking**, which shows what the receptionist earns them.
+- **Where it goes**: AI conversations, phone call minutes, text messages, spoken replies, tests.
+- **When your allowance runs out**: four choices in everyday words (keep answering more simply, ring my
+  phone, take a message, keep going as normal).
+- **Blocked numbers**: add and unblock.
+- **Built-in limits**: the call length, silent-line and repeat-caller rules, explained in a sentence each.
 
 Built in for every call:
 
 - **Silent line**: if nobody speaks for 25 s the receptionist asks once whether the guest is still there;
   after 60 s without the guest saying anything the call ends.
-- **Booking steps**: a call can make at most `MAX_TOOL_CALLS_PER_CALL` (30) tool calls, so a confused model
-  can't loop. After that the receptionist is told to hand over to the owner and say goodbye.
+- **Booking steps**: a call can make at most 30 tool calls (server setting), so a confused model can't loop.
+  After that the receptionist is told to hand over to the owner and say goodbye.
 - **Ring-backs** (automatic calls back to guests who hung up): one per number per day, none once the budget
   is used up (unless the lodge chose *Alert only*), and never for calls the limits turned away.
 
-## Operator controls (environment)
+## Operator controls in the environment
 
-Whoever runs the server can set limits no lodge can loosen:
+These are defaults for the admin panel's server settings. Values saved in the panel win, except
+`AI_KILL_SWITCH=1`, which forces the AI off and can't be undone from the panel (an incident override).
 
 | Variable | Effect |
 |---|---|
-| `AI_KILL_SWITCH=1` | No AI on any call. Calls ring the owner, or the caller leaves a message. Use it during an incident or a billing surprise |
+| `ADMIN_PASSWORD` | Turns the admin panel on |
+| `AI_KILL_SWITCH=1` | No AI on any call. Calls ring the owner, or the caller leaves a message |
 | `SERVER_BUDGET_MONTH_KES` | Total monthly AI spend across all lodges. When it's used up, every lodge falls back as if its own budget ran out |
-| `MAX_CALL_MINUTES_CEILING` (20) | Upper bound for "Longest call" |
+| `MAX_CALL_MINUTES_CEILING` (20) | Upper bound for a lodge's call length |
 | `MAX_TOOL_CALLS_PER_CALL` (30) | Booking steps per call |
-| `COST_PRICES` | Your real rates |
-
-Restart Simu Desk after changing these (`docker compose up -d` in the deploy kit).
+| `COST_PRICES` | Your real rates (JSON) |
 
 ## Good starting points
 
@@ -78,6 +105,6 @@ Restart Simu Desk after changing these (`docker compose up -d` in the deploy kit
 ## Notes
 
 - Comparison runs (`bun run brain-test`) happen on a copy of the database, so their AI costs don't appear on
-  the Spend page; they do appear on your provider's bill.
+  the admin panel or Usage page; they do appear on your provider's bill.
 - Budgets use the lodge's time zone (`TZ_PROPERTY`, default Africa/Nairobi) for "today" and "this month".
-- Spend includes tests, because they cost real money.
+- Spend figures include tests, because they cost real money.

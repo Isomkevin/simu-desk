@@ -311,6 +311,12 @@ CREATE TABLE IF NOT EXISTS usage_events (
 CREATE INDEX IF NOT EXISTS idx_usage_property ON usage_events(property_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_events(session_id);
 
+CREATE TABLE IF NOT EXISTS server_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS budget_alerts (
   property_id INTEGER NOT NULL,
   period TEXT NOT NULL,

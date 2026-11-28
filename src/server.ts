@@ -46,5 +46,7 @@ startSipPhone().then((ua) => {
 });
 
 log.info(`Simu Desk listening on :${server.port} — dashboard ${config.publicBaseUrl}/dashboard (user "owner")`);
+if (config.adminPassword && config.adminPassword === config.dashboardPassword)
+  log.warn("ADMIN_PASSWORD is the same as DASHBOARD_PASSWORD: lodge owners could open the admin panel. Use a different one.");
 if (!config.ai.geminiApiKey) log.warn("GEMINI_API_KEY is not set — call summaries and the turn-by-turn voice flow need it; realtime calls use the voice brains under Connections.");
 if (!config.at.apiKey) log.warn("AT_API_KEY is not set — SMS will be logged but not sent.");

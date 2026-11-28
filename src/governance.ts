@@ -39,19 +39,52 @@ export const DEFAULT_PRICES: PriceBook = {
   telcoKesPerMin: 1.5,
 };
 
+// ── Server settings: changed in the admin panel (stored), else environment, else defaults ──
+const settingCache = new Map<string, string | null>();
+export function getSetting(key: string): string | null {
+  if (settingCache.has(key)) return settingCache.get(key)!;
+  let v: string | null = null;
+  try {
+    v = db.query<{ value: string }, [string]>("SELECT value FROM server_settings WHERE key = ?").get(key)?.value ?? null;
+  } catch {}
+  settingCache.set(key, v);
+  return v;
+}
+export function setSetting(key: string, value: string | null) {
+  if (value === null || value === "") db.query("DELETE FROM server_settings WHERE key = ?").run(key);
+  else db.query("INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, value, nowIso());
+  settingCache.delete(key);
+  if (key === "prices") cachedPrices = null;
+}
+
+const parsePrices = (raw: string | null | undefined, where: string): Partial<PriceBook> => {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    log.warn(`${where} is not valid JSON; ignoring it`);
+    return {};
+  }
+};
+
 let cachedPrices: PriceBook | null = null;
+/** Defaults ← COST_PRICES (environment) ← rates saved in the admin panel. */
 export function prices(): PriceBook {
   if (cachedPrices) return cachedPrices;
-  let over: Partial<PriceBook> = {};
-  try {
-    over = JSON.parse(process.env.COST_PRICES || "{}");
-  } catch {
-    log.warn("COST_PRICES is not valid JSON; using the default estimates");
-  }
-  cachedPrices = { ...DEFAULT_PRICES, ...over, voiceUsdPerMin: { ...DEFAULT_PRICES.voiceUsdPerMin, ...(over.voiceUsdPerMin ?? {}) } };
+  const env = parsePrices(process.env.COST_PRICES, "COST_PRICES");
+  const saved = parsePrices(getSetting("prices"), "Saved prices");
+  cachedPrices = {
+    ...DEFAULT_PRICES,
+    ...env,
+    ...saved,
+    voiceUsdPerMin: { ...DEFAULT_PRICES.voiceUsdPerMin, ...(env.voiceUsdPerMin ?? {}), ...(saved.voiceUsdPerMin ?? {}) },
+  };
   return cachedPrices;
 }
-export const _resetPrices = () => (cachedPrices = null);
+export const _resetPrices = () => {
+  cachedPrices = null;
+  settingCache.clear();
+};
 
 // ── Usage scope: which lodge and call the current work is for ─────────────────────
 export interface UsageScope {
@@ -213,12 +246,22 @@ const envNum = (name: string, def: number) => {
   return Number.isFinite(v) && process.env[name] !== undefined && process.env[name] !== "" ? v : def;
 };
 
-/** Operator-wide settings (environment). A lodge can tighten these but never loosen the ceilings. */
+const settingNum = (key: string, envName: string, def: number) => {
+  const v = Number(getSetting(key));
+  return getSetting(key) !== null && Number.isFinite(v) ? v : envNum(envName, def);
+};
+const truthy = (v: string | null | undefined) => /^(1|true|yes|on)$/i.test(v ?? "");
+
+/**
+ * Operator-wide settings, changed in the admin panel (/admin) or the environment. Lodges never see or loosen
+ * these. AI_KILL_SWITCH=1 in the environment can't be switched off from the panel (an incident override).
+ */
 export const server = {
-  killSwitch: () => /^(1|true|yes|on)$/i.test(process.env.AI_KILL_SWITCH ?? ""),
-  monthBudgetKes: () => envNum("SERVER_BUDGET_MONTH_KES", 0),
-  callMinutesCeiling: () => envNum("MAX_CALL_MINUTES_CEILING", 20),
-  toolCallsCeiling: () => envNum("MAX_TOOL_CALLS_PER_CALL", 30),
+  killSwitch: () => truthy(process.env.AI_KILL_SWITCH) || truthy(getSetting("kill_switch")),
+  killSwitchForcedByEnv: () => truthy(process.env.AI_KILL_SWITCH),
+  monthBudgetKes: () => settingNum("server_budget_month_kes", "SERVER_BUDGET_MONTH_KES", 0),
+  callMinutesCeiling: () => settingNum("max_call_minutes_ceiling", "MAX_CALL_MINUTES_CEILING", 20),
+  toolCallsCeiling: () => settingNum("max_tool_calls_per_call", "MAX_TOOL_CALLS_PER_CALL", 30),
 };
 
 export function limitsFor(p: Property): Limits {

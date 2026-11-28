@@ -140,6 +140,9 @@ if [ -z "$(getv DASHBOARD_PASSWORD)" ]; then GEN_PASS="$(openssl rand -base64 18
 [ -n "$(getv WEBHOOK_SECRET)" ] || setv WEBHOOK_SECRET "$(openssl rand -hex 16)"
 # Encrypts the voice-brain keys lodges save in the dashboard. Kept in .env so a restored backup still decrypts.
 [ -n "$(getv SECRET_KEY)" ] || setv SECRET_KEY "$(openssl rand -hex 32)"
+# Operator admin panel (/admin, user "admin"): budgets, guardrails and rates for every lodge.
+GEN_ADMIN=""
+[ -n "$(getv ADMIN_PASSWORD)" ] || { GEN_ADMIN="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"; setv ADMIN_PASSWORD "$GEN_ADMIN"; }
 
 # Public IP: given > cloud metadata (AWS, Azure) > public lookup services.
 detect_ip() {
@@ -229,6 +232,7 @@ echo
 bold "Simu Desk is ready"
 sed -n '3,9p' "$CALLBACKS"
 [ -n "$GEN_PASS" ] && { echo; bold "Dashboard password (generated, also in $ENV_FILE): $GEN_PASS"; }
+[ -n "$GEN_ADMIN" ] && { echo; bold "Admin panel: https://$DOMAIN/admin  user admin  password (also in $ENV_FILE): $GEN_ADMIN"; }
 echo
 info "these links are saved in $CALLBACKS"
 missing=""

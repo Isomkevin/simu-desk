@@ -1,40 +1,31 @@
-// Spend: what Simu Desk costs this lodge, the budget, and the guardrails (src/governance.ts).
+// Usage: what the AI receptionist costs this lodge, in plain words, for the owner.
+// The technical guardrails (call length, simultaneous calls, rates, server limits) live in the operator's
+// admin panel (admin.ts). Owners see their allowance, choose what happens when it runs out, and block numbers.
 import type { Hono } from "hono";
+import { db } from "../../db";
 import { escapeHtml as h } from "../../lib/util";
-import {
-  budgetState,
-  costliestCalls,
-  dailySpend,
-  limitsFor,
-  periodStart,
-  prices,
-  saveLimits,
-  server,
-  spendBreakdown,
-  type Category,
-  type OverBudget,
-} from "../../governance";
+import { budgetState, limitsFor, periodStart, saveLimits, server, spendBreakdown, type Category, type OverBudget } from "../../governance";
 import { current, go } from "../ctx";
-import { ago, badge, field, href, input, layout, pageHead, panel } from "../ui";
+import { field, href, input, layout, pageHead, panel } from "../ui";
 
-const CATEGORY: Record<Category, string> = {
-  ai_voice: "AI voice (realtime calls)",
-  ai_text: "AI replies and summaries",
-  tts: "Spoken replies (text-to-speech)",
-  sms: "SMS",
-  telco: "Phone minutes (Africa's Talking)",
-  test: "Tests (Talk to it, comparisons)",
+const PLAIN: Record<Category, string> = {
+  ai_voice: "AI conversations",
+  ai_text: "AI conversations (step-by-step calls)",
+  tts: "Spoken replies",
+  sms: "Text messages",
+  telco: "Phone call minutes",
+  test: "Tests you ran",
 };
 
-const OVER: Record<OverBudget, string> = {
-  basic: "Switch to the basic voice flow (cheaper, still books)",
-  message: "Take a message and text you",
-  forward: "Ring your phone instead",
-  alert: "Keep answering with the AI, just alert me",
+const OVER: Record<OverBudget, { title: string; text: string }> = {
+  basic: { title: "Keep answering, more simply", text: "The receptionist still answers and books, using a slower step-by-step voice that costs less." },
+  forward: { title: "Ring my phone", text: "Calls come straight to you, as if Simu Desk were off." },
+  message: { title: "Take a message", text: "Callers hear a short message and you get an SMS with their number." },
+  alert: { title: "Keep going as normal", text: "Nothing changes. You just get the SMS. Costs can go over your allowance." },
 };
 
 const kes = (n: number) => `KES ${n < 100 ? n.toFixed(2) : Math.round(n).toLocaleString("en-KE")}`;
-const mins = (s: number | null) => (s == null ? "–" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
+const pretty = (phone: string) => phone.replace(/^\+254(\d{3})(\d{3})(\d{3})$/, "0$1 $2 $3");
 
 export function registerSpend(r: Hono) {
   r.get("/dashboard/spend", (c) => {
@@ -42,109 +33,110 @@ export function registerSpend(r: Hono) {
     if (!p) return c.redirect("/dashboard");
     const l = limitsFor(p);
     const b = budgetState(p);
-    const monthStart = periodStart("month");
-    const breakdown = spendBreakdown(p.id, monthStart);
-    const days = dailySpend(p.id, 30);
-    const top = costliestCalls(p.id, monthStart, 8);
-    const pct = (x: number | null) => (x == null ? 0 : Math.min(100, Math.round(x)));
-    const tone = (x: number | null) => (x == null ? "" : x >= 100 ? "bad" : x >= 80 ? "warn" : "");
+    const since = periodStart("month");
+    const breakdown = spendBreakdown(p.id, since).filter((x) => x.cost >= 0.005);
+    const stats = db
+      .query<{ n: number; booked: number }, [number, string]>("SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test'")
+      .get(p.id, since)!;
+    const booked = stats.booked ?? 0;
+    const pct = b.monthPct == null ? null : Math.round(b.monthPct);
 
-    const warn = server.killSwitch()
-      ? `<div class="banner bad">The operator has switched the AI off for every lodge (AI_KILL_SWITCH). Calls are forwarded or turned into messages.</div>`
-      : b.serverOver
-        ? `<div class="banner bad">The server's monthly AI budget is used up. ${h(OVER[l.overBudget])}.</div>`
+    const headline =
+      server.killSwitch() || b.serverOver
+        ? `<div class="banner bad">The AI receptionist is paused by Simu Desk right now. ${h(OVER[l.overBudget].text)}</div>`
         : b.lodgeOver
-          ? `<div class="banner bad">This lodge's AI budget is used up. ${h(OVER[l.overBudget])}.</div>`
+          ? `<div class="banner bad">You've reached your ${b.dayBudget && b.day >= b.dayBudget ? "daily" : "monthly"} allowance. ${h(OVER[l.overBudget].text)}</div>`
           : "";
 
-    const meterRow = (label: string, spent: number, budget: number, p2: number | null) =>
-      `<div class="spend-meter"><div class="row-t">${label}<span class="num">${kes(spent)}${budget ? ` <span class="muted">of ${kes(budget)}</span>` : ""}</span></div>${
-        budget
-          ? `<div class="meter ${tone(p2)}" role="progressbar" aria-valuenow="${pct(p2)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct(p2)}%"></i></div>`
-          : `<p class="muted small">No budget set.</p>`
-      }</div>`;
+    const allowance = b.monthBudget
+      ? `<p class="usage-big num">${kes(b.month)} <span class="muted">of ${kes(b.monthBudget)} this month</span></p>
+<div class="meter ${pct! >= 100 ? "bad" : pct! >= 80 ? "warn" : ""}" role="progressbar" aria-valuenow="${Math.min(100, pct!)}" aria-valuemin="0" aria-valuemax="100" aria-label="Allowance used"><i style="width:${Math.min(100, pct!)}%"></i></div>
+<p class="muted small">${pct! >= 100 ? "Allowance used up." : `${100 - pct!}% left.`} We text you at 50%, 80% and 100%.${b.dayBudget ? ` Daily allowance: ${kes(b.day)} of ${kes(b.dayBudget)} used today.` : ""}</p>`
+      : `<p class="usage-big num">${kes(b.month)} <span class="muted">this month</span></p><p class="muted small">No monthly allowance is set for your lodge. Ask Simu Desk support if you'd like one.</p>`;
 
-    const maxDay = Math.max(0.01, ...days.map((d) => d.cost));
-    const chart = days.length
-      ? `<div class="spark" aria-label="Spend per day, last 30 days">${days
-          .map((d) => `<i style="height:${Math.max(3, Math.round((d.cost / maxDay) * 100))}%" title="${d.day}: ${kes(d.cost)}"></i>`)
-          .join("")}</div><p class="muted small">Last 30 days. Highest day ${kes(maxDay)}.</p>`
-      : `<p class="muted small">Nothing spent yet.</p>`;
+    const facts = `<div class="facts facts-3">
+<div class="fact"><div class="fact-n num">${stats.n}</div><div class="fact-l">calls this month</div></div>
+<div class="fact"><div class="fact-n num">${booked}</div><div class="fact-l">${booked === 1 ? "booking" : "bookings"} from calls</div></div>
+<div class="fact"><div class="fact-n num">${booked ? kes(b.month / booked) : "–"}</div><div class="fact-l">cost per booking</div></div>
+</div>`;
 
     const total = breakdown.reduce((a, x) => a + x.cost, 0);
-    const rows = breakdown.length
-      ? `<table class="tbl small"><tbody>${breakdown
-          .map((x) => `<tr><td>${h(CATEGORY[x.category] ?? x.category)}</td><td class="num">${kes(x.cost)}</td><td class="num muted">${total ? Math.round((100 * x.cost) / total) : 0}%</td></tr>`)
-          .join("")}</tbody></table>`
-      : `<p class="muted small">Nothing spent this month yet.</p>`;
+    const where = breakdown.length
+      ? `<ul class="usage-list">${breakdown
+          .map((x) => `<li><span>${h(PLAIN[x.category] ?? x.category)}</span><span class="num">${kes(x.cost)}</span><i style="width:${total ? Math.round((100 * x.cost) / total) : 0}%"></i></li>`)
+          .join("")}</ul>`
+      : `<p class="muted small">Nothing yet this month.</p>`;
 
-    const calls = top.length
-      ? `<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Call</th><th>Length</th><th>Brain</th><th>Booked</th><th class="num">Cost</th></tr></thead><tbody>${top
-          .map(
-            (x) =>
-              `<tr><td><a href="${href(`/dashboard/calls/${encodeURIComponent(x.session_id)}`, p)}">${h(x.caller || "Unknown")}</a> <span class="muted">${ago(x.started_at)}</span></td><td class="num">${mins(x.duration_seconds)}</td><td>${h(x.engine || "Basic")}</td><td>${x.booking_id ? "Yes" : "–"}</td><td class="num">${kes(x.cost)}</td></tr>`,
-          )
-          .join("")}</tbody></table></div>`
-      : `<p class="muted small">No calls this month yet.</p>`;
+    const choice = `<form method="post" action="${href("/dashboard/spend/when-full", p)}" class="form"><fieldset class="choice"><legend class="sr">When the allowance runs out</legend>${(Object.keys(OVER) as OverBudget[])
+      .map(
+        (k) =>
+          `<label class="choice-c"><input type="radio" name="over_budget" value="${k}"${k === l.overBudget ? " checked" : ""} onchange="this.form.submit()"><span><b>${h(OVER[k].title)}</b><span class="muted small">${h(OVER[k].text)}</span></span></label>`,
+      )
+      .join("")}</fieldset><noscript><button class="btn btn-sm">Save</button></noscript></form>`;
 
-    const ceiling = server.callMinutesCeiling();
-    const opt = (v: number, cur: number, label: string) => `<option value="${v}"${v === cur ? " selected" : ""}>${label}</option>`;
-    const form = `<form method="post" action="${href("/dashboard/spend", p)}" class="form spend-limits">
-<div class="grid g-2" style="gap:16px">
-${field("Monthly AI budget (KES)", input("budget_month_kes", l.monthBudgetKes || "", 'type="number" min="0" step="50" inputmode="numeric" placeholder="No limit"'), "Leave empty for no limit.")}
-${field("Daily AI budget (KES)", input("budget_day_kes", l.dayBudgetKes || "", 'type="number" min="0" step="10" inputmode="numeric" placeholder="No limit"'), "Stops one busy or abused day from using the month.")}
-</div>
-${field("When the budget runs out", `<select name="over_budget">${(Object.keys(OVER) as OverBudget[]).map((k) => `<option value="${k}"${k === l.overBudget ? " selected" : ""}>${h(OVER[k])}</option>`).join("")}</select>`, "You get an SMS at 50%, 80% and 100% of the monthly budget either way.")}
-<div class="grid g-3" style="gap:16px">
-${field("Longest call", `<select name="max_call_minutes">${[3, 5, 8, 10, 15, 20, 30].filter((m) => m <= ceiling).map((m) => opt(m, l.maxCallMinutes, `${m} minutes`)).join("")}</select>`, "Near the end the receptionist wraps up politely.")}
-${field("Calls per number per day", `<select name="max_calls_per_caller">${[3, 5, 8, 12, 20, 0].map((n) => opt(n, l.maxCallsPerCaller, n ? String(n) : "No limit")).join("")}</select>`, "After that, callers leave a message.")}
-${field("AI calls at the same time", `<select name="max_concurrent">${[1, 2, 3, 5, 10, 0].map((n) => opt(n, l.maxConcurrent, n ? String(n) : "No limit")).join("")}</select>`, "Extra callers ring your phone or leave a message.")}
-</div>
-${field("Blocked numbers", `<textarea name="blocklist" rows="3" placeholder="0712 345 678">${h(l.blocklist.join("\n"))}</textarea>`, "One per line. Their calls are rejected without using the AI.")}
-<div class="form-foot"><button class="btn">Save limits</button></div></form>`;
+    const blocked = `${
+      l.blocklist.length
+        ? `<ul class="usage-list plain">${l.blocklist
+            .map(
+              (n) =>
+                `<li><span class="num">${h(pretty(n))}</span><form method="post" action="${href("/dashboard/spend/unblock", p)}"><input type="hidden" name="number" value="${h(n)}"><button class="btn btn-quiet btn-sm">Unblock</button></form></li>`,
+            )
+            .join("")}</ul>`
+        : `<p class="muted small">No blocked numbers.</p>`
+    }
+<form method="post" action="${href("/dashboard/spend/block", p)}" class="form-row" style="gap:8px;margin-top:10px;align-items:end">${field("Block a number", input("number", "", 'type="tel" inputmode="tel" placeholder="0712 345 678" required'))}<div><button class="btn btn-quiet">Block</button></div></form>
+<p class="muted small">Calls from blocked numbers are turned away before the receptionist answers, so they cost almost nothing.</p>`;
 
-    const pb = prices();
-    const priceNote = `<div class="panel-b prose small"><p>AI costs are estimates from these rates (USD 1 = KES ${pb.usdToKes}): ${Object.entries(pb.voiceUsdPerMin)
-      .map(([k, v]) => `${h(k)} $${v}/min`)
-      .join(", ")}; text $${pb.textUsdPerMTokIn} in / $${pb.textUsdPerMTokOut} out per million tokens; speech $${pb.ttsUsdPer1kChars} per 1,000 characters; SMS KES ${pb.smsKes}. Phone minutes use the cost Africa's Talking reports. Whoever runs the server sets real rates with <code>COST_PRICES</code>.</p>
-<p>Server limits: calls can't be longer than ${ceiling} minutes, at most ${server.toolCallsCeiling()} booking steps per call${server.monthBudgetKes() ? `, server budget ${kes(server.monthBudgetKes())} a month (${kes(b.serverMonth)} used)` : ""}.</p></div>`;
+    const safety = `<div class="panel-b prose small"><p>To keep costs predictable, Simu Desk also:</p><ul>
+<li>wraps up and ends calls that go past ${l.maxCallMinutes} minutes, after offering to text the details;</li>
+<li>hangs up on silent lines after about a minute;</li>
+${l.maxCallsPerCaller ? `<li>takes a message after ${l.maxCallsPerCaller} calls from the same number in a day;</li>` : ""}
+${l.maxConcurrent ? `<li>rings your phone if more than ${l.maxConcurrent} people call at the same moment;</li>` : ""}
+<li>rings back a missed caller at most once a day.</li></ul><p>Amounts include Africa's Talking call charges and estimates for the AI. Questions about your bill? Contact Simu Desk support.</p></div>`;
 
-    const body = `${pageHead("Spend", `What the AI receptionist costs ${h(p.name)}, and the limits that keep it in check.`)}
-${warn}
+    const body = `${pageHead("Usage", `What the AI receptionist has cost ${h(p.name)} this month.`)}
+${headline}
 <div class="grid g-main">
-${panel("This month", `${meterRow("This month", b.month, b.monthBudget, b.monthPct)}${meterRow("Today", b.day, b.dayBudget, b.dayPct)}${chart}`, { sub: "Includes tests." })}
-${panel("Where it goes", rows)}
+<div class="stack">
+${panel("Your allowance", allowance)}
+${facts}
+${panel("When your allowance runs out", choice)}
 </div>
-<div class="stack" style="margin-top:var(--s4)">
-${panel("Limits", form, { id: "limits" })}
-${panel("Most expensive calls this month", calls, { flush: !!top.length })}
-${panel("How costs are counted", priceNote, { flush: true })}
-</div>`;
-    return c.html(layout({ title: "Spend", p, active: "spend", body }));
+<div class="stack">
+${panel("Where it goes", where)}
+${panel("Blocked numbers", blocked)}
+${panel("Built-in limits", safety, { flush: true })}
+</div></div>`;
+    return c.html(layout({ title: "Usage", p, active: "spend", body }));
   });
 
-  r.post("/dashboard/spend", async (c) => {
+  r.post("/dashboard/spend/when-full", async (c) => {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
-    const f = await c.req.parseBody();
-    const num = (k: string, min = 0, max = 1e9) => {
-      const v = Number(String(f[k] ?? "").replace(/[^\d.]/g, ""));
-      return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : 0;
-    };
-    const over = String(f.over_budget ?? "basic");
-    saveLimits(p.id, {
-      monthBudgetKes: num("budget_month_kes"),
-      dayBudgetKes: num("budget_day_kes"),
-      overBudget: (Object.keys(OVER).includes(over) ? over : "basic") as OverBudget,
-      maxCallMinutes: num("max_call_minutes", 1, server.callMinutesCeiling()) || 10,
-      maxCallsPerCaller: num("max_calls_per_caller", 0, 1000),
-      maxConcurrent: num("max_concurrent", 0, 100),
-      blocklist: String(f.blocklist ?? "")
-        .split(/[\n,;]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 500),
-    });
-    return go(c, p, "/dashboard/spend", { msg: "Limits saved." });
+    const v = String((await c.req.parseBody()).over_budget ?? "");
+    if (!(v in OVER)) return go(c, p, "/dashboard/spend");
+    saveLimits(p.id, { overBudget: v as OverBudget });
+    return go(c, p, "/dashboard/spend", { msg: `Saved: ${OVER[v as OverBudget].title.toLowerCase()}.` });
+  });
+
+  r.post("/dashboard/spend/block", async (c) => {
+    const p = current(c);
+    if (!p) return c.redirect("/dashboard");
+    const raw = String((await c.req.parseBody()).number ?? "").trim();
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length < 9) return go(c, p, "/dashboard/spend", { err: "That doesn't look like a phone number." });
+    const norm = digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+${digits}`;
+    const l = limitsFor(p);
+    if (p.owner_phone && norm === p.owner_phone) return go(c, p, "/dashboard/spend", { err: "That's your own number." });
+    if (!l.blocklist.includes(norm)) saveLimits(p.id, { blocklist: [...l.blocklist, norm].slice(0, 500) });
+    return go(c, p, "/dashboard/spend", { msg: `${pretty(norm)} is blocked.` });
+  });
+
+  r.post("/dashboard/spend/unblock", async (c) => {
+    const p = current(c);
+    if (!p) return c.redirect("/dashboard");
+    const n = String((await c.req.parseBody()).number ?? "");
+    saveLimits(p.id, { blocklist: limitsFor(p).blocklist.filter((x) => x !== n) });
+    return go(c, p, "/dashboard/spend", { msg: `${pretty(n)} is unblocked.` });
   });
 }

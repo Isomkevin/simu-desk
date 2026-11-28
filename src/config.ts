@@ -30,6 +30,8 @@ export const config = {
   /** Optional shared secret appended to webhook URLs as ?key=... and checked on every callback. */
   webhookSecret: env("WEBHOOK_SECRET"),
   dashboardPassword: env("DASHBOARD_PASSWORD", "simu-desk"),
+  /** Operator admin panel (/admin, user "admin"). Empty = the panel is switched off. */
+  adminPassword: env("ADMIN_PASSWORD", ""),
   timezone: env("TZ_PROPERTY", "Africa/Nairobi"),
 
   at: {
