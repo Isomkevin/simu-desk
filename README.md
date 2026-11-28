@@ -206,6 +206,14 @@ runs out (basic voice flow, take a message, ring the owner, or alert only), the 
 politely before the cap), calls per number per day, simultaneous AI calls and a blocklist. The operator has a
 server-wide budget, call-length ceiling and a kill switch. See [docs/14-cost-controls.md](docs/14-cost-controls.md).
 
+## Operator console (all your installs)
+
+Every Marketplace or self-hosted install can report to one **operator console** (`console/`, its own
+server, its own sign-in with an authenticator code). It shows each install's health, version, lodges,
+spend, calls, bookings and cost per booking, and sends policy back: kill switch, budgets, call-length
+ceiling and rates. Installs send totals only, never transcripts or phone numbers, and keep answering calls
+if the console is down. See [docs/15-operator-console.md](docs/15-operator-console.md).
+
 ## Voice providers (no lock-in)
 
 - **Africa's Talking** (default): everything above.
@@ -255,6 +263,8 @@ src/
   voice/braintest.ts   simulated-caller comparison behind `bun run brain-test`
   governance.ts        cost metering, budgets and alerts, call admission, in-call limits
   web/pages/admin.ts   operator admin panel (/admin); web/pages/spend.ts is the owners' Usage page
+  consolelink.ts       reports totals to the operator console and applies its policy
+console/               the operator console (separate app: bun console/server.ts; deploy/console for HTTPS)
   voice/sip/           built-in SIP phone: SIP messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
   voice/realtime.ts    WebSocket media streams (SautiKit Stream, FreeSWITCH) → live.ts
   channels/            SMS (AT), owner USSD menu

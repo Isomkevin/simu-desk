@@ -1,0 +1,14 @@
+# HTTPS for the operator console. Caddy gets the certificate for CONSOLE_DOMAIN automatically.
+{$CONSOLE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy console:3100 {
+		header_up X-Forwarded-Host {host}
+	}
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+}

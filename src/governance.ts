@@ -54,7 +54,7 @@ export function setSetting(key: string, value: string | null) {
   if (value === null || value === "") db.query("DELETE FROM server_settings WHERE key = ?").run(key);
   else db.query("INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, value, nowIso());
   settingCache.delete(key);
-  if (key === "prices") cachedPrices = null;
+  if (key === "prices" || key === "console_prices") cachedPrices = null;
 }
 
 const parsePrices = (raw: string | null | undefined, where: string): Partial<PriceBook> => {
@@ -73,11 +73,13 @@ export function prices(): PriceBook {
   if (cachedPrices) return cachedPrices;
   const env = parsePrices(process.env.COST_PRICES, "COST_PRICES");
   const saved = parsePrices(getSetting("prices"), "Saved prices");
+  const remote = parsePrices(getSetting("console_prices"), "Console prices");
   cachedPrices = {
     ...DEFAULT_PRICES,
     ...env,
     ...saved,
-    voiceUsdPerMin: { ...DEFAULT_PRICES.voiceUsdPerMin, ...(env.voiceUsdPerMin ?? {}), ...(saved.voiceUsdPerMin ?? {}) },
+    ...remote,
+    voiceUsdPerMin: { ...DEFAULT_PRICES.voiceUsdPerMin, ...(env.voiceUsdPerMin ?? {}), ...(saved.voiceUsdPerMin ?? {}), ...(remote.voiceUsdPerMin ?? {}) },
   };
   return cachedPrices;
 }
@@ -246,10 +248,18 @@ const envNum = (name: string, def: number) => {
   return Number.isFinite(v) && process.env[name] !== undefined && process.env[name] !== "" ? v : def;
 };
 
+/** Operator console (console_*) ← admin panel ← environment ← default. */
 const settingNum = (key: string, envName: string, def: number) => {
-  const v = Number(getSetting(key));
-  return getSetting(key) !== null && Number.isFinite(v) ? v : envNum(envName, def);
+  for (const k of [`console_${key}`, key]) {
+    const raw = getSetting(k);
+    const v = Number(raw);
+    if (raw !== null && Number.isFinite(v)) return v;
+  }
+  return envNum(envName, def);
 };
+/** Which layer a server setting currently comes from, for the admin panel. */
+export const settingSource = (key: string, envName: string) =>
+  getSetting(`console_${key}`) !== null ? "console" : getSetting(key) !== null ? "panel" : process.env[envName] ? "env" : "default";
 const truthy = (v: string | null | undefined) => /^(1|true|yes|on)$/i.test(v ?? "");
 
 /**
@@ -257,7 +267,8 @@ const truthy = (v: string | null | undefined) => /^(1|true|yes|on)$/i.test(v ?? 
  * these. AI_KILL_SWITCH=1 in the environment can't be switched off from the panel (an incident override).
  */
 export const server = {
-  killSwitch: () => truthy(process.env.AI_KILL_SWITCH) || truthy(getSetting("kill_switch")),
+  killSwitch: () => truthy(process.env.AI_KILL_SWITCH) || truthy(getSetting("kill_switch")) || truthy(getSetting("console_kill_switch")),
+  killSwitchFromConsole: () => truthy(getSetting("console_kill_switch")),
   killSwitchForcedByEnv: () => truthy(process.env.AI_KILL_SWITCH),
   monthBudgetKes: () => settingNum("server_budget_month_kes", "SERVER_BUDGET_MONTH_KES", 0),
   callMinutesCeiling: () => settingNum("max_call_minutes_ceiling", "MAX_CALL_MINUTES_CEILING", 20),

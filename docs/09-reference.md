@@ -88,6 +88,16 @@
 | `MAX_TOOL_CALLS_PER_CALL` | `30` | Booking steps allowed in one call |
 | `COST_PRICES` | built-in estimates | JSON with your real AI rates (partial is fine) |
 
+**Operator console** ([guide 15](15-operator-console.md))
+
+| Variable | Default | Description |
+|---|---|---|
+| `CONSOLE_URL` | none | Your operator console, e.g. `https://console.example.com` |
+| `CONSOLE_ENROL_KEY` | none | Shared key from the console's Settings; used once to get this install's own token |
+| `CONSOLE_TOKEN` | none | Alternative to enrolling: a token for this install |
+| `INSTALL_NAME` | first lodge's name | How the install appears in the console |
+| `CONSOLE_INTERVAL_SEC` | `300` | How often to report (minimum 30) |
+
 **Built-in SIP phone (realtime)**
 
 | Variable | Default | Description |

@@ -1,3 +1,4 @@
+import { startConsoleLink } from "./consolelink";
 import { app } from "./app";
 import { config } from "./config";
 import { properties } from "./repo";
@@ -39,6 +40,7 @@ const server = Bun.serve<RealtimeData>({
 
 setInterval(() => expireStaleHolds(), 60_000);
 startCallbackWorker();
+startConsoleLink();
 startCalendarSync();
 prewarmVoice().catch(() => {});
 startSipPhone().then((ua) => {

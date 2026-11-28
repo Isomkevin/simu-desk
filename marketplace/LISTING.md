@@ -47,6 +47,7 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | `VOICE_BRAINS` | optional | Server-default voice brains in order (`gemini`, `openai`, `elevenlabs`, `local`); lodges can connect their own in the dashboard |
 | `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` | optional | Keys for those default brains |
 | `SERVER_BUDGET_MONTH_KES`, `AI_KILL_SWITCH`, `COST_PRICES` | optional | Cost guardrails for the whole server; lodges set their own budgets under Spend |
+| `CONSOLE_URL`, `CONSOLE_ENROL_KEY` | optional | Report each install's totals and health to the operator console (no personal data) |
 | `SECRET_KEY` | recommended | Encrypts the voice-brain keys lodges store (otherwise generated next to the database) |
 | `DASHBOARD_PASSWORD` | yes | Owner dashboard password (user `owner`) |
 | `DEMO_OWNER_PHONE` | recommended | Owner phone: SMS alerts, transfers, USSD access |

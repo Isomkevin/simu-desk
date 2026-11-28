@@ -16,10 +16,12 @@ import {
   saveLimits,
   server,
   setSetting,
+  settingSource,
   spendBreakdown,
   type Category,
   type OverBudget,
 } from "../../governance";
+import { status as consoleStatus } from "../../consolelink";
 import { adminLayout, ago, badge, confirmForm, field, input, pageHead, panel } from "../ui";
 
 export const CATEGORY: Record<Category, string> = {
@@ -80,6 +82,8 @@ adminRoutes.get("/admin", (c) => {
 ${
   server.killSwitchForcedByEnv()
     ? `<p class="muted small">Forced on by AI_KILL_SWITCH in the server environment. Remove it there and restart to turn the AI back on.</p>`
+    : server.killSwitchFromConsole()
+      ? `<p class="muted small">Switched off from your operator console. Turn it back on there.</p>`
     : kill
       ? `<form method="post" action="/admin/kill"><input type="hidden" name="on" value="0"><button class="btn">Turn the AI back on</button></form>`
       : confirmForm("/admin/kill", "Turn the AI off everywhere", "Every lodge stops using the AI straight away: calls ring the owners or become messages, until you turn it back on.", {
@@ -272,9 +276,15 @@ adminRoutes.get("/admin/usage.csv", (c) => {
 // ── Server settings ────────────────────────────────────────────────────────────────
 adminRoutes.get("/admin/settings", (c) => {
   const pb = prices();
-  const src = (key: string, env: string) => (getSetting(key) !== null ? "set here" : process.env[env] ? `from ${env}` : "default");
+  const src = (key: string, env: string) =>
+    ({ console: "Set by your operator console", panel: "Set here", env: `From ${env}`, default: "Default" })[settingSource(key, env)];
+  const link = consoleStatus;
+  const consoleNote = process.env.CONSOLE_URL
+    ? `<div class="banner">${link.lastOk ? `Connected to the operator console (last report ${ago(link.lastOk)}).` : "Not connected to the operator console yet."}${link.lastError ? ` Last error: ${h(link.lastError)}.` : ""} Values the console sets take priority over this page.</div>`
+    : "";
   const priceField = (label: string, name: string, v: number, hint = "") => field(label, input(name, v, 'type="number" min="0" step="any"'), hint);
   const body = `${pageHead("Server settings", "Limits no lodge can loosen, and the rates used to estimate AI costs.")}
+${consoleNote}
 <form method="post" action="/admin/settings" class="form stack spend-limits">
 ${panel(
   "Server limits",

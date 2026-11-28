@@ -20,6 +20,7 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 12 | [Deploy on Azure](12-deploy-azure.md) | Deploy to Azure button or one CLI command (ARM) | 7 min |
 | 13 | [Voice brains](13-voice-brains.md) | Gemini, OpenAI, ElevenLabs, Vapi or self-hosted; backups, Talk to it, comparison | 10 min |
 | 14 | [Cost controls](14-cost-controls.md) | Budgets, per-call and per-caller limits, alerts, kill switch, the Spend page | 6 min |
+| 15 | [Operator console](15-operator-console.md) | One sign-in for every install: health, spend, policy, kill switch | 8 min |
 
 ## The road to the finish line
 

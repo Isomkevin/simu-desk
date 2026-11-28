@@ -1,0 +1,39 @@
+# Simu Desk operator console + Caddy (automatic HTTPS). One console for all your installs.
+#
+#   cd deploy/console && cp .env.example .env && nano .env    # set CONSOLE_DOMAIN
+#   docker compose up -d --build
+#   docker compose logs console | grep "setup token"          # first run: open https://CONSOLE_DOMAIN/setup
+#
+# Runs on its own small server, or next to a Simu Desk install (see docs/15-operator-console.md).
+name: simu-desk-console
+
+services:
+  console:
+    build:
+      context: ../..
+      dockerfile: console/Dockerfile
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3100"
+      CONSOLE_SETUP_TOKEN: ${CONSOLE_SETUP_TOKEN:-}
+    volumes:
+      - console-data:/data
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      CONSOLE_DOMAIN: ${CONSOLE_DOMAIN:?set CONSOLE_DOMAIN in deploy/console/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    depends_on: [console]
+
+volumes:
+  console-data:
+  caddy-data:
+  caddy-config:
