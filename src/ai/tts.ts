@@ -13,7 +13,7 @@ mkdirSync(mediaDir, { recursive: true });
 const inflight = new Map<string, Promise<string | null>>();
 
 function keyFor(text: string): string {
-  return new Bun.CryptoHasher("sha1").update(`${config.ai.ttsModel}|${config.ai.ttsVoice}|${text}`).digest("hex").slice(0, 20);
+  return new Bun.CryptoHasher("sha1").update(`v2|${config.ai.ttsModel}|${config.ai.ttsVoice}|${text}`).digest("hex").slice(0, 20);
 }
 
 /** Returns the media file id (e.g. "ab12….wav") or null if TTS is unavailable. */
@@ -31,7 +31,8 @@ export async function synthesize(text: string): Promise<string | null> {
           contents: [
             {
               role: "user",
-              parts: [{ text: `Say warmly and naturally, like a friendly Kenyan hotel receptionist on the phone:\n${text}` }],
+              // Just the words: the current TTS models sometimes read a style instruction aloud ("Say warmly…").
+              parts: [{ text }],
             },
           ],
           generationConfig: {
