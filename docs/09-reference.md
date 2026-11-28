@@ -119,6 +119,7 @@
 |---|---|---|
 | `CALLBACK_DELAY_SECONDS` | `45` | Delay before ringing back a guest who hung up before speaking |
 | `CALLBACK_WINDOW_MINUTES` | `120` | At most one ring-back per guest in this window |
+| `CALL_HOURS` | `8-20` | Lodge-time hours when "Let the receptionist call" may ring guests; requests outside wait for the opening |
 
 Per-lodge settings live in the dashboard (**Receptionist → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
 

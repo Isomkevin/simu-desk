@@ -74,7 +74,7 @@ export class LiveSession {
 
   constructor(private opts: LiveSessionOptions) {
     this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime", callContext: opts.callContext };
-    calls.start(opts.sessionId, opts.property.id, opts.callerPhone, opts.provider, opts.mode, opts.greeting === "callback" ? "callback" : "inbound");
+    calls.start(opts.sessionId, opts.property.id, opts.callerPhone, opts.provider, opts.mode, opts.greeting === "callback" || opts.greeting === "outreach" ? "callback" : "inbound");
     calls.setMode(opts.sessionId, opts.mode);
     // Cost guardrails inside the call: length cap with a polite wrap-up, silent line, booking-step cap.
     // Simulated callers (comparison harness) send no audio, so they skip the silent-line check.

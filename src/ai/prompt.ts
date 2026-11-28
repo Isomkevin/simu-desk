@@ -15,7 +15,8 @@ function dateContext(): string {
   return lines.join("\n");
 }
 
-export type GreetingKind = "standard" | "forwarded" | "callback";
+/** callback = returning a missed call; outreach = a call the owner asked the receptionist to make. */
+export type GreetingKind = "standard" | "forwarded" | "callback" | "outreach";
 
 export function systemPrompt(property: Property, channel: Channel, callerPhone: string, callContext = ""): string {
   const rooms = roomTypes
@@ -79,6 +80,7 @@ ${dateContext()}`;
 
 export function greeting(property: Property, kind: GreetingKind = property.forwarding_enabled ? "forwarded" : "standard"): string {
   const owner = property.owner_name || "the owner";
+  if (kind === "outreach") return `Habari! Hii ni ${property.name}. Hello, this is ${property.name} calling. Is now a good time to talk?`;
   if (kind === "callback")
     return `Habari! Hii ni ${property.name}, tunarudisha simu yako. Hello, this is ${property.name} returning your call — sorry we missed you. How can I help?`;
   if (kind === "forwarded")

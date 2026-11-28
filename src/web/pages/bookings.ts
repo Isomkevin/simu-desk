@@ -8,6 +8,7 @@ import { escapeHtml as h, normalizePhone, prettyDate, today } from "../../lib/ut
 import { allBookings, bookingCalls, messagesForPhone } from "../data";
 import { current, go, kes, roomName, safeTo } from "../ctx";
 import { bookingForm, bookingRow, callRow, newBookingSheet, QUOTE_SCRIPT } from "../parts";
+import { agentCallButton } from "./agentcall";
 import { badge, bookingBadge, confirmForm, dialLink, dateLabel, empty, filterBar, href, icon, initials, layout, pageHead, panel, paymentBadge, phone, plural, sheet, sourceLabel, when } from "../ui";
 
 export function registerBookings(r: Hono) {
@@ -68,7 +69,8 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
       b.status === "held"
         ? `<form method="post" action="${href(`/dashboard/bookings/${b.id}/confirm`, p)}"><input type="hidden" name="_to" value="/dashboard/bookings/${b.id}"><button class="btn">${icon("check", 17)}Confirm booking</button></form>`
         : "";
-    const actions = `${primary}${active ? `<button class="btn btn-quiet" data-open="change">${icon("edit", 16)}Change dates or room</button>` : ""}${dialLink(b.guest_phone, "Call guest", "btn btn-quiet", 16)}${
+    const ac = agentCallButton(p, { phone: b.guest_phone, name: b.guest_name.split(" ")[0], bookingId: b.id, back: `/dashboard/bookings/${b.id}`, cls: "btn btn-quiet" });
+    const actions = `${primary}${active ? `<button class="btn btn-quiet" data-open="change">${icon("edit", 16)}Change dates or room</button>` : ""}${dialLink(b.guest_phone, "Call guest", "btn btn-quiet", 16)}${active ? ac.button : ""}${
       active ? `<button class="btn btn-quiet" data-open="sms">${icon("messages", 16)}Text guest</button>` : ""
     }`;
     const body = `<a class="back" href="${href("/dashboard/bookings", p)}">${icon("left", 16)}Bookings</a>
@@ -130,7 +132,8 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
           )
         : "") +
       QUOTE_SCRIPT;
-    return c.html(layout({ title: `${b.guest_name} · ${b.ref}`, p, active: "bookings", body, after, live: true }));
+    const afterAll = after + ac.sheet;
+    return c.html(layout({ title: `${b.guest_name} · ${b.ref}`, p, active: "bookings", body, after: afterAll, live: true }));
   });
 
   // Manual booking (walk-in, WhatsApp, owner-answered call).

@@ -18,6 +18,7 @@ import { registerConsole } from "./pages/console";
 import { registerIntegrations } from "./pages/integrations";
 import { registerVoice } from "./pages/voice";
 import { registerSpend } from "./pages/spend";
+import { registerAgentCall } from "./pages/agentcall";
 import { registerSettings } from "./pages/settings";
 import { registerForms } from "./pages/forms";
 
@@ -72,4 +73,5 @@ registerConsole(dashboardRoutes);
 registerIntegrations(dashboardRoutes);
 registerVoice(dashboardRoutes);
 registerSpend(dashboardRoutes);
+registerAgentCall(dashboardRoutes);
 registerSettings(dashboardRoutes);

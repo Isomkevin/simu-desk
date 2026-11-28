@@ -1,8 +1,8 @@
 // Missed calls: forwarding codes for the owner's own phone, and automatic ring-backs to guests whose call
 // was missed (hung up before speaking, dropped, or never connected to the agent).
-import { ringBackAllowed } from "./governance";
+import { budgetState, limitsFor, ringBackAllowed, server } from "./governance";
 import { config } from "./config";
-import { db, nowIso, type CallbackRecord, type Property } from "./db";
+import { db, nowIso, type Booking, type CallbackRecord, type Property } from "./db";
 import { calls, properties } from "./repo";
 import { sendSms } from "./channels/sms";
 import { log, normalizePhone } from "./lib/util";
@@ -102,9 +102,10 @@ export async function runDueCallbacks(): Promise<number> {
   for (const cb of due) {
     const p = properties.byId(cb.property_id);
     if (!p) continue;
-    // The guest already called back and talked to the desk → nothing to do.
+    // The guest already called back and talked to the desk → nothing to do (automatic ring-backs only;
+    // a call the owner asked for still goes ahead).
     const last = calls.lastForGuest(p.id, cb.guest_phone);
-    if (last && last.session_id !== cb.source_session_id && last.started_at >= cb.created_at && calls.guestSpoke(last)) {
+    if (cb.kind !== "agent" && last && last.session_id !== cb.source_session_id && last.started_at >= cb.created_at && calls.guestSpoke(last)) {
       callbackRepo.update(cb.id, { status: "cancelled", reason: `${cb.reason}; guest called again` });
       continue;
     }
@@ -113,7 +114,9 @@ export async function runDueCallbacks(): Promise<number> {
     if (!result.ok) {
       log.warn(`callback to ${cb.guest_phone} failed: ${result.message}`);
       callbackRepo.update(cb.id, { status: "failed", reason: `${cb.reason}; ${result.message}`.slice(0, 300) });
-      await missedCallSms(p, cb.guest_phone);
+      if (cb.kind === "agent") {
+        if (p.owner_phone) await sendSms(p.owner_phone, `Simu Desk: couldn't place your call to ${cb.guest_phone} (${result.message}). Please call them yourself.`, p.id, "owner-alert");
+      } else await missedCallSms(p, cb.guest_phone);
     }
   }
   return due.length;
@@ -154,16 +157,138 @@ export function markCallbackAnswered(clientRequestId: string, sessionId: string)
   return callbackRepo.byClientRequestId(clientRequestId);
 }
 
-/** AT reported the outbound callback ended. If it was never answered, text the guest instead. */
+/** AT reported the outbound callback ended. If it was never answered, try again (owner's calls) or text the guest. */
 export async function markCallbackEnded(clientRequestId: string) {
   const cb = callbackRepo.byClientRequestId(clientRequestId);
   if (!cb || cb.status !== "dialing") return;
-  callbackRepo.update(cb.id, { status: "no_answer" });
   const p = properties.byId(cb.property_id);
+  if (cb.kind === "agent") {
+    if (cb.attempts < AGENT_ATTEMPTS) {
+      const next = withinCallingHours(new Date(Date.now() + AGENT_RETRY_MINUTES * 60_000));
+      db.query("UPDATE callbacks SET status = 'scheduled', scheduled_for = ?, updated_at = ? WHERE id = ?").run(next.toISOString(), sqlNow(), cb.id);
+      log.info(`↩️  ${cb.guest_phone} didn't answer the receptionist; trying again at ${next.toISOString()}`);
+      return;
+    }
+    callbackRepo.update(cb.id, { status: "no_answer" });
+    if (!p) return;
+    await sendSms(
+      cb.guest_phone,
+      `${p.name}: we tried to call you${cb.purpose ? ` about ${AGENT_PURPOSES[cb.purpose as AgentPurpose]?.sms ?? "your enquiry"}` : ""}. Call us back on ${p.at_number || p.owner_phone} any time. Asante!`,
+      p.id,
+      "missed-call",
+    );
+    if (p.owner_phone) await sendSms(p.owner_phone, `Simu Desk: ${cb.guest_phone} didn't answer the receptionist (${cb.attempts} tries). They were sent an SMS.`, p.id, "owner-alert");
+    return;
+  }
+  callbackRepo.update(cb.id, { status: "no_answer" });
   if (p) await missedCallSms(p, cb.guest_phone);
 }
 
+// ── Calls the owner asks the receptionist to make ("Let the receptionist call") ──
+export type AgentPurpose = "finish_booking" | "answer_question" | "confirm_booking" | "other";
+export const AGENT_PURPOSES: Record<AgentPurpose, { label: string; brief: string; sms: string }> = {
+  finish_booking: {
+    label: "Finish their booking",
+    brief: "Help the guest finish the booking they started: confirm dates, guests and room, hold it, and send the M-Pesa deposit request.",
+    sms: "your booking",
+  },
+  answer_question: {
+    label: "Answer their question",
+    brief: "Follow up on what the guest asked about last time and answer it. Offer to book if they're interested.",
+    sms: "your enquiry",
+  },
+  confirm_booking: {
+    label: "Confirm their booking details",
+    brief: "Confirm the guest's booking: dates, number of guests, arrival time and whether the deposit is paid. Offer to resend the M-Pesa request if it isn't.",
+    sms: "your booking",
+  },
+  other: { label: "Something else", brief: "Follow the owner's note below.", sms: "your enquiry" },
+};
+const AGENT_ATTEMPTS = 2;
+const AGENT_RETRY_MINUTES = 15;
+const AGENT_PER_GUEST_PER_DAY = 3;
+
+/** Calling hours in the lodge's time zone, e.g. CALL_HOURS=8-20 (default). */
+function callingHours(): [number, number] {
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec((process.env.CALL_HOURS ?? "8-20").trim());
+  const a = m ? Number(m[1]) : 8;
+  const b = m ? Number(m[2]) : 20;
+  return a < b && b <= 24 ? [a, b] : [8, 20];
+}
+const localHour = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: config.timezone, hour: "2-digit", hour12: false }).format(d)) % 24;
+/** The same moment if it's inside calling hours, otherwise the next opening (on the hour). */
+export function withinCallingHours(d: Date): Date {
+  const [open, close] = callingHours();
+  let t = new Date(d);
+  for (let i = 0; i < 48 && !(localHour(t) >= open && localHour(t) < close); i++) {
+    t = new Date(t.getTime() + 3600_000);
+    t.setUTCMinutes(0, 0, 0);
+  }
+  return t;
+}
+
+export interface AgentCallRequest {
+  phone: string;
+  purpose: AgentPurpose;
+  note?: string;
+  when: "now" | "30m" | "morning";
+  sourceSessionId?: string;
+  bookingId?: number | null;
+}
+
+/** The owner asks the receptionist to call a guest. Checks the guardrails and schedules the call. */
+export function requestAgentCallback(p: Property, r: AgentCallRequest): { ok: true; cb: CallbackRecord; moved: boolean } | { ok: false; error: string } {
+  const phone = normalizePhone(r.phone);
+  if (!AGENT_PURPOSES[r.purpose]) return { ok: false, error: "Choose what the call is for." };
+  if (!isDialable(phone)) return { ok: false, error: "That number can't be called." };
+  if (phone === normalizePhone(p.owner_phone) || phone === normalizePhone(p.at_number)) return { ok: false, error: "That's the lodge's own number." };
+  if (!config.at.apiKey || !p.at_number) return { ok: false, error: "Simu Desk can't place calls yet: connect Africa's Talking and add your Simu Desk number first." };
+  if (!p.ai_enabled) return { ok: false, error: "The receptionist is switched off for this lodge." };
+  if (limitsFor(p).blocklist.some((b) => normalizePhone(b) === phone)) return { ok: false, error: "That number is on your blocked list." };
+  if (server.killSwitch()) return { ok: false, error: "The AI receptionist is paused right now, so it can't make calls." };
+  const b = budgetState(p);
+  if ((b.lodgeOver || b.serverOver) && limitsFor(p).overBudget !== "alert") return { ok: false, error: "Your AI allowance is used up, so the receptionist can't make calls. Call the guest yourself." };
+  const pending = db
+    .query<CallbackRecord, [number, string]>("SELECT * FROM callbacks WHERE property_id = ? AND guest_phone = ? AND status IN ('scheduled', 'dialing') ORDER BY id DESC LIMIT 1")
+    .get(p.id, phone);
+  if (pending) return { ok: false, error: "The receptionist is already going to call this guest. Cancel that call first to change it." };
+  const dayAgo = new Date(Date.now() - 86400e3).toISOString();
+  const recent = db.query<{ n: number }, [number, string, string]>("SELECT COUNT(*) AS n FROM callbacks WHERE property_id = ? AND guest_phone = ? AND kind = 'agent' AND created_at >= ?").get(p.id, phone, dayAgo)!.n;
+  if (recent >= AGENT_PER_GUEST_PER_DAY) return { ok: false, error: `The receptionist has already called this guest ${recent} times today. Let them rest, or call yourself.` };
+
+  let want = new Date();
+  if (r.when === "30m") want = new Date(Date.now() + 30 * 60_000);
+  if (r.when === "morning") {
+    const [open] = callingHours();
+    const tomorrow = new Date(Date.now() + 86400e3);
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: config.timezone }).format(tomorrow);
+    // 09:00 local tomorrow (or the opening hour if later)
+    const offsetProbe = new Date(`${day}T12:00:00Z`);
+    const localNoon = localHour(offsetProbe);
+    const offsetH = localNoon - 12;
+    want = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), Math.max(9, open) - offsetH, 0, 0));
+  }
+  const at = withinCallingHours(want);
+  const moved = at.getTime() - want.getTime() > 60_000;
+  const clientRequestId = `cb-${crypto.randomUUID()}`;
+  const note = (r.note ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  db.query(
+    `INSERT INTO callbacks (property_id, guest_phone, reason, status, client_request_id, source_session_id, scheduled_for, created_at, updated_at, kind, purpose, note, booking_id)
+     VALUES (?, ?, ?, 'scheduled', ?, ?, ?, ?, ?, 'agent', ?, ?, ?)`,
+  ).run(p.id, phone, `owner asked: ${AGENT_PURPOSES[r.purpose].label.toLowerCase()}`, clientRequestId, r.sourceSessionId ?? "", at.toISOString(), sqlNow(), sqlNow(), r.purpose, note, r.bookingId ?? null);
+  log.info(`📞 receptionist will call ${phone} at ${at.toISOString()} (${r.purpose})`);
+  return { ok: true, cb: callbackRepo.byClientRequestId(clientRequestId)!, moved };
+}
+
+export function cancelAgentCallback(propertyId: number, id: number): boolean {
+  return db.query("UPDATE callbacks SET status = 'cancelled', updated_at = ? WHERE id = ? AND property_id = ? AND status = 'scheduled'").run(sqlNow(), id, propertyId).changes > 0;
+}
+
+export const pendingAgentCallbacks = (propertyId: number) =>
+  db.query<CallbackRecord, [number]>("SELECT * FROM callbacks WHERE property_id = ? AND kind = 'agent' AND status IN ('scheduled', 'dialing') ORDER BY scheduled_for").all(propertyId);
+
 export function callContextForCallback(cb: CallbackRecord): string {
+  if (cb.kind === "agent") return agentCallContext(cb);
   const when = new Date(cb.created_at).toLocaleTimeString("en-GB", { timeZone: config.timezone, hour: "2-digit", minute: "2-digit" });
   return `This is an OUTBOUND call: you are returning a missed call this guest made to the lodge at ${when} (${cb.reason}). Open by saying you are calling back from the lodge because you missed their call, and ask how you can help.`;
 }
@@ -172,4 +297,23 @@ export function startCallbackWorker() {
   const t = setInterval(() => runDueCallbacks().catch((e) => log.error("callbacks", e)), 5_000);
   t.unref?.();
   return t;
+}
+
+/** What the receptionist is told when it places a call the owner asked for. */
+function agentCallContext(cb: CallbackRecord): string {
+  const purpose = AGENT_PURPOSES[cb.purpose as AgentPurpose] ?? AGENT_PURPOSES.other;
+  const last = cb.source_session_id ? calls.bySession(cb.source_session_id) : null;
+  const booking = cb.booking_id ? db.query<Booking, [number]>("SELECT * FROM bookings WHERE id = ?").get(cb.booking_id) : null;
+  const parts = [
+    "This is an OUTBOUND call: the lodge owner asked you to call this guest.",
+    "Open by greeting them, saying you're calling from the lodge, and checking it's a good time. If it isn't, offer to send the details by SMS and end the call politely.",
+    `Purpose: ${purpose.brief}`,
+  ];
+  if (cb.note) parts.push(`The owner's note (follow it, but never promise prices, discounts or terms beyond what it says and the lodge's normal rates): "${cb.note}"`);
+  if (last?.summary) parts.push(`Their last call: ${last.summary}`);
+  if (booking)
+    parts.push(
+      `Their booking ${booking.ref}: ${booking.guest_name}, ${booking.guests} guest(s), ${booking.check_in} to ${booking.check_out}, status ${booking.status}, deposit ${booking.payment_status}.`,
+    );
+  return parts.join(" ");
 }

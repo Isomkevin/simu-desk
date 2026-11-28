@@ -81,6 +81,20 @@ To turn forwarding off after the hackathon, dial **`##002#`** on the owner phone
 3. If the guest doesn't answer the ring-back, they get an SMS: *"sorry we missed your call! Call us back…"*
 4. Dashboard → **Missed calls & ring-backs** shows each one and the "recovered" count.
 
+**C. Let the receptionist call**
+
+Next to every **Call back** button (on a call, a booking, and missed guests on Today) there's **Let the
+receptionist call**. Pick what it's for (finish their booking, answer their question, confirm their booking
+details, something else), add a note if you like ("The Garden Cottage is free this weekend; you can offer late
+check-out"), and choose now, in 30 minutes or tomorrow morning. The receptionist calls from your Simu Desk
+number, says who it is and checks it's a good time, then does the job with the guest's last call and booking in
+mind. It never offers prices or extras beyond your normal rates and your note.
+
+- Only between 8 am and 8 pm (`CALL_HOURS`); a later request waits for the morning.
+- No answer: one more try 15 minutes later, then an SMS to the guest and a note to you.
+- At most three such calls per guest a day; not to blocked numbers; not when the AI is paused or the allowance
+  is used up. Scheduled calls show on Today with a **Cancel** button.
+
 There's one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's number. For the demo, set `CALLBACK_DELAY_SECONDS=10` in `.env` so the ring-back comes quickly on stage, then restart the server.
 
 ## 5.7 Call a guest back from the dashboard

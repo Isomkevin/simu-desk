@@ -126,6 +126,11 @@ export interface CallbackRecord {
   scheduled_for: string;
   updated_at: string;
   created_at: string;
+  /** "auto" = ring-back after a missed call; "agent" = the owner asked the receptionist to call. */
+  kind?: string;
+  purpose?: string;
+  note?: string;
+  booking_id?: number | null;
 }
 
 const SCHEMA = `
@@ -371,6 +376,11 @@ function migrate(db: Database) {
   addColumn("calls", "first_audio_ms", "INTEGER");
   addColumn("calls", "tool_calls", "INTEGER NOT NULL DEFAULT 0");
   addColumn("calls", "tool_errors", "INTEGER NOT NULL DEFAULT 0");
+  // Receptionist call-backs the owner asks for (src/callbacks.ts)
+  addColumn("callbacks", "kind", "TEXT NOT NULL DEFAULT 'auto'");
+  addColumn("callbacks", "purpose", "TEXT NOT NULL DEFAULT ''");
+  addColumn("callbacks", "note", "TEXT NOT NULL DEFAULT ''");
+  addColumn("callbacks", "booking_id", "INTEGER");
   // Cost governance (src/governance.ts)
   addColumn("properties", "budget_month_kes", "REAL NOT NULL DEFAULT 0");
   addColumn("properties", "budget_day_kes", "REAL NOT NULL DEFAULT 0");

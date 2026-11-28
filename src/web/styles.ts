@@ -311,6 +311,8 @@ details.more[open]>summary{margin-bottom:12px}
 .choice{border:0;margin:0;padding:0;display:grid;gap:8px}
 .choice-c{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-m);cursor:pointer;background:var(--surface)}
 .choice-c:has(input:checked){border-color:var(--forest);box-shadow:0 0 0 1px var(--forest)}
+.choice-row{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.choice legend{margin-bottom:6px}
 .choice-c input{width:auto;flex:none;margin:3px 0 0;accent-color:var(--forest);min-height:0}
 .choice-c>span{display:grid;gap:2px;text-align:left}
 .tabs.admin-tabs{grid-template-columns:repeat(3,1fr)}

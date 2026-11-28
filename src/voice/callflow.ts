@@ -65,7 +65,7 @@ function listen(provider: VoiceProvider, before: Action[] = []): Action[] {
 /** Warm the TTS cache for fixed phrases so the first call is snappy. */
 export async function prewarmVoice() {
   const phrases = [...FILLERS, "Press 1 to confirm, or 2 to change. Bonyeza 1 kuthibitisha, au 2 kubadilisha.", "Or just say yes to confirm. Unaweza pia kusema ndiyo."];
-  for (const p of properties.all()) phrases.push(greeting(p), greeting(p, "callback"));
+  for (const p of properties.all()) phrases.push(greeting(p), greeting(p, "callback"), greeting(p, "outreach"));
   await Promise.allSettled(phrases.map((p) => synthesize(p)));
 }
 
@@ -123,7 +123,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     if (callback) guestPhone = callback.guest_phone;
     // Forwarded from the owner's phone without the guest's caller ID: we only see the owner's number.
     else if (property.forwarding_enabled && property.owner_phone && guestPhone === property.owner_phone) guestPhone = "";
-    const greetingKind: GreetingKind = callback ? "callback" : property.forwarding_enabled ? "forwarded" : "standard";
+    const greetingKind: GreetingKind = callback ? (callback.kind === "agent" ? "outreach" : "callback") : property.forwarding_enabled ? "forwarded" : "standard";
     const callContext = callback ? callContextForCallback(callback) : undefined;
 
     // Cost guardrails: blocklist, calls per caller, simultaneous calls, budgets, kill switch.

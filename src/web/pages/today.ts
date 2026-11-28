@@ -6,6 +6,7 @@ import { escapeHtml as h, today } from "../../lib/util";
 import { allBookings, arrivals, callbackRepo, conflicts, departuresOn, failedDeposits, feedErrors, goLiveChecks, heldBookings, inHouse, needsFollowUp, type Attention } from "../data";
 import { current, go, kes, roomName } from "../ctx";
 import { bookingRow, callRow, closeSheets, keyBoard, newBookingSheet, QUOTE_SCRIPT } from "../parts";
+import { agentCallButton, pendingAgentCalls } from "./agentcall";
 import { badge, dateLabel, dialLink, empty, href, icon, initials, layout, panel, phone, plural, when } from "../ui";
 import { occupancy } from "../../booking";
 import { properties } from "../../repo";
@@ -45,6 +46,12 @@ export function registerToday(r: Hono) {
 
     // ── What needs the owner ──
     const items: Attention[] = [];
+    const agentSheets: string[] = [];
+    const agentBtn = (o: Parameters<typeof agentCallButton>[1]) => {
+      const x = agentCallButton(p, o);
+      agentSheets.push(x.sheet);
+      return x.button;
+    };
     const q = (path: string, extra = {}) => href(path, p, extra);
     if (!p.ai_enabled)
       items.push({
@@ -92,7 +99,7 @@ export function registerToday(r: Hono) {
         icon: "missed",
         title: `Missed guest: ${h(phone(cb.guest_phone))}`,
         text: `The receptionist rang back ${when(cb.updated_at)} but nobody answered. They were sent an SMS.`,
-        actions: dialLink(cb.guest_phone, "Call back"),
+        actions: dialLink(cb.guest_phone, "Call back") + agentBtn({ phone: cb.guest_phone, sessionId: cb.source_session_id, purpose: "answer_question", back: "/dashboard" }),
       });
     for (const call of recent.filter((x) => needsFollowUp(x.summary) && Date.now() - Date.parse(x.started_at) < 2 * 86_400_000).slice(0, 3))
       items.push({
@@ -100,8 +107,9 @@ export function registerToday(r: Hono) {
         icon: "calls",
         title: `Follow up with ${h(phone(call.caller))}`,
         text: h(call.summary),
-        actions: `${dialLink(call.caller, "Call")}<a class="btn btn-quiet btn-sm" href="${q(`/dashboard/calls/${call.id}`)}">Read the call</a>`,
+        actions: `${dialLink(call.caller, "Call")}${agentBtn({ phone: call.caller, sessionId: call.session_id, purpose: "answer_question", back: "/dashboard" })}<a class="btn btn-quiet btn-sm" href="${q(`/dashboard/calls/${call.id}`)}">Read the call</a>`,
       });
+    for (const x of pendingAgentCalls(p)) items.push({ tone: "info", icon: "calls", ...x });
     const setup = goLiveChecks(p).filter((x) => !x.done && !x.optional);
     if (setup.length)
       items.push({
@@ -210,7 +218,7 @@ export function registerToday(r: Hono) {
  )}
 </div>
 </div>`;
-    return c.html(layout({ title: "Today", p, active: "today", body, live: true, after: newBookingSheet(p) + closeSheets(p, t, "/dashboard") + QUOTE_SCRIPT }));
+    return c.html(layout({ title: "Today", p, active: "today", body, live: true, after: newBookingSheet(p) + closeSheets(p, t, "/dashboard") + agentSheets.join("") + QUOTE_SCRIPT }));
   });
 
   // Quick receptionist on/off (also used from the Receptionist page).

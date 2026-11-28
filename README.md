@@ -197,6 +197,12 @@ answers if the first can't. **Talk to it** tries any brain from the browser, and
 Bland, your own agent) can use the booking tools through `/api/tools/<lodge>` (OpenAPI). See
 [docs/13-voice-brains.md](docs/13-voice-brains.md).
 
+## Let the receptionist call
+
+Next to every **Call back** button the owner can have the AI make the call instead: pick the purpose
+(finish a booking, answer a question, confirm details), add a note, choose when. It calls from the lodge's
+number within calling hours, knows the guest's last call and booking, retries once, then texts the guest.
+
 ## Cost guardrails
 
 Every AI minute, AI reply, spoken clip, SMS and phone charge is metered per lodge and per call. The operator
