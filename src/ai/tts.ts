@@ -1,4 +1,5 @@
 // Gemini text-to-speech → 8 kHz telephone WAV files served from /media, cached by text.
+import { meterTts } from "../governance";
 import { mkdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { config } from "../config";
@@ -45,6 +46,7 @@ export async function synthesize(text: string): Promise<string | null> {
       const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType)?.[1] ?? 24000);
       const pcm = resample(bytesToInt16(b64ToBytes(part.inlineData.data)), rate, 8000);
       await Bun.write(path, pcm16ToWav(int16ToBytes(pcm), 8000));
+      meterTts(text.length); // cached phrases cost nothing after the first time
       return id;
     } catch (err) {
       log.warn("TTS failed, falling back to <Say>", String(err));

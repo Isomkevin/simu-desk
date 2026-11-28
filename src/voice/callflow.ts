@@ -21,7 +21,8 @@ import { log } from "../lib/util";
 import type { VoiceEvent, VoiceProvider } from "./inbound";
 import { cancelSipHandoff, expectSipCall, sipAddress, sipReady } from "./sip/ua";
 import { softphoneDialledNumber } from "./softphone";
-import { Dial, GetDigits, Play, Record, Redirect, Say, Speak, response, type Action } from "./xml";
+import { Dial, GetDigits, Play, Record, Redirect, Reject, Say, Speak, response, type Action } from "./xml";
+import { admitCall, enterUsage, limitsFor, meterTelco } from "../governance";
 
 const FILLERS = ["Mmh, sawa.", "Okay.", "Alright, sawa."];
 const MAX_SILENT_TURNS = 2;
@@ -77,6 +78,9 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     if (calls.bySession(sessionId)) {
       cancelSipHandoff(sessionId);
       calls.end(sessionId, { duration: ev.durationSeconds, cost: ev.cost });
+      const ended = calls.bySession(sessionId)!;
+      enterUsage({ propertyId: ended.property_id, sessionId });
+      meterTelco(ended.property_id, sessionId, ev.cost, ev.durationSeconds, ended.origin === "callback" ? "ring-back" : "voice");
       state.delete(sessionId);
       // Guest hung up before speaking / call never reached the agent → ring them back.
       handleCallEnded(sessionId, { durationSeconds: ev.durationSeconds });
@@ -110,6 +114,8 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     : properties.byNumber(ev.destination) ?? properties.byNumber(ev.caller) ?? properties.forNumber(ev.destination);
   if (!property) return response(Say("This number is not set up yet. Please try again later."));
   let guestPhone = property.at_number && property.at_number === ev.caller ? ev.destination : ev.caller;
+  // AI requests and voice clips made while handling this request are billed to this lodge and call.
+  enterUsage({ propertyId: property.id, sessionId });
 
   // ── New call ───────────────────────────────────────────────────
   if (!call) {
@@ -119,6 +125,27 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     else if (property.forwarding_enabled && property.owner_phone && guestPhone === property.owner_phone) guestPhone = "";
     const greetingKind: GreetingKind = callback ? "callback" : property.forwarding_enabled ? "forwarded" : "standard";
     const callContext = callback ? callContextForCallback(callback) : undefined;
+
+    // Cost guardrails: blocklist, calls per caller, simultaneous calls, budgets, kill switch.
+    const admission = admitCall(property, guestPhone, { ringBack: !!callback });
+    if (admission.decision !== "ai" && admission.decision !== "basic") {
+      call = calls.start(sessionId, property.id, guestPhone, ev.provider, "limited", callback ? "callback" : "inbound");
+      calls.appendLine(sessionId, "system", `Not answered by the AI: ${admission.reason}.`);
+      log.info(`🛑 ${sessionId}: ${admission.decision} (${admission.reason})`);
+      if (admission.decision === "reject") {
+        calls.setMode(sessionId, "blocked");
+        return response(Reject());
+      }
+      if (admission.decision === "forward") {
+        calls.setMode(sessionId, "forwarded");
+        return response(Dial(property.owner_phone, { callerId: property.at_number || undefined }));
+      }
+      calls.setMode(sessionId, "message");
+      // Tell the owner once per caller per day, so a repeat caller can't run up SMS charges either.
+      if (property.owner_phone && !/calls from this number today/.test(admission.reason))
+        await sendSms(property.owner_phone, `Simu Desk: call from ${guestPhone || "unknown number"} not answered by the AI (${admission.reason}). Please call back.`, property.id, "owner-alert");
+      return response(Say(`Thank you for calling ${property.name}. We can't take your call right now, but we'll get back to you shortly. Asante!`));
+    }
 
     call = calls.start(sessionId, property.id, guestPhone, ev.provider, "turn", callback ? "callback" : "inbound");
     log.info(`📞 ${ev.provider} ${callback ? "ring-back" : ev.direction.toLowerCase()} call ${sessionId}: guest ${guestPhone || "unknown"} ↔ ${property.name}`);
@@ -134,13 +161,14 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       calls.setMode(sessionId, "forwarded");
       return response(Dial(property.owner_phone, { callerId: property.at_number || undefined }));
     }
-    if (ev.provider === "africastalking" && sipReady() && hasBrain(property.id)) {
+    if (admission.decision === "basic") calls.appendLine(sessionId, "system", `Basic voice flow: ${admission.reason}.`);
+    if (admission.decision === "ai" && ev.provider === "africastalking" && sipReady() && hasBrain(property.id)) {
       // Full-duplex path: hand the call to Simu Desk's built-in SIP phone (the lodge's voice brain over RTP).
       calls.setMode(sessionId, "realtime-sip");
       expectSipCall({ sessionId, caller: guestPhone, propertyId: property.id, greeting: greetingKind, callContext });
       return response(Dial(sipAddress(), { callerId: property.at_number || undefined }));
     }
-    if (config.voice.sipAgent && ev.provider === "africastalking") {
+    if (admission.decision === "ai" && config.voice.sipAgent && ev.provider === "africastalking") {
       // Full-duplex path: hand the call to the realtime SIP agent (FreeSWITCH/Asterisk → /realtime).
       calls.setMode(sessionId, "realtime-sip");
       return response(Dial(config.voice.sipAgent, { callerId: property.at_number || undefined }));
@@ -204,7 +232,12 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     }
     s.silentTurns = 0;
     s.turns++;
-    if (s.turns > 40) return response(await speak("Let me have the owner call you back to finish this. Asante!"));
+    const maxMs = limitsFor(property).maxCallMinutes * 60000;
+    if (s.turns > 40 || Date.now() - Date.parse(call.started_at) > maxMs) {
+      calls.appendLine(sessionId, "system", "Call length limit reached.");
+      if (property.owner_phone) await sendSms(property.owner_phone, `Simu Desk: a call from ${call.caller || "unknown number"} reached its length limit. Please follow up.`, property.id, "owner-alert");
+      return response(await speak("We've been on the line a while, so the owner will call you back to finish this. Asante sana!"));
+    }
 
     const work = buildTurnResponse(ev.provider, session, { audio });
     if (config.voice.tts === "gemini" && config.ai.geminiApiKey) {

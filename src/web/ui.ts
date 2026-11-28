@@ -51,6 +51,7 @@ const ICONS: Record<string, string> = {
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
   keypad: '<circle cx="7" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="17" cy="6" r="1.2"/><circle cx="7" cy="11" r="1.2"/><circle cx="12" cy="11" r="1.2"/><circle cx="17" cy="11" r="1.2"/><circle cx="7" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/><circle cx="17" cy="16" r="1.2"/><circle cx="12" cy="21" r="1.2"/>',
+  spend: '<circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.2c-.5-.9-1.5-1.4-2.6-1.4-1.5 0-2.6.8-2.6 2s1.1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.2-.6-2.7-1.5M12 6.3v1.5m0 8.4v1.5"/>',
   mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
   up: '<path d="m6 14.5 6-6 6 6"/>',
   down: '<path d="m6 9.5 6 6 6-6"/>',
@@ -215,6 +216,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { key: "receptionist", href: "/dashboard/receptionist", label: "Receptionist", icon: "receptionist" },
       { key: "knowledge", href: "/dashboard/knowledge", label: "What it knows", icon: "knowledge" },
       { key: "console", href: "/dashboard/console", label: "Try it out", icon: "console" },
+      { key: "spend", href: "/dashboard/spend", label: "Spend", icon: "spend" },
     ],
   },
   {
@@ -676,6 +678,16 @@ details.more[open]>summary{margin-bottom:12px}
 .kind-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:8px}
 .kind-card{display:grid;gap:4px;align-content:start;text-align:left;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-m);background:var(--surface);font:inherit;color:var(--ink);cursor:pointer}
 .kind-card:hover,.kind-card:focus-visible{border-color:var(--ink2)}
+.banner{padding:12px 16px;border-radius:var(--r-m);margin-bottom:var(--s4);font-size:14px;border:1px solid var(--line)}
+.banner.bad{background:#FBEAE6;border-color:#EBB8AC;color:#7A2414}
+.spend-meter{display:grid;gap:6px;margin-bottom:14px}
+.spend-meter .row-t{display:flex;justify-content:space-between;gap:12px}
+.meter.warn i{background:var(--acacia)}.meter.bad i{background:#C2452D}
+.spark{display:flex;align-items:flex-end;gap:2px;height:72px;margin:8px 0 4px}
+.spark i{flex:1;min-width:3px;background:var(--forest);opacity:.8;border-radius:2px 2px 0 0}
+.tbl td.num,.tbl th.num{text-align:right;white-space:nowrap}
+.spend-limits .g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:720px){.spend-limits .g-3,.spend-limits .g-2{grid-template-columns:1fr}}
 .tbl-wrap{overflow-x:auto;margin-top:10px}
 .tbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .tbl th{text-align:left;font-weight:550;color:var(--ink2);padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}

@@ -24,6 +24,13 @@ export interface Property {
   ring_seconds: number;
   /** Ring back guests whose call was missed (hung up before speaking, dropped, or not connected). */
   auto_callback: number;
+  budget_month_kes?: number;
+  budget_day_kes?: number;
+  over_budget?: string;
+  max_call_minutes?: number;
+  max_calls_per_caller?: number;
+  max_concurrent?: number;
+  blocklist?: string;
   created_at: string;
 }
 
@@ -289,6 +296,29 @@ CREATE TABLE IF NOT EXISTS brain_runs (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS usage_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER,
+  session_id TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL,
+  item TEXT NOT NULL DEFAULT '',
+  quantity REAL NOT NULL DEFAULT 0,
+  unit TEXT NOT NULL DEFAULT '',
+  cost_kes REAL NOT NULL DEFAULT 0,
+  actual INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage_property ON usage_events(property_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_events(session_id);
+
+CREATE TABLE IF NOT EXISTS budget_alerts (
+  property_id INTEGER NOT NULL,
+  period TEXT NOT NULL,
+  threshold INTEGER NOT NULL,
+  sent_at TEXT NOT NULL,
+  PRIMARY KEY (property_id, period, threshold)
+);
+
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   property_id INTEGER,
@@ -335,6 +365,14 @@ function migrate(db: Database) {
   addColumn("calls", "first_audio_ms", "INTEGER");
   addColumn("calls", "tool_calls", "INTEGER NOT NULL DEFAULT 0");
   addColumn("calls", "tool_errors", "INTEGER NOT NULL DEFAULT 0");
+  // Cost governance (src/governance.ts)
+  addColumn("properties", "budget_month_kes", "REAL NOT NULL DEFAULT 0");
+  addColumn("properties", "budget_day_kes", "REAL NOT NULL DEFAULT 0");
+  addColumn("properties", "over_budget", "TEXT NOT NULL DEFAULT 'basic'");
+  addColumn("properties", "max_call_minutes", "INTEGER NOT NULL DEFAULT 10");
+  addColumn("properties", "max_calls_per_caller", "INTEGER NOT NULL DEFAULT 8");
+  addColumn("properties", "max_concurrent", "INTEGER NOT NULL DEFAULT 3");
+  addColumn("properties", "blocklist", "TEXT NOT NULL DEFAULT ''");
 }
 
 // `bun test` sets NODE_ENV=test: always use an in-memory database there.

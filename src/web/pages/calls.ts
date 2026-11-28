@@ -1,4 +1,5 @@
 // Calls: what the receptionist handled, with outcomes, and the full conversation for each call.
+import { callCost } from "../../governance";
 import type { Hono } from "hono";
 import { calls } from "../../repo";
 import { db, type CallRecord } from "../../db";
@@ -80,7 +81,10 @@ ${all.length ? filterBar("clist", "Search number or what was said", chips.filter
       .all(p.id, call.caller, call.id);
     const title = call.provider === "web-console" ? "Test chat" : call.origin === "callback" ? `Ring-back to ${phone(call.caller)}` : `Call from ${phone(call.caller)}`;
     const body = `<a class="back" href="${href("/dashboard/calls", p, { scope: call.provider === "web-console" ? "tests" : undefined })}">${icon("left", 16)}Calls</a>
-<div class="ph"><div><h1>${h(title)}</h1><p class="ph-sub">${when(call.started_at)}${call.duration_seconds ? `, ${duration(call.duration_seconds)}` : ""} ${outcomeBadge(o)}</p></div>
+<div class="ph"><div><h1>${h(title)}</h1><p class="ph-sub">${when(call.started_at)}${call.duration_seconds ? `, ${duration(call.duration_seconds)}` : ""}${(() => {
+      const cost = callCost(call.session_id);
+      return cost > 0 ? `, cost KES ${cost < 100 ? cost.toFixed(2) : Math.round(cost)}` : "";
+    })()} ${outcomeBadge(o)}</p></div>
 <div class="ph-actions">${call.caller && call.provider !== "web-console" ? dialLink(call.caller, "Call back", "btn", 16) : ""}${b ? `<a class="btn btn-quiet" href="${href(`/dashboard/bookings/${b.id}`, p)}">${icon("bookings", 16)}Open booking</a>` : ""}</div></div>
 <div class="grid g-main">
  <section class="panel"><header class="panel-h"><h2>Conversation</h2>${

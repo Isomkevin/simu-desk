@@ -152,6 +152,9 @@ test("OpenAI Realtime: session.update with tools, greeting, tool round-trip, goo
   expect(r.row.tool_calls).toBe(2);
   expect(r.row.tool_errors).toBe(0);
   expect(r.row.first_audio_ms).toBeGreaterThanOrEqual(0);
+  const usage = dbm.db.query<any, []>("SELECT * FROM usage_events WHERE session_id = 'eng-openai' AND category = 'ai_voice'").get();
+  expect(usage.item).toBe("openai");
+  expect(usage.cost_kes).toBeGreaterThan(0);
 }, 10000);
 
 test("ElevenLabs Agents: signed URL, prompt override, client tools, ping/pong, hang-up", async () => {

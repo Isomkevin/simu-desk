@@ -18,6 +18,7 @@ import { sendOwnerCallSummary } from "../../flows";
 import { summarizeCall } from "../../ai/agent";
 import { log } from "../../lib/util";
 import { toJsonSchema } from "../engines/types";
+import { meter, meterVoiceMinutes, prices } from "../../governance";
 import { voiceConnections, type Brain } from "../brains";
 import type { Property } from "../../db";
 
@@ -137,6 +138,7 @@ function settle(b: Bridge) {
   if (b.reported) return;
   b.reported = true;
   bridges.delete(b.sessionId);
+  meterVoiceMinutes(b.propertyId, b.sessionId, "vapi", (Date.now() - b.startedAt) / 1000); // no report from Vapi: estimate
   handleCallEnded(b.sessionId, { afterHandoff: true });
   sendOwnerCallSummary(b.sessionId, summarizeCall).catch((e) => log.error("owner summary", e));
 }
@@ -259,6 +261,12 @@ export async function handleVapiMessage(property: Property, body: any): Promise<
       const sessionId = bridge?.sessionId;
       if (!sessionId) return { ok: true };
       for (const line of reportLines(msg)) calls.appendLine(sessionId, line.role, line.text);
+      // Vapi reports what the call cost (USD); otherwise estimate from the length.
+      const usdCost = Number(msg.cost ?? msg.call?.cost);
+      const secs = Number(msg.durationSeconds ?? msg.call?.durationSeconds ?? (bridge ? (Date.now() - bridge.startedAt) / 1000 : 0));
+      if (Number.isFinite(usdCost) && usdCost > 0)
+        meter({ propertyId: property.id, sessionId, category: "ai_voice", item: "vapi", quantity: Math.round(secs), unit: "seconds", costKes: usdCost * prices().usdToKes, actual: true });
+      else meterVoiceMinutes(property.id, sessionId, "vapi", secs);
       const summary = String(msg.summary ?? msg.analysis?.summary ?? "").trim();
       if (bridge && !bridge.reported) {
         bridge.reported = true;

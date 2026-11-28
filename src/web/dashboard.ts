@@ -17,6 +17,7 @@ import { registerReceptionist } from "./pages/receptionist";
 import { registerConsole } from "./pages/console";
 import { registerIntegrations } from "./pages/integrations";
 import { registerVoice } from "./pages/voice";
+import { registerSpend } from "./pages/spend";
 import { registerSettings } from "./pages/settings";
 import { registerForms } from "./pages/forms";
 
@@ -70,4 +71,5 @@ registerReceptionist(dashboardRoutes);
 registerConsole(dashboardRoutes);
 registerIntegrations(dashboardRoutes);
 registerVoice(dashboardRoutes);
+registerSpend(dashboardRoutes);
 registerSettings(dashboardRoutes);

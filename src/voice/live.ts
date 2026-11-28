@@ -15,6 +15,7 @@ import { sendSms } from "../channels/sms";
 import { handleCallEnded } from "../callbacks";
 import { log } from "../lib/util";
 import { createEngine, resolveBrains, type Brain } from "./brains";
+import { CallGuard, limitsFor, meterVoiceMinutes, withUsage } from "../governance";
 import type { EngineHandlers, EngineSetup, ToolCall, VoiceEngine } from "./engines/types";
 
 export { GEMINI_IN_RATE, GEMINI_OUT_RATE } from "./engines/gemini";
@@ -68,11 +69,28 @@ export class LiveSession {
   private toolErrors = 0;
   private engineLabel = "";
   private failures: string[] = [];
+  private readyAt = 0;
+  private guard: CallGuard;
 
   constructor(private opts: LiveSessionOptions) {
     this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime", callContext: opts.callContext };
     calls.start(opts.sessionId, opts.property.id, opts.callerPhone, opts.provider, opts.mode, opts.greeting === "callback" ? "callback" : "inbound");
     calls.setMode(opts.sessionId, opts.mode);
+    // Cost guardrails inside the call: length cap with a polite wrap-up, silent line, booking-step cap.
+    // Simulated callers (comparison harness) send no audio, so they skip the silent-line check.
+    this.guard = new CallGuard(
+      limitsFor(opts.property),
+      {
+        note: (t) => this.pushNote(t),
+        hangup: (why) => {
+          log.info(`realtime: ending ${opts.sessionId}: ${why}`);
+          calls.appendLine(opts.sessionId, "system", `Call ended by Simu Desk: ${why}.`);
+          this.opts.sink.hangup();
+          this.close();
+        },
+      },
+      { idle: opts.provider !== "brain-test" },
+    );
   }
 
   /** Which brain is (or was) answering, e.g. "OpenAI Realtime (gpt-realtime)". */
@@ -82,6 +100,7 @@ export class LiveSession {
 
   start() {
     this.startedAt = Date.now();
+    this.guard.start();
     log.info(`🎙️ realtime ${this.opts.mode} call ${this.opts.sessionId} from ${this.opts.callerPhone} → ${this.opts.property.name}`);
     (this.opts.brains ? Promise.resolve(this.opts.brains) : resolveBrains(this.opts.property.id))
       .then((brains) => {
@@ -152,6 +171,7 @@ export class LiveSession {
         if (!mine()) return;
         if (this.connectTimer) clearTimeout(this.connectTimer);
         this.ready = true;
+        this.readyAt = Date.now();
         this.engineLabel = engine.label;
         if (this.brainIndex > 0) calls.appendLine(this.ctx.sessionId, "system", `Answered by backup brain ${engine.label} (${this.failures.join("; ")})`);
         this.emit("ready", engine.label);
@@ -162,11 +182,13 @@ export class LiveSession {
       onAudio: (pcm, rate) => {
         if (!mine()) return;
         if (this.firstAudioMs === null) this.firstAudioMs = Date.now() - this.startedAt;
+        this.guard.agentSpoke();
         this.opts.sink.play(pcm, rate);
       },
       onInterrupted: () => mine() && this.opts.sink.clear(),
       onTranscript: (role, text) => {
         if (!mine()) return;
+        if (role === "guest") this.guard.activity();
         if (role === "guest") this.guestText += text;
         else this.agentText += text;
       },
@@ -197,7 +219,8 @@ export class LiveSession {
     for (const fc of list) {
       ctx.action = undefined;
       this.toolCalls++;
-      let result = await executeTool(fc.name, fc.args as Record<string, any>, ctx);
+      const limited = this.guard.toolAllowed();
+      let result = limited ?? (await executeTool(fc.name, fc.args as Record<string, any>, ctx));
       if (typeof result.error === "string") this.toolErrors++;
       const action = ctx.action as AgentContext["action"];
       if (action?.type === "transfer") {
@@ -216,6 +239,7 @@ export class LiveSession {
   /** Caller audio at any sample rate. Held (up to 3 s) until a brain is ready. */
   pushAudio(pcm: Int16Array, rate: number) {
     if (this.closed) return;
+    this.guard.heard(pcm);
     if (this.ready && this.engine) return this.engine.sendAudio(pcm, rate);
     this.buffered.push({ pcm, rate });
     this.bufferedMs += (pcm.length / rate) * 1000;
@@ -259,6 +283,7 @@ export class LiveSession {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.guard.stop();
     if (this.connectTimer) clearTimeout(this.connectTimer);
     this.flushTranscript();
     try {
@@ -267,10 +292,13 @@ export class LiveSession {
     const id = this.ctx.sessionId;
     calls.setEngineStats(id, { engine: this.engineLabel, firstAudioMs: this.firstAudioMs, toolCalls: this.toolCalls, toolErrors: this.toolErrors });
     calls.end(id, {});
+    const brain = this.brains[this.brainIndex];
+    if (this.readyAt && brain) meterVoiceMinutes(this.ctx.property.id, id, brain.kind, (Date.now() - this.readyAt) / 1000, !!this.opts.test);
     this.emit("ended", "Call ended");
     if (this.opts.test) return;
     handleCallEnded(id);
-    sendOwnerCallSummary(id, summarizeCall).catch((e) => log.error("owner summary", e));
+    const usage = { propertyId: this.ctx.property.id, sessionId: id };
+    sendOwnerCallSummary(id, (sid) => withUsage(usage, () => summarizeCall(sid))).catch((e) => log.error("owner summary", e));
   }
 }
 

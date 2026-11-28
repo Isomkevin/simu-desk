@@ -1,4 +1,5 @@
 // Minimal Gemini REST client (no SDK, so the Docker image stays small).
+import { meterTextTokens } from "../governance";
 import { config } from "../config";
 
 export interface GeminiPart {
@@ -30,6 +31,7 @@ export interface GenerateRequest {
 
 export interface GenerateResponse {
   candidates?: { content?: GeminiContent; finishReason?: string }[];
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   promptFeedback?: unknown;
   error?: { message: string };
 }
@@ -68,6 +70,10 @@ export async function generateContent(model: string, body: GenerateRequest, opts
         }
         throw new GeminiError(msg, res.status);
       }
+      // Text requests are metered by tokens; speech (TTS) by characters, in tts.ts.
+      const u = json.usageMetadata;
+      if (u && !(body as any).generationConfig?.responseModalities?.includes("AUDIO"))
+        meterTextTokens(model, u.promptTokenCount ?? 0, (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0));
       return json;
     } catch (err) {
       lastErr = err;

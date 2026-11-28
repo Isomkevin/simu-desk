@@ -1,5 +1,6 @@
 // Missed calls: forwarding codes for the owner's own phone, and automatic ring-backs to guests whose call
 // was missed (hung up before speaking, dropped, or never connected to the agent).
+import { ringBackAllowed } from "./governance";
 import { config } from "./config";
 import { db, nowIso, type CallbackRecord, type Property } from "./db";
 import { calls, properties } from "./repo";
@@ -52,6 +53,8 @@ export function handleCallEnded(sessionId: string, info: { durationSeconds?: num
   // A call handed to another platform (Vapi) gets its transcript later, in that platform's report:
   // decide about a ring-back only once the report is in (or we gave up waiting for it).
   if (call.mode.startsWith("handoff") && !info.afterHandoff) return null;
+  // Calls the cost guardrails turned away (blocked, over budget, too many calls) never get an automatic ring-back.
+  if (["blocked", "message", "forwarded", "limited"].includes(call.mode)) return null;
   if (calls.guestSpoke(call)) return null;
   const reason =
     (call.mode === "realtime-sip" || call.mode.startsWith("handoff")) && !calls.transcript(call).some((l) => l.role === "agent")
@@ -67,6 +70,12 @@ export function scheduleCallback(propertyId: number, guestPhone: string, reason:
   const phone = normalizePhone(guestPhone);
   if (!p || !p.auto_callback || !isDialable(phone)) return null;
   if (phone === normalizePhone(p.owner_phone) || phone === normalizePhone(p.at_number)) return null;
+  // Each ring-back is an outbound call we pay for: one per number per day, none once the AI budget is used up.
+  const allowed = ringBackAllowed(p, phone);
+  if (!allowed.ok) {
+    log.info(`↩️  not ringing back ${phone}: ${allowed.reason}`);
+    return null;
+  }
   // One ring-back per guest per window, so nobody gets spammed.
   const since = new Date(Date.now() - config.callbacks.windowMinutes * 60_000).toISOString();
   const recent = db

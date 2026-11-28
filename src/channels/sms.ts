@@ -2,10 +2,13 @@
 import { config } from "../config";
 import { db, nowIso, type MessageRecord } from "../db";
 import { log, normalizePhone } from "../lib/util";
+import { meterSms, setAlertSender } from "../governance";
 
 const smsUrl = () =>
   config.at.smsUrl ||
   (config.at.sandbox ? "https://api.sandbox.africastalking.com/version1/messaging" : "https://api.africastalking.com/version1/messaging");
+
+setAlertSender((to, body, propertyId) => sendSms(to, body, propertyId, "budget-alert"));
 
 export async function sendSms(to: string, message: string, propertyId: number | null = null, kind = "sms"): Promise<MessageRecord> {
   const phone = normalizePhone(to);
@@ -38,6 +41,7 @@ export async function sendSms(to: string, message: string, propertyId: number | 
     log.info(`SMS (dry-run, no AT_API_KEY) to ${phone}: ${message}`);
   }
   db.query("UPDATE messages SET status = ?, provider_ref = ? WHERE id = ?").run(status, String(ref), id);
+  if (status !== "no-recipient" && !/^error/.test(status)) meterSms(propertyId, message, kind);
   return db.query<MessageRecord, [number]>("SELECT * FROM messages WHERE id = ?").get(id)!;
 }
 

@@ -77,6 +77,16 @@
 | `VOICE_CONNECT_TIMEOUT_MS` | `8000` | Time a brain gets to answer before the next one takes the call |
 | `SECRET_KEY` | generated (`data/.secret-key`) | Encrypts the brain keys lodges store in the database. Keep it, or owners must paste keys again |
 
+**Cost guardrails** ([guide 14](14-cost-controls.md))
+
+| Variable | Default | Description |
+|---|---|---|
+| `AI_KILL_SWITCH` | off | `1` stops all AI calls on the server: calls ring the owner or become messages |
+| `SERVER_BUDGET_MONTH_KES` | none | Total monthly AI spend for every lodge on this server |
+| `MAX_CALL_MINUTES_CEILING` | `20` | No lodge can allow longer calls |
+| `MAX_TOOL_CALLS_PER_CALL` | `30` | Booking steps allowed in one call |
+| `COST_PRICES` | built-in estimates | JSON with your real AI rates (partial is fine) |
+
 **Built-in SIP phone (realtime)**
 
 | Variable | Default | Description |
