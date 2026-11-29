@@ -56,7 +56,7 @@ describe("contact details", () => {
 
   test("the company name is shown on the site", () => {
     expect(index).toContain("LESOM Dynamics Company Limited");
-    expect(index).toContain("&copy; 2026 LESOM Dynamics Company Limited");
+    expect(index).toContain("&copy; 2026 LESOM Dynamics Venture Studio");
   });
 
   test("the Marketplace listing gives the same support email", () => {
