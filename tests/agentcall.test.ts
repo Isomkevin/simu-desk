@@ -181,3 +181,56 @@ test("dashboard: button on the call page, schedule from the sheet, see it on Tod
   });
   expect(evil.headers.get("location")).toStartWith("/dashboard");
 });
+
+test("Receptionist calls page: see what's coming, change it, call now, cancel, and clear the history", async () => {
+  const auth = { Authorization: "Basic " + btoa(`owner:${config.dashboardPassword}`) };
+  const P = `?p=${lodge().slug}`;
+  const form = (path: string, fields: Record<string, string>) =>
+    app.request(path + P, { method: "POST", headers: { ...auth, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
+  const flash = (r: Response) => decodeURIComponent((r.headers.get("location") ?? "").replace(/\+/g, " "));
+
+  // Empty page
+  let page = await (await app.request(`/dashboard/receptionist-calls${P}`, { headers: auth })).text();
+  expect(page).toContain("Nothing scheduled");
+  expect(page).toContain("New call");
+
+  // New call at a chosen local time (tomorrow 15:30 Nairobi)
+  const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date(Date.now() + 86400e3));
+  let r = await form("/dashboard/agent-call", { phone: "0712 345 678", purpose: "answer_question", note: "Ask about the safari add-on", when: "at", at: `${tomorrow}T15:30`, back: "/dashboard/receptionist-calls" });
+  expect(flash(r)).toContain("The receptionist will call");
+  const cb = db.query<any, []>("SELECT * FROM callbacks WHERE kind = 'agent'").get();
+  expect(new Date(cb.scheduled_for).toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit" })).toBe("15:30");
+  r = await form("/dashboard/agent-call", { phone: "+254733111222", purpose: "other", when: "at", at: "2020-01-01T10:00", back: "/dashboard/receptionist-calls" });
+  expect(flash(r)).toContain("already passed");
+
+  page = await (await app.request(`/dashboard/receptionist-calls${P}`, { headers: auth })).text();
+  expect(page).toContain("Ask about the safari add-on");
+  expect(page).toContain("Change the call to");
+
+  // Change purpose, note and time
+  r = await form(`/dashboard/receptionist-calls/${cb.id}`, { purpose: "finish_booking", note: "Offer the Lake View cottage", when: "at", at: `${tomorrow}T10:15` });
+  expect(flash(r)).toContain("Saved");
+  let row = db.query<any, [number]>("SELECT * FROM callbacks WHERE id = ?").get(cb.id);
+  expect(row.purpose).toBe("finish_booking");
+  expect(row.note).toBe("Offer the Lake View cottage");
+  expect(new Date(row.scheduled_for).toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit" })).toBe("10:15");
+
+  // Call now keeps the note
+  r = await form(`/dashboard/receptionist-calls/${cb.id}`, { when: "now", only_time: "1" });
+  row = db.query<any, [number]>("SELECT * FROM callbacks WHERE id = ?").get(cb.id);
+  expect(Date.parse(row.scheduled_for)).toBeLessThanOrEqual(Date.now() + 1000);
+  expect(row.note).toBe("Offer the Lake View cottage");
+
+  // A pending call can't be removed, only cancelled; then it moves to Done and can be removed
+  r = await form(`/dashboard/receptionist-calls/${cb.id}/delete`, {});
+  expect(flash(r)).toContain("Cancel the call before removing it");
+  await form(`/dashboard/agent-call/${cb.id}/cancel`, { back: "/dashboard/receptionist-calls" });
+  page = await (await app.request(`/dashboard/receptionist-calls${P}`, { headers: auth })).text();
+  expect(page).toContain("Cancelled");
+  // A started call can't be changed
+  r = await form(`/dashboard/receptionist-calls/${cb.id}`, { when: "now", only_time: "1" });
+  expect(flash(r)).toContain("can't be changed");
+  r = await form(`/dashboard/receptionist-calls/${cb.id}/delete`, {});
+  expect(flash(r)).toContain("Removed");
+  expect(db.query<any, [number]>("SELECT * FROM callbacks WHERE id = ?").get(cb.id)).toBeNull();
+});

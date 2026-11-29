@@ -231,7 +231,9 @@ export interface AgentCallRequest {
   phone: string;
   purpose: AgentPurpose;
   note?: string;
-  when: "now" | "30m" | "morning";
+  when: "now" | "30m" | "morning" | "at";
+  /** With when "at": local date-time in the lodge's time zone, e.g. "2026-12-01T14:30". */
+  at?: string;
   sourceSessionId?: string;
   bookingId?: number | null;
 }
@@ -267,6 +269,13 @@ export function requestAgentCallback(p: Property, r: AgentCallRequest): { ok: tr
     const localNoon = localHour(offsetProbe);
     const offsetH = localNoon - 12;
     want = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), Math.max(9, open) - offsetH, 0, 0));
+  }
+  if (r.when === "at") {
+    const t = localToUtc(r.at ?? "");
+    if (!t) return { ok: false, error: "Choose a date and time for the call." };
+    if (t.getTime() < Date.now() - 60_000) return { ok: false, error: "That time has already passed." };
+    if (t.getTime() > Date.now() + 14 * 86400e3) return { ok: false, error: "Choose a time within the next two weeks." };
+    want = t;
   }
   const at = withinCallingHours(want);
   const moved = at.getTime() - want.getTime() > 60_000;
@@ -317,3 +326,76 @@ function agentCallContext(cb: CallbackRecord): string {
     );
   return parts.join(" ");
 }
+
+/** "2026-12-01T14:30" in the lodge's time zone → a UTC Date (null if it isn't a date-time). */
+export function localToUtc(local: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local.trim());
+  if (!m) return null;
+  const asUtc = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!);
+  // Offset of the lodge's zone at that moment (two passes cover DST edges in zones that have them).
+  let t = asUtc;
+  for (let i = 0; i < 2; i++) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-CA", { timeZone: config.timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+        .formatToParts(new Date(t))
+        .map((x) => [x.type, x.value]),
+    );
+    const shown = Date.UTC(+parts.year!, +parts.month! - 1, +parts.day!, +parts.hour! % 24, +parts.minute!);
+    t = asUtc - (shown - t);
+  }
+  return new Date(t);
+}
+
+/** UTC ISO → "2026-12-01T14:30" in the lodge's time zone (for <input type="datetime-local">). */
+export function utcToLocalInput(iso: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: config.timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+      .formatToParts(new Date(iso))
+      .map((x) => [x.type, x.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${String(+parts.hour! % 24).padStart(2, "0")}:${parts.minute}`;
+}
+
+export const agentCallById = (propertyId: number, id: number) =>
+  db.query<CallbackRecord, [number, number]>("SELECT * FROM callbacks WHERE id = ? AND property_id = ? AND kind = 'agent'").get(id, propertyId) ?? null;
+
+/** Change a call that hasn't started yet: purpose, note, time (or "now"). */
+export function updateAgentCallback(
+  propertyId: number,
+  id: number,
+  u: { purpose?: AgentPurpose; note?: string; when?: "now" | "at"; at?: string },
+): { ok: true; cb: CallbackRecord; moved: boolean } | { ok: false; error: string } {
+  const cb = agentCallById(propertyId, id);
+  if (!cb) return { ok: false, error: "That call no longer exists." };
+  if (cb.status !== "scheduled") return { ok: false, error: "That call has already started or finished, so it can't be changed." };
+  if (u.purpose && !AGENT_PURPOSES[u.purpose]) return { ok: false, error: "Choose what the call is for." };
+  let want = new Date(cb.scheduled_for);
+  if (u.when === "now") want = new Date();
+  if (u.when === "at") {
+    const t = localToUtc(u.at ?? "");
+    if (!t) return { ok: false, error: "Choose a date and time for the call." };
+    if (t.getTime() < Date.now() - 60_000) return { ok: false, error: "That time has already passed." };
+    if (t.getTime() > Date.now() + 14 * 86400e3) return { ok: false, error: "Choose a time within the next two weeks." };
+    want = t;
+  }
+  const at = withinCallingHours(want);
+  db.query("UPDATE callbacks SET purpose = ?, note = ?, scheduled_for = ?, reason = ?, updated_at = ? WHERE id = ? AND status = 'scheduled'").run(
+    u.purpose ?? cb.purpose ?? "other",
+    u.note === undefined ? (cb.note ?? "") : u.note.replace(/\s+/g, " ").trim().slice(0, 500),
+    at.toISOString(),
+    `owner asked: ${AGENT_PURPOSES[(u.purpose ?? cb.purpose) as AgentPurpose]?.label.toLowerCase() ?? "follow-up"}`,
+    sqlNow(),
+    id,
+  );
+  return { ok: true, cb: agentCallById(propertyId, id)!, moved: at.getTime() - want.getTime() > 60_000 };
+}
+
+/** Remove a finished or cancelled call from the list. Calls in progress or still to come must be cancelled first. */
+export function deleteAgentCallback(propertyId: number, id: number): boolean {
+  return db.query("DELETE FROM callbacks WHERE id = ? AND property_id = ? AND kind = 'agent' AND status NOT IN ('scheduled', 'dialing')").run(id, propertyId).changes > 0;
+}
+
+export const agentCallHistory = (propertyId: number, limit = 100) =>
+  db
+    .query<CallbackRecord, [number, number]>("SELECT * FROM callbacks WHERE property_id = ? AND kind = 'agent' AND status NOT IN ('scheduled', 'dialing') ORDER BY updated_at DESC, id DESC LIMIT ?")
+    .all(propertyId, limit);

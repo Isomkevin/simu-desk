@@ -93,7 +93,12 @@ mind. It never offers prices or extras beyond your normal rates and your note.
 - Only between 8 am and 8 pm (`CALL_HOURS`); a later request waits for the morning.
 - No answer: one more try 15 minutes later, then an SMS to the guest and a note to you.
 - At most three such calls per guest a day; not to blocked numbers; not when the AI is paused or the allowance
-  is used up. Scheduled calls show on Today with a **Cancel** button.
+  is used up.
+
+**Receptionist calls** (in the menu, under Calls) lists every call you've asked for: what's coming up, with
+**Change** (purpose, note, time), **Call now** and **Cancel**, and what's done, with the result (answered and
+booked, no answer, couldn't call, cancelled), a link to the call and its summary. Remove finished ones from the
+list with the bin. **New call** starts one for any number, and you can pick an exact time.
 
 There's one ring-back per guest every 2 hours, none if the guest has already called back and spoken, and never to the owner's number. For the demo, set `CALLBACK_DELAY_SECONDS=10` in `.env` so the ring-back comes quickly on stage, then restart the server.
 

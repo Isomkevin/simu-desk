@@ -311,6 +311,17 @@ details.more[open]>summary{margin-bottom:12px}
 .choice{border:0;margin:0;padding:0;display:grid;gap:8px}
 .choice-c{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-m);cursor:pointer;background:var(--surface)}
 .choice-c:has(input:checked){border-color:var(--forest);box-shadow:0 0 0 1px var(--forest)}
+.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2E9D5B;margin-right:6px;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+.ac-list{list-style:none;margin:0;padding:0}
+.ac-item{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px 18px;align-items:start;padding:14px 20px;border-top:1px solid var(--line)}
+.ac-item:first-child{border-top:0}
+.ac-when{display:grid;gap:2px;font-variant-numeric:tabular-nums}
+.ac-main p{margin:2px 0 0}
+.ac-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ac-actions form{display:contents}
+form:not(:has(input[name=when][value=at]:checked)) .ac-at{display:none}
+@media (max-width:720px){.ac-item{grid-template-columns:1fr}.ac-actions{justify-content:flex-start}}
 .choice-row{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .choice legend{margin-bottom:6px}
 .choice-c input{width:auto;flex:none;margin:3px 0 0;accent-color:var(--forest);min-height:0}
