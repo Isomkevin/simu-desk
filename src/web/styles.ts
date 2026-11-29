@@ -314,6 +314,7 @@ details.more[open]>summary{margin-bottom:12px}
 .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2E9D5B;margin-right:6px;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+.tab-n{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--forest);color:#fff;font-size:11px;font-weight:650;margin-left:4px;vertical-align:1px}
 .ac-list{list-style:none;margin:0;padding:0}
 .ac-item{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px 18px;align-items:start;padding:14px 20px;border-top:1px solid var(--line)}
 .ac-item:first-child{border-top:0}

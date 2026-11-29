@@ -95,7 +95,7 @@ mind. It never offers prices or extras beyond your normal rates and your note.
 - At most three such calls per guest a day; not to blocked numbers; not when the AI is paused or the allowance
   is used up.
 
-**Receptionist calls** (in the menu, under Calls) lists every call you've asked for: what's coming up, with
+The **Receptionist calls** tab on the **Calls** page lists every call you've asked for: what's coming up, with
 **Change** (purpose, note, time), **Call now** and **Cancel**, and what's done, with the result (answered and
 booked, no answer, couldn't call, cancelled), a link to the call and its summary. Remove finished ones from the
 list with the bin. **New call** starts one for any number, and you can pick an exact time.

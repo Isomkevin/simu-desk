@@ -208,7 +208,6 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { key: "bookings", href: "/dashboard/bookings", label: "Bookings", icon: "bookings" },
       { key: "calendar", href: "/dashboard/calendar", label: "Calendar", icon: "calendar" },
       { key: "calls", href: "/dashboard/calls", label: "Calls", icon: "calls" },
-      { key: "receptionist-calls", href: "/dashboard/receptionist-calls", label: "Receptionist calls", icon: "outcall" },
       { key: "messages", href: "/dashboard/messages", label: "Messages", icon: "messages" },
     ],
   },

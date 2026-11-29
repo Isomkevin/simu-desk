@@ -7,7 +7,8 @@ import { escapeHtml as h } from "../../lib/util";
 import { bookingForCall, callLanguage, callOutcome } from "../data";
 import { current, kes, roomName } from "../ctx";
 import { callRow, describeSystemLine, outcomeBadge, stayLine } from "../parts";
-import { agentCallButton } from "./agentcall";
+import { agentCallButton, outHref, receptionistCallsTab } from "./agentcall";
+import { pendingAgentCallbacks } from "../../callbacks";
 import { bookingBadge, dialLink, duration, empty, filterBar, href, icon, layout, pageHead, panel, paymentBadge, phone, when } from "../ui";
 
 const voiceLabel = (c: CallRecord) =>
@@ -23,7 +24,18 @@ export function registerCalls(r: Hono) {
   r.get("/dashboard/calls", (c) => {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
-    const tests = c.req.query("scope") === "tests";
+    const scope = c.req.query("scope") ?? "";
+    const tests = scope === "tests";
+    const pending = pendingAgentCallbacks(p.id).length;
+    const tabsFor = (on: string) =>
+      `<nav class="tabsbar"><a class="${on === "" ? "on" : ""}" href="${href("/dashboard/calls", p)}">Guest calls</a><a class="${on === "outgoing" ? "on" : ""}" href="${outHref(p)}">Receptionist calls${pending ? ` <span class="tab-n">${pending}</span>` : ""}</a><a class="${on === "tests" ? "on" : ""}" href="${href("/dashboard/calls", p, { scope: "tests" })}">Test chats</a></nav>`;
+    if (scope === "outgoing") {
+      const t = receptionistCallsTab(p);
+      const body = `${pageHead("Calls", "Every call the receptionist took or made, with what happened and what was said.", t.newButton)}
+${tabsFor("outgoing")}
+${t.body}`;
+      return c.html(layout({ title: "Receptionist calls", p, active: "calls", body, after: t.sheets, live: true }));
+    }
     const all = calls.recent(p.id, 300).filter((x) => (tests ? x.provider === "web-console" : x.provider !== "web-console"));
     const n = (o: string) => all.filter((x) => callOutcome(x) === o).length;
     const ringbacks = all.filter((x) => x.origin === "callback").length;
@@ -36,8 +48,8 @@ export function registerCalls(r: Hono) {
       ["callback", "Ring-backs", ringbacks],
       ["live", "On the line", n("live")],
     ];
-    const tabs = `<nav class="tabsbar"><a class="${tests ? "" : "on"}" href="${href("/dashboard/calls", p)}">Guest calls</a><a class="${tests ? "on" : ""}" href="${href("/dashboard/calls", p, { scope: "tests" })}">Test chats</a></nav>`;
-    const body = `${pageHead("Calls", "Every call the receptionist took, with what happened and what was said.")}
+    const tabs = tabsFor(tests ? "tests" : "");
+    const body = `${pageHead("Calls", "Every call the receptionist took or made, with what happened and what was said.")}
 ${tabs}
 ${all.length ? filterBar("clist", "Search number or what was said", chips.filter(([v, , k]) => !v || k > 0)) : ""}
 <section class="panel">${

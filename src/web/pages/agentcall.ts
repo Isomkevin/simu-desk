@@ -23,6 +23,9 @@ import { config } from "../../config";
 import { badge, empty, field, href, icon, input, layout, pageHead, panel, phone as prettyPhone, sheet } from "../ui";
 
 let seq = 0;
+/** Where the list lives: a tab on the Calls page. */
+export const OUT = "/dashboard/calls?scope=outgoing";
+export const outHref = (p: Property) => href("/dashboard/calls", p, { scope: "outgoing" });
 
 function callHoursLabel() {
   const m = /^(\d{1,2})-(\d{1,2})$/.exec((process.env.CALL_HOURS ?? "8-20").trim());
@@ -83,7 +86,7 @@ export function pendingAgentCalls(p: Property): { title: string; text: string; a
   return pendingAgentCallbacks(p.id).map((cb) => ({
     title: `Receptionist ${cb.status === "dialing" ? "is calling" : "will call"} ${h(guestName(p, cb.guest_phone) || prettyPhone(cb.guest_phone))}`,
     text: `${h(AGENT_PURPOSES[cb.purpose as AgentPurpose]?.label ?? "Follow-up")}${cb.status === "dialing" ? "" : `, ${h(timeLabel(cb.scheduled_for))}`}${cb.note ? `. Your note: “${h(cb.note.slice(0, 80))}${cb.note.length > 80 ? "…" : ""}”` : ""}`,
-    actions: `<a class="btn btn-quiet btn-sm" href="${href("/dashboard/receptionist-calls", p)}">${cb.status === "scheduled" ? "Change or cancel" : "See all"}</a>`,
+    actions: `<a class="btn btn-quiet btn-sm" href="${outHref(p)}">${cb.status === "scheduled" ? "Change or cancel" : "See all"}</a>`,
   }));
 }
 
@@ -118,7 +121,7 @@ ${rules(h(name))}
 }
 
 function newCallSheet(p: Property): string {
-  const body = `<form method="post" action="${href("/dashboard/agent-call", p)}" class="form">${hidden("back", "/dashboard/receptionist-calls")}
+  const body = `<form method="post" action="${href("/dashboard/agent-call", p)}" class="form">${hidden("back", OUT)}
 ${field("Guest's phone number", input("phone", "", 'type="tel" inputmode="tel" placeholder="0712 345 678" required autocomplete="off"'))}
 ${purposeChoices("answer_question")}
 ${noteField()}
@@ -128,10 +131,9 @@ ${rules("they")}
   return sheet("ac-new", "New receptionist call", body, { sub: "The receptionist calls from your Simu Desk number." });
 }
 
-export function registerAgentCall(r: Hono) {
-  r.get("/dashboard/receptionist-calls", (c) => {
-    const p = current(c);
-    if (!p) return c.redirect("/dashboard");
+
+/** Calls → Receptionist calls: what's coming up and what's done. */
+export function receptionistCallsTab(p: Property): { body: string; sheets: string; newButton: string } {
     const upcoming = pendingAgentCallbacks(p.id);
     const history = agentCallHistory(p.id, 100);
     const sheets: string[] = [newCallSheet(p)];
@@ -146,7 +148,7 @@ export function registerAgentCall(r: Hono) {
 <div class="ac-main"><div class="row-t">${who(p, cb.guest_phone)}</div><p class="small">${h(purpose)}${cb.note ? ` · <span class="muted">“${h(cb.note)}”</span>` : ""}</p>${cb.source_session_id ? `<p class="muted small">Asked from a call on ${h(timeLabel(cb.created_at.includes("T") ? cb.created_at : cb.created_at.replace(" ", "T") + "Z"))}</p>` : ""}</div>
 <div class="ac-actions">${
               cb.status === "scheduled"
-                ? `${e.button}<form method="post" action="${href(`/dashboard/receptionist-calls/${cb.id}`, p)}">${hidden("when", "now")}${hidden("only_time", "1")}<button class="btn btn-quiet btn-sm">${icon("calls", 14)}Call now</button></form><form method="post" action="${href(`/dashboard/agent-call/${cb.id}/cancel`, p)}">${hidden("back", "/dashboard/receptionist-calls")}<button class="btn btn-quiet btn-sm">Cancel</button></form>`
+                ? `${e.button}<form method="post" action="${href(`/dashboard/receptionist-calls/${cb.id}`, p)}">${hidden("when", "now")}${hidden("only_time", "1")}<button class="btn btn-quiet btn-sm">${icon("calls", 14)}Call now</button></form><form method="post" action="${href(`/dashboard/agent-call/${cb.id}/cancel`, p)}">${hidden("back", OUT)}<button class="btn btn-quiet btn-sm">Cancel</button></form>`
                 : `<span class="muted small">Can't be changed while it's ringing.</span>`
             }</div></li>`;
           })
@@ -164,12 +166,20 @@ export function registerAgentCall(r: Hono) {
       : `<div class="panel-b"><p class="muted small">Calls the receptionist has made for you will show here.</p></div>`;
 
     const answered = history.filter((x) => x.status === "answered").length;
-    const body = `${pageHead("Receptionist calls", "Calls you've asked the receptionist to make for you.", `<button type="button" class="btn" data-open="ac-new">${icon("plus", 16)}New call</button>`)}
+    const newButton = `<button type="button" class="btn" data-open="ac-new">${icon("plus", 16)}New call</button>`;
+    const body = `<p class="muted small" style="margin:0 0 12px">Calls you've asked the receptionist to make for you.</p>
 <div class="stack">
 ${panel(`Coming up${upcoming.length ? ` (${upcoming.length})` : ""}`, upRows, { flush: !!upcoming.length })}
 ${panel("Done", histRows, { flush: true, sub: history.length ? `${answered} of ${history.length} answered` : "" })}
 </div>`;
-    return c.html(layout({ title: "Receptionist calls", p, active: "receptionist-calls", body, after: sheets.join(""), live: true }));
+    return { body, sheets: sheets.join(""), newButton };
+}
+
+export function registerAgentCall(r: Hono) {
+  // The list now lives under Calls → Receptionist calls; keep the old address working.
+  r.get("/dashboard/receptionist-calls", (c) => {
+    const p = current(c);
+    return p ? c.redirect(outHref(p)) : c.redirect("/dashboard");
   });
 
   r.post("/dashboard/agent-call", async (c) => {
@@ -206,9 +216,9 @@ ${panel("Done", histRows, { flush: true, sub: history.length ? `${answered} of $
       ...(onlyTime ? {} : { purpose: String(f.purpose ?? "") as AgentPurpose, note: String(f.note ?? "") }),
       ...(when === "now" ? { when: "now" as const } : when === "at" ? { when: "at" as const, at: String(f.at ?? "") } : {}),
     });
-    if (!res.ok) return go(c, p, "/dashboard/receptionist-calls", { err: res.error });
+    if (!res.ok) return go(c, p, OUT, { err: res.error });
     const soon = Date.parse(res.cb.scheduled_for) - Date.now() < 90_000;
-    return go(c, p, "/dashboard/receptionist-calls", {
+    return go(c, p, OUT, {
       msg: soon ? "Calling in a moment." : `Saved. The call is on ${timeLabel(res.cb.scheduled_for)}${res.moved ? " (moved inside calling hours)" : ""}.`,
     });
   });
@@ -225,8 +235,8 @@ ${panel("Done", histRows, { flush: true, sub: history.length ? `${answered} of $
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
     const cb = agentCallById(p.id, Number(c.req.param("id")));
-    if (cb && (cb.status === "scheduled" || cb.status === "dialing")) return go(c, p, "/dashboard/receptionist-calls", { err: "Cancel the call before removing it." });
+    if (cb && (cb.status === "scheduled" || cb.status === "dialing")) return go(c, p, OUT, { err: "Cancel the call before removing it." });
     const ok = deleteAgentCallback(p.id, Number(c.req.param("id")));
-    return go(c, p, "/dashboard/receptionist-calls", ok ? { msg: "Removed from the list." } : {});
+    return go(c, p, OUT, ok ? { msg: "Removed from the list." } : {});
   });
 }
