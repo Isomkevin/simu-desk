@@ -7,6 +7,13 @@ import { forwardingCodes } from "../../callbacks";
 import { sipStatus } from "../../voice/sip/ua";
 import { current, hidden } from "../ctx";
 import { badge, field, href, icon, input, layout, pageHead, panel, phone, toggle } from "../ui";
+import { langSettings, orderedLanguages } from "../../lang/settings";
+import { languageName } from "../../lang/languages";
+
+const speaks = (p: Parameters<typeof langSettings>[0]) => {
+  const n = orderedLanguages(langSettings(p)).map(languageName);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}` : n[0]!;
+};
 
 export function registerReceptionist(r: Hono) {
   r.get("/dashboard/receptionist", (c) => {
@@ -21,7 +28,7 @@ export function registerReceptionist(r: Hono) {
 
     const status = `<div class="rx ${p.ai_enabled ? "on" : "off"}">
 <div class="rx-l"><span class="rx-dot"></span><div><h2>${p.ai_enabled ? "Answering every call" : "Paused"}</h2>
-<p>${p.ai_enabled ? `Guests calling <b>${h(p.at_number || "your Simu Desk number")}</b> are greeted, answered and booked any time of day, in English or Swahili.` : `Nobody is answering for you. ${offBehaviour}`}</p></div></div>
+<p>${p.ai_enabled ? `Guests calling <b>${h(p.at_number || "your Simu Desk number")}</b> are greeted, answered and booked any time of day, in ${h(speaks(p))}.` : `Nobody is answering for you. ${offBehaviour}`}</p></div></div>
 <form method="post" action="${href("/dashboard/ai", p)}">${hidden("on", p.ai_enabled ? "0" : "1")}${hidden("_to", "/dashboard/receptionist")}<button class="btn ${p.ai_enabled ? "btn-quiet" : ""}">${icon("power", 16)}${p.ai_enabled ? "Pause the receptionist" : "Turn it on"}</button></form></div>`;
 
     const numbers = `<form method="post" action="${href("/dashboard/settings/property", p)}" class="form">${hidden("_to", "/dashboard/receptionist")}${hidden("_msg", "Numbers saved.")}
@@ -35,7 +42,7 @@ ${field("Your name", input("owner_name", p.owner_name, 'placeholder="Wanjiku"'),
     const sounds = `${greet("Most calls", greeting(p, "standard"), p.forwarding_enabled ? "When guests call the Simu Desk number directly" : "Every incoming call")}
 ${p.forwarding_enabled ? greet("Calls forwarded from your phone", greeting(p, "forwarded"), "When you don't pick up") : ""}
 ${p.auto_callback ? greet("Ring-backs", greeting(p, "callback"), "When it calls back a guest who hung up") : ""}
-<p class="prose small" style="margin-top:12px">It answers in the language the guest uses and is comfortable mixing Swahili and English. The greeting uses your lodge name${p.forwarding_enabled ? " and your name" : ""}. Change those under Settings.</p>`;
+<p class="prose small" style="margin-top:12px">It answers in the language the guest uses (${h(speaks(p))}) and copes with callers who mix languages. The greeting uses your lodge name${p.forwarding_enabled ? " and your name" : ""}. <a href="${href("/dashboard/languages", p)}">Change languages and greetings</a>.</p>`;
 
     const voice = `<dl class="kv"><dt>Conversation</dt><dd>${
       sip?.registered

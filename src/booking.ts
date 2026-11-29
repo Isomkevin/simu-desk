@@ -257,6 +257,10 @@ export function setPayment(id: number, status: PaymentStatus, fields: { checkout
   ).run(status, fields.checkoutId ?? null, fields.receipt ?? null, nowIso(), id);
 }
 
+export function setBookingLanguage(id: number, lang: string) {
+  db.query("UPDATE bookings SET language = ? WHERE id = ?").run(lang, id);
+}
+
 export function bookingByCheckoutId(checkoutId: string): Booking | null {
   return db.query<Booking, [string]>("SELECT * FROM bookings WHERE mpesa_checkout_id = ?").get(checkoutId) ?? null;
 }

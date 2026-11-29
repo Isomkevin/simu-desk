@@ -27,6 +27,10 @@ export interface PriceBook {
   smsKes: number;
   /** Phone minutes when Africa's Talking didn't report a cost, KES per minute. */
   telcoKesPerMin: number;
+  /** Dedicated speech-to-text, USD per audio minute, by provider (languages routed away from Gemini). */
+  sttUsdPerMin?: Record<string, number>;
+  /** Cloud Translation (languages that reason in English), USD per million characters. */
+  translateUsdPerMChars?: number;
 }
 
 export const DEFAULT_PRICES: PriceBook = {
@@ -37,6 +41,9 @@ export const DEFAULT_PRICES: PriceBook = {
   ttsUsdPer1kChars: 0.02,
   smsKes: 0.8,
   telcoKesPerMin: 1.5,
+  // Scribe ≈ $0.40/h; Gemini 3.5 Transcribe estimated like Gemini audio input; own GPU server ≈ amortised cost.
+  sttUsdPerMin: { elevenlabs: 0.0067, "gemini-transcribe": 0.006, "openai-compatible": 0.002 },
+  translateUsdPerMChars: 20,
 };
 
 // ── Server settings: changed in the admin panel (stored), else environment, else defaults ──
@@ -146,6 +153,20 @@ export function meterTextTokens(model: string, tokensIn: number, tokensOut: numb
 export function meterTts(chars: number) {
   const s = currentUsage();
   meter({ propertyId: s?.propertyId ?? null, sessionId: s?.sessionId, category: testOr("tts", s), item: "tts", quantity: chars, unit: "characters", costKes: usd((chars / 1000) * prices().ttsUsdPer1kChars) });
+}
+
+export function meterSttSeconds(provider: string, seconds: number) {
+  if (!(seconds > 0)) return;
+  const s = currentUsage();
+  const rate = prices().sttUsdPerMin?.[provider] ?? DEFAULT_PRICES.sttUsdPerMin![provider] ?? 0;
+  meter({ propertyId: s?.propertyId ?? null, sessionId: s?.sessionId, category: testOr("ai_text", s), item: `stt:${provider}`, quantity: Math.round(seconds), unit: "seconds", costKes: usd((rate * seconds) / 60) });
+}
+
+export function meterTranslation(chars: number) {
+  if (!(chars > 0)) return;
+  const s = currentUsage();
+  const rate = prices().translateUsdPerMChars ?? DEFAULT_PRICES.translateUsdPerMChars!;
+  meter({ propertyId: s?.propertyId ?? null, sessionId: s?.sessionId, category: testOr("ai_text", s), item: "translate", quantity: chars, unit: "characters", costKes: usd((chars * rate) / 1e6) });
 }
 
 export function meterSms(propertyId: number | null, body: string, kind: string) {

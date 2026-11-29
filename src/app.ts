@@ -1,4 +1,5 @@
 // HTTP routes. Exported separately from server.ts so tests can call app.fetch() directly.
+import { reviewRoutes } from "./web/pages/review";
 import { Hono } from "hono";
 import { fromInternet, isLocalUrl, requestOrigin } from "./lib/origin";
 import { basicAuth } from "hono/basic-auth";
@@ -200,6 +201,9 @@ app.post("/api/console", async (c) => {
   if (result.action?.type === "hangup") calls.end(id, {});
   return c.json({ reply: result.reply, action: result.action ?? null });
 });
+
+// Native-speaker review kit: token links the operator sends out (src/web/pages/review.ts). No password.
+app.route("/", reviewRoutes);
 
 // Public PWA files (manifest, service worker, icons, offline page). No owner password: they hold no data.
 registerPwa(app);

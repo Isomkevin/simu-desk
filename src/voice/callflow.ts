@@ -13,6 +13,10 @@ import { calls, properties } from "../repo";
 import { dropSession, getSession, openingLine, runTurn, summarizeCall, type TurnResult } from "../ai/agent";
 import { synthesize } from "../ai/tts";
 import { greeting } from "../ai/prompt";
+import { phrase, type PhraseKey } from "../lang/phrases";
+import type { Property } from "../db";
+import { langSettings, orderedLanguages } from "../lang/settings";
+import { depositNote } from "../ai/tools";
 import { finalizeBooking, sendOwnerCallSummary } from "../flows";
 import { callContextForCallback, handleCallEnded, markCallbackAnswered, markCallbackEnded } from "../callbacks";
 import { sendSms } from "../channels/sms";
@@ -24,7 +28,6 @@ import { softphoneDialledNumber } from "./softphone";
 import { Dial, GetDigits, Play, Record, Redirect, Reject, Say, Speak, response, type Action } from "./xml";
 import { admitCall, enterUsage, limitsFor, meterTelco } from "../governance";
 
-const FILLERS = ["Mmh, sawa.", "Okay.", "Alright, sawa."];
 const MAX_SILENT_TURNS = 2;
 
 interface CallState {
@@ -41,8 +44,42 @@ const st = (id: string) => {
 
 const mediaUrl = (id: string | null) => (id ? `${config.publicBaseUrl}/media/${id}` : null);
 
-async function speak(text: string): Promise<Action> {
-  return Speak(text, mediaUrl(await synthesize(text)), config.voice.sayVoice);
+async function speak(text: string, lang = ""): Promise<Action> {
+  return Speak(text, mediaUrl(await synthesize(text, lang)), config.voice.sayVoice);
+}
+
+type Session = ReturnType<typeof getSession>;
+
+/**
+ * A fixed line in the guest's language. Until the guest has spoken (language not yet known), say it in the
+ * lodge's first two languages, like the greeting.
+ */
+function line(session: Session, key: PhraseKey, vars: Record<string, string | number> = {}): { text: string; lang: string } {
+  const l = session.lang;
+  if (l.heardLanguages.length || l.chosen || l.enabled.length < 2) return { text: phrase(l.current, key, vars), lang: l.current };
+  return { text: `${phrase(l.enabled[0]!, key, vars)} ${phrase(l.enabled[1]!, key, vars)}`, lang: l.enabled[0]! };
+}
+const say = async (session: Session, key: PhraseKey, vars: Record<string, string | number> = {}) => {
+  const l = line(session, key, vars);
+  return speak(l.text, l.lang);
+};
+
+/** A line for a caller whose language we don't know yet: the lodge's first two languages. */
+async function speakLodge(p: Property, key: PhraseKey) {
+  const langs = orderedLanguages(langSettings(p)).slice(0, 2);
+  return speak(langs.map((l) => phrase(l, key, { lodge: p.name })).join(" "), langs[0]);
+}
+
+/** "For Kinyarwanda press 1. For English press 2…", each line in its own language. */
+async function languageMenu(provider: VoiceProvider, session: Session, intro: boolean): Promise<Action[]> {
+  const langs = session.lang.enabled;
+  const parts: Action[] = [];
+  if (intro) parts.push(await speak(phrase(session.lang.current, "menu_intro"), session.lang.current));
+  for (const [i, code] of langs.entries()) parts.push(await speak(phrase(code, "menu_item", { n: i + 1 }), code));
+  return [
+    GetDigits(parts, { numDigits: 1, timeout: 8, callbackUrl: route(provider, "lang", { session: session.ctx.sessionId }) }),
+    ...listen(provider),
+  ];
 }
 
 const route = (provider: VoiceProvider, kind: string, params: Record<string, string> = {}) =>
@@ -64,9 +101,13 @@ function listen(provider: VoiceProvider, before: Action[] = []): Action[] {
 
 /** Warm the TTS cache for fixed phrases so the first call is snappy. */
 export async function prewarmVoice() {
-  const phrases = [...FILLERS, "Press 1 to confirm, or 2 to change. Bonyeza 1 kuthibitisha, au 2 kubadilisha.", "Or just say yes to confirm. Unaweza pia kusema ndiyo."];
-  for (const p of properties.all()) phrases.push(greeting(p), greeting(p, "callback"), greeting(p, "outreach"));
-  await Promise.allSettled(phrases.map((p) => synthesize(p)));
+  const jobs: Promise<unknown>[] = [];
+  for (const p of properties.all()) {
+    const langs = orderedLanguages(langSettings(p));
+    jobs.push(synthesize(greeting(p), langs[0]), synthesize(greeting(p, "callback"), langs[0]), synthesize(greeting(p, "outreach"), langs[0]));
+    for (const l of langs) for (const k of ["filler.1", "filler.2", "filler.3", "confirm_keys", "confirm_say"] as PhraseKey[]) jobs.push(synthesize(phrase(l, k), l));
+  }
+  await Promise.allSettled(jobs);
 }
 
 export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<string, string>): Promise<string> {
@@ -144,7 +185,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       // Tell the owner once per caller per day, so a repeat caller can't run up SMS charges either.
       if (property.owner_phone && !/calls from this number today/.test(admission.reason))
         await sendSms(property.owner_phone, `Simu Desk: call from ${guestPhone || "unknown number"} not answered by the AI (${admission.reason}). Please call back.`, property.id, "owner-alert");
-      return response(Say(`Thank you for calling ${property.name}. We can't take your call right now, but we'll get back to you shortly. Asante!`));
+      return response(await speakLodge(property, "busy"));
     }
 
     call = calls.start(sessionId, property.id, guestPhone, ev.provider, "turn", callback ? "callback" : "inbound");
@@ -156,7 +197,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
         calls.setMode(sessionId, "message");
         if (property.owner_phone)
           await sendSms(property.owner_phone, `Simu Desk: missed call from ${guestPhone || "unknown number"} (AI desk is off). Please call back.`, property.id, "owner-alert");
-        return response(Say(`Thank you for calling ${property.name}. We will call you back shortly. Asante!`));
+        return response(await speakLodge(property, "ai_off"));
       }
       calls.setMode(sessionId, "forwarded");
       return response(Dial(property.owner_phone, { callerId: property.at_number || undefined }));
@@ -174,9 +215,14 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       return response(Dial(config.voice.sipAgent, { callerId: property.at_number || undefined }));
     }
     const session = getSession(sessionId, property, guestPhone, "phone", callContext);
+    // Lodges that ask every caller to choose a language first (Languages page → "Ask callers to choose").
+    if (session.lang.settings.menu === "always" && session.lang.enabled.length > 1 && (greetingKind === "standard" || greetingKind === "forwarded")) {
+      calls.appendLine(sessionId, "system", "Language menu offered.");
+      return response(...(await languageMenu(ev.provider, session, false)));
+    }
     const hello = openingLine(session, greetingKind);
     calls.appendLine(sessionId, "agent", hello);
-    return response(...listen(ev.provider, [await speak(hello)]));
+    return response(...listen(ev.provider, [await speak(hello, session.lang.current)]));
   }
 
   const session = getSession(sessionId, property, call.caller, "phone");
@@ -192,6 +238,29 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     }
   }
 
+  // ── Keypad language menu ───────────────────────────────────────
+  if (kind === "lang") {
+    const chosen = session.lang.enabled[Number(ev.dtmfDigits?.[0] ?? 0) - 1];
+    const first = !session.history.length;
+    if (chosen && session.lang.select(chosen, "menu")) {
+      session.ctx.lang = chosen;
+      calls.appendLine(sessionId, "system", `Guest chose ${chosen} on the keypad.`);
+      if (first) {
+        const hello = greeting(property, "standard", chosen);
+        session.history.push({ role: "model", parts: [{ text: hello }] });
+        calls.appendLine(sessionId, "agent", hello);
+        return response(...listen(ev.provider, [await speak(hello, chosen)]));
+      }
+      return respondWithTurn(ev.provider, session, { systemNote: `The guest chose ${chosen} on the keypad. Continue the conversation in that language from where you left off.` });
+    }
+    if (first) {
+      const hello = openingLine(session);
+      calls.appendLine(sessionId, "agent", hello);
+      return response(...listen(ev.provider, [await speak(hello, session.lang.current)]));
+    }
+    return response(...listen(ev.provider));
+  }
+
   // ── Keypad confirmation of a held booking ──────────────────────
   if (kind === "confirm" && ev.dtmfDigits) {
     const bookingId = Number(query.booking);
@@ -200,8 +269,9 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       try {
         const b = await finalizeBooking(bookingId);
         session.ctx.pendingBookingId = undefined;
+        const deposit = depositNote(b, property);
         return respondWithTurn(ev.provider, session, {
-          systemNote: `Guest pressed 1. Booking ${b.ref} is CONFIRMED. M-Pesa deposit request for ${b.deposit} sent to ${b.guest_phone} and SMS confirmation sent. Tell them the reference (spell it), ask them to enter their M-Pesa PIN, and ask if there is anything else.`,
+          systemNote: `Guest pressed 1. Booking ${b.ref} is CONFIRMED. ${deposit} Tell them the reference (spell it)${deposit.includes("M-Pesa request") ? ", ask them to enter their M-Pesa PIN" : ""}, and ask if there is anything else.`,
         });
       } catch (err) {
         return respondWithTurn(ev.provider, session, {
@@ -226,9 +296,9 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       s.silentTurns++;
       if (s.silentTurns > MAX_SILENT_TURNS) {
         calls.appendLine(sessionId, "agent", "(ended after silence)");
-        return response(await speak("I can't hear you, so I'll end the call now. Please call back anytime. Kwaheri!"));
+        return response(await say(session, "silence_bye"));
       }
-      return response(...listen(ev.provider, [await speak("Hello? Are you still there? Uko hapo?")]));
+      return response(...listen(ev.provider, [await say(session, "still_there")]));
     }
     s.silentTurns = 0;
     s.turns++;
@@ -236,7 +306,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     if (s.turns > 40 || Date.now() - Date.parse(call.started_at) > maxMs) {
       calls.appendLine(sessionId, "system", "Call length limit reached.");
       if (property.owner_phone) await sendSms(property.owner_phone, `Simu Desk: a call from ${call.caller || "unknown number"} reached its length limit. Please follow up.`, property.id, "owner-alert");
-      return response(await speak("We've been on the line a while, so the owner will call you back to finish this. Asante sana!"));
+      return response(await say(session, "length_limit"));
     }
 
     const work = buildTurnResponse(ev.provider, session, { audio });
@@ -244,8 +314,8 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       // Filler now, real answer on the redirect — hides model latency from the caller.
       s.pending = work;
       work.catch(() => {});
-      const filler = FILLERS[s.turns % FILLERS.length]!;
-      const fillerUrl = mediaUrl(await synthesize(filler));
+      const lf = session.lang.current;
+      const fillerUrl = mediaUrl(await synthesize(phrase(lf, (["filler.1", "filler.2", "filler.3"] as PhraseKey[])[s.turns % 3]!), lf));
       return response(...(fillerUrl ? [Play(fillerUrl)] : []), Redirect(route(ev.provider, "next", { session: sessionId })));
     }
     return work;
@@ -261,16 +331,20 @@ async function respondWithTurn(provider: VoiceProvider, session: ReturnType<type
 
 async function buildTurnResponse(provider: VoiceProvider, session: ReturnType<typeof getSession>, input: Parameters<typeof runTurn>[1]): Promise<string> {
   const result: TurnResult = await runTurn(session, input);
-  const said = await speak(result.reply);
+  const said = await speak(result.reply, result.lang);
   const p = session.ctx.property;
+  if (result.offerMenu && !result.action) {
+    calls.appendLine(session.ctx.sessionId, "system", "Language unclear: keypad language menu offered.");
+    return response(said, ...(await languageMenu(provider, session, false)));
+  }
   switch (result.action?.type) {
     case "confirm": {
-      const prompt = await speak("Press 1 to confirm, or 2 to change. Bonyeza 1 kuthibitisha, au 2 kubadilisha.");
+      const prompt = await say(session, "confirm_keys");
       return response(
         said,
         GetDigits([prompt], { numDigits: 1, timeout: 12, callbackUrl: route(provider, "confirm", { booking: String(result.action.bookingId) }) }),
         // No key pressed: fall back to listening — the guest can also just say "yes".
-        ...listen(provider, [await speak("Or just say yes to confirm. Unaweza pia kusema ndiyo.")]),
+        ...listen(provider, [await say(session, "confirm_say")]),
       );
     }
     case "transfer":

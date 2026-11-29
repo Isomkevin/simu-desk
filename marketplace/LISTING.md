@@ -18,12 +18,12 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | **Support email** | `lesomdynamics@gmail.com` (phone `+254758750620`) |
 
 **Short description (≤140 chars)**
-> An AI receptionist on your lodge's phone number. Answers in Swahili and English, books rooms, and collects M-Pesa deposits around the clock.
+> An AI receptionist on your lodge's phone number. Answers in the guest's language (Swahili, English, French; Kinyarwanda in testing), books rooms, and takes deposits around the clock.
 
 **Long description**
 > Most small lodges and guesthouses in Kenya take bookings by phone, but nobody can staff a front desk around the clock. Every missed call is a booking lost to an online travel agent at 15–25% commission.
 >
-> Simu Desk answers every call on the lodge's own Africa's Talking number. The conversation is fully natural and runs in real time over Africa's Talking SIP, so guests can interrupt it like they would a person. It speaks natural Swahili and English, checks live availability, quotes prices, and answers guest questions about breakfast, directions and policies. It takes, changes and cancels bookings. To confirm, the guest presses 1 on the keypad. An M-Pesa deposit prompt then arrives on their phone while they are still on the call, followed by an SMS confirmation.
+> Simu Desk answers every call on the lodge's own Africa's Talking number. The conversation is fully natural and runs in real time over Africa's Talking SIP, so guests can interrupt it like they would a person. It speaks natural Swahili, English and French, follows guests who switch or mix languages, and offers Kinyarwanda as a clearly labelled test language for Rwandan lodges. It checks live availability, quotes prices, and answers guest questions about breakfast, directions and policies. It takes, changes and cancels bookings. To confirm, the guest presses 1 on the keypad. An M-Pesa deposit prompt then arrives on their phone while they are still on the call, followed by an SMS confirmation.
 >
 > It also covers the owner's own phone. Calls the owner can't answer are forwarded by the network to Simu Desk, which picks up as their assistant. Guests who hang up before speaking are rung back automatically, or sent an SMS if they don't answer.
 >
@@ -56,7 +56,9 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 | `AT_SMS_SENDER_ID` | optional | Registered sender ID |
 | `MPESA_MODE` | optional | `demo` (default) or `daraja` |
 | `MPESA_ENV`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY` | for `daraja` | Daraja STK Push credentials |
-| `VOICE_TTS` | optional | `gemini` (Swahili + English voice) or `say` |
+| `VOICE_TTS` | optional | `gemini` (voice in every lodge language) or `say` (English only) |
+| `TRANSLATE_API_KEY` | optional | Cloud Translation key: Kinyarwanda reasons in English and is translated |
+| `STT_URL_RW` | optional | Your Kinyarwanda speech-to-text server (deploy/speech-asr) |
 | `SIP_USERNAME`, `SIP_PASSWORD`, `SIP_DOMAIN` | recommended | AT SIP phone credentials for full realtime AI conversation (built-in SIP client) |
 | `SIP_PUBLIC_IP`, `SIP_PORT`, `SIP_LOCAL_PORT`, `SIP_STUN` | optional | NAT / network settings for the SIP client |
 | `SIP_RTP_PORT_MIN`, `SIP_RTP_PORT_MAX` | optional | Fixed UDP range for call audio when the host firewall must list ports (e.g. 40000–40100) |

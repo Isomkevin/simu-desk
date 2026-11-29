@@ -314,6 +314,23 @@ details.more[open]>summary{margin-bottom:12px}
 .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2E9D5B;margin-right:6px;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+.lang-list{display:grid;gap:8px}
+.lang-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-m);background:var(--surface)}
+.lang-row:has(.lang-pick input:checked){border-color:var(--forest);box-shadow:0 0 0 1px var(--forest)}
+.lang-pick{display:flex;gap:12px;align-items:flex-start;cursor:pointer;flex:1;min-width:0}
+.lang-pick input,.lang-first input{width:auto;min-height:0;margin:3px 0 0;accent-color:var(--forest);flex:none}
+.lang-pick>span{display:grid;gap:2px}
+.lang-why{display:block}
+.lang-side{display:grid;gap:8px;justify-items:end;flex:none}
+.lang-first{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.lang-first input{margin:0}
+.lang-out{margin-top:14px;padding:14px;border-radius:var(--r-m);background:var(--sunk);display:grid;gap:8px}
+.lang-out audio{width:100%}
+.lang-reply{font-size:15.5px;line-height:1.5}
+.linkbtn{background:none;border:0;padding:0;color:var(--forest);font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+.cap-tbl td,.cap-tbl th{vertical-align:top}
+.cap-tbl .badge{font-size:11.5px}
+@media (max-width:640px){.lang-row{flex-direction:column}.lang-side{justify-items:start;grid-auto-flow:column;align-items:center}}
 .tab-n{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--forest);color:#fff;font-size:11px;font-weight:650;margin-left:4px;vertical-align:1px}
 .ac-list{list-style:none;margin:0;padding:0}
 .ac-item{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px 18px;align-items:start;padding:14px 20px;border-top:1px solid var(--line)}

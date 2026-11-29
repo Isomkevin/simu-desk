@@ -31,6 +31,10 @@ export interface Property {
   max_calls_per_caller?: number;
   max_concurrent?: number;
   blocklist?: string;
+  /** ISO country code (KE, RW, UG, TZ, BI): currency words, payments, default languages. */
+  country?: string;
+  /** JSON language settings (src/lang/settings.ts). */
+  languages?: string;
   created_at: string;
 }
 
@@ -68,6 +72,8 @@ export interface Booking {
   source: string;
   call_id: number | null;
   notes: string;
+  /** Language the guest booked in (for their SMS). */
+  language?: string;
   hold_expires_at: string | null;
   created_at: string;
   updated_at: string;
@@ -109,6 +115,8 @@ export interface CallRecord {
   first_audio_ms: number | null;
   tool_calls: number;
   tool_errors: number;
+  /** Languages the guest used, most used first, e.g. "rw,en". */
+  languages?: string;
 }
 
 export type CallbackStatus = "scheduled" | "dialing" | "answered" | "no_answer" | "failed" | "cancelled";
@@ -389,6 +397,67 @@ function migrate(db: Database) {
   addColumn("properties", "max_calls_per_caller", "INTEGER NOT NULL DEFAULT 8");
   addColumn("properties", "max_concurrent", "INTEGER NOT NULL DEFAULT 3");
   addColumn("properties", "blocklist", "TEXT NOT NULL DEFAULT ''");
+  // Languages (src/lang)
+  addColumn("properties", "country", "TEXT NOT NULL DEFAULT 'KE'");
+  addColumn("properties", "languages", "TEXT NOT NULL DEFAULT ''");
+  addColumn("calls", "languages", "TEXT NOT NULL DEFAULT ''");
+  addColumn("bookings", "language", "TEXT NOT NULL DEFAULT ''");
+  db.exec(`
+CREATE TABLE IF NOT EXISTS language_evidence (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lang TEXT NOT NULL,
+  capability TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT '',
+  metric TEXT NOT NULL,
+  value REAL NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_language_evidence ON language_evidence(lang, capability);
+CREATE TABLE IF NOT EXISTS review_links (
+  token TEXT PRIMARY KEY,
+  lang TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS language_reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  item_kind TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  item_text TEXT NOT NULL DEFAULT '',
+  rating_natural INTEGER,
+  rating_clear INTEGER,
+  correct INTEGER,
+  correction TEXT NOT NULL DEFAULT '',
+  reviewer TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(token, reviewer, item_kind, item_key)
+);
+CREATE TABLE IF NOT EXISTS language_samples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lang TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'reply',
+  context TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_clips (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  prompt_key TEXT NOT NULL,
+  reference TEXT NOT NULL,
+  file TEXT NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  reviewer TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);`);
 }
 
 // `bun test` sets NODE_ENV=test: always use an in-memory database there.

@@ -1,6 +1,7 @@
 // Tools the receptionist agent can call. Each one is a thin, validated wrapper over the booking engine,
 // so the model can only do what a careful front-desk clerk could do.
 import {
+  setBookingLanguage,
   BookingError,
   bookingsForPhone,
   cancelBooking,
@@ -12,7 +13,16 @@ import {
 } from "../booking";
 import type { Booking, Property } from "../db";
 import { calls, roomTypes } from "../repo";
-import { describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit } from "../flows";
+import { depositMethod, describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit } from "../flows";
+import { lodgeMarket } from "../lang/settings";
+
+/** What to tell the guest about the deposit after confirming (tools and the keypad flow). */
+export function depositNote(b: Booking, p: Property): string {
+  const m = depositMethod(b, p);
+  if (m === "mpesa") return `An M-Pesa request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}. An SMS confirmation is on its way.`;
+  if (m === "manual") return `An SMS confirmation is on its way with how to pay the ${money(b.deposit, p.currency)} deposit by ${lodgeMarket(p).mobileMoney}. There is no automatic payment prompt.`;
+  return "An SMS confirmation is on its way.";
+}
 import { money, normalizePhone, prettyDate } from "../lib/util";
 import type { FunctionDeclaration } from "./gemini";
 
@@ -27,6 +37,8 @@ export interface AgentContext {
   callContext?: string;
   /** Set when a hold is waiting for the guest's confirmation. */
   pendingBookingId?: number;
+  /** Language the guest is speaking right now (ISO code), for their booking texts. */
+  lang?: string;
   /** Set by tools to tell the voice layer what to do after speaking. */
   action?: { type: "confirm"; bookingId: number } | { type: "transfer"; reason: string } | { type: "hangup" };
 }
@@ -196,6 +208,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
           depositPercent: p.deposit_percent,
         });
         ctx.pendingBookingId = b.id;
+        if (ctx.lang) setBookingLanguage(b.id, ctx.lang);
         if (call) calls.linkBooking(ctx.sessionId, b.id);
         if (ctx.channel === "phone") ctx.action = { type: "confirm", bookingId: b.id };
         return {
@@ -215,10 +228,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
         return {
           confirmed: true,
           ...bookingView(b, p),
-          deposit_note:
-            b.deposit > 0
-              ? `An M-Pesa request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}. An SMS confirmation is on its way.`
-              : "An SMS confirmation is on its way.",
+          deposit_note: depositNote(b, p),
         };
       }
       case "find_my_booking": {

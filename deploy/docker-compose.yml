@@ -90,7 +90,26 @@ services:
           devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
     restart: unless-stopped
 
+  # ── Optional: Kinyarwanda (and other languages) speech-to-text on this server's GPU ─────────
+  # docker compose --profile speech-gpu up -d   then set STT_URL_RW=http://127.0.0.1:8010 in .env
+  # Meta Omnilingual ASR, Apache 2.0. Measure with `bun run lang-eval` before routing calls (docs/16-languages.md).
+  speech-asr:
+    profiles: [speech-gpu]
+    build: ./speech-asr
+    network_mode: host # listens on :8010
+    environment:
+      OMNI_MODEL: ${OMNI_MODEL:-omniASR_LLM_1B_v2}
+      STT_TOKEN: ${STT_TOKEN:-}
+    volumes:
+      - asr-models:/root/.cache
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+    restart: unless-stopped
+
 volumes:
+  asr-models:
   simu-data:
   caddy-data:
   caddy-config:

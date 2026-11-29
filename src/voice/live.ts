@@ -17,6 +17,16 @@ import { log } from "../lib/util";
 import { createEngine, resolveBrains, type Brain } from "./brains";
 import { CallGuard, limitsFor, meterVoiceMinutes, withUsage } from "../governance";
 import type { EngineHandlers, EngineSetup, ToolCall, VoiceEngine } from "./engines/types";
+import { CascadeEngine } from "./engines/cascade";
+import { CallLanguage } from "../lang/state";
+import { langSettings } from "../lang/settings";
+import { languageName } from "../lang/languages";
+import { routeFor } from "../lang/routing";
+import { vocabulary } from "../ai/agent";
+import { config } from "../config";
+
+/** Pseudo-brain for Simu Desk's own cascade (src/voice/engines/cascade.ts), chosen by language routing. */
+const CASCADE_ID = "cascade";
 
 export { GEMINI_IN_RATE, GEMINI_OUT_RATE } from "./engines/gemini";
 
@@ -42,6 +52,8 @@ export interface LiveSessionOptions {
   brains?: Brain[];
   /** A test call: no owner SMS, no ring-back logic. */
   test?: boolean;
+  /** Force the cascade on (true) or off (false); default: follow the language's route. */
+  cascade?: boolean;
   /** Progress events for the dashboard test page. */
   onEvent?: (e: { type: "brain" | "ready" | "failed" | "transcript" | "tool" | "ended"; text: string; role?: string }) => void;
 }
@@ -71,9 +83,12 @@ export class LiveSession {
   private failures: string[] = [];
   private readyAt = 0;
   private guard: CallGuard;
+  /** The guest's language, and the one the receptionist answers in. */
+  readonly lang: CallLanguage;
 
   constructor(private opts: LiveSessionOptions) {
-    this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime", callContext: opts.callContext };
+    this.lang = new CallLanguage(langSettings(opts.property));
+    this.ctx = { property: opts.property, sessionId: opts.sessionId, callerPhone: opts.callerPhone, channel: "realtime", callContext: opts.callContext, lang: this.lang.current };
     calls.start(opts.sessionId, opts.property.id, opts.callerPhone, opts.provider, opts.mode, opts.greeting === "callback" || opts.greeting === "outreach" ? "callback" : "inbound");
     calls.setMode(opts.sessionId, opts.mode);
     // Cost guardrails inside the call: length cap with a polite wrap-up, silent line, booking-step cap.
@@ -105,6 +120,10 @@ export class LiveSession {
     (this.opts.brains ? Promise.resolve(this.opts.brains) : resolveBrains(this.opts.property.id))
       .then((brains) => {
         this.brains = brains.filter((b) => b.kind !== "vapi");
+        // Languages routed to the cascade (no speech-to-speech model, or a dedicated speech server) start there;
+        // the lodge's own brains stay behind it as backups.
+        if (this.wantCascade(this.lang.current))
+          this.brains.unshift({ id: CASCADE_ID, kind: "gemini", label: "Simu Desk cascade", settings: {}, apiKey: config.ai.geminiApiKey, source: "server" });
         if (!this.brains.length) {
           log.error(`realtime: no voice brain configured for ${this.opts.property.name} (add one under Connections, or set GEMINI_API_KEY)`);
           this.emit("failed", "No voice brain is connected.");
@@ -142,7 +161,7 @@ export class LiveSession {
       this.close();
       return;
     }
-    const engine = createEngine(brain);
+    const engine = brain.id === CASCADE_ID ? this.cascadeEngine() : createEngine(brain);
     if (!engine) return this.nextBrain();
     this.engine = engine;
     this.emit("brain", engine.label);
@@ -153,6 +172,43 @@ export class LiveSession {
       this.failBrain(engine, `${engine.label} did not answer within ${Math.round(connectTimeoutMs() / 1000)} s`);
     }, connectTimeoutMs());
     engine.start(this.setup(), this.handlers(engine));
+  }
+
+  private wantCascade(lang: string): boolean {
+    if (this.opts.cascade !== undefined) return this.opts.cascade;
+    if (this.opts.brains) return false; // explicit brains (dashboard test, comparison harness)
+    return routeFor(lang).pipeline === "cascade" && !!config.ai.geminiApiKey;
+  }
+
+  private cascadeEngine(): VoiceEngine {
+    return new CascadeEngine({ lang: this.lang, vocabulary: vocabulary(this.ctx) });
+  }
+
+  /** The guest moved to a language the current brain shouldn't serve: hand the call to the cascade, with context. */
+  private switchToCascade(reason: string) {
+    if (this.closed || !this.engine || (this.engine as any).ownsLanguage) return;
+    const old = this.engine;
+    const engine = this.cascadeEngine();
+    const said = calls
+      .transcript(calls.bySession(this.ctx.sessionId)!)
+      .filter((l) => l.role !== "system")
+      .slice(-12)
+      .map((l) => `${l.role === "guest" ? "Guest" : "You"}: ${l.text}`)
+      .join("\n");
+    log.info(`realtime: ${this.ctx.sessionId} → cascade (${reason})`);
+    calls.appendLine(this.ctx.sessionId, "system", `Switched to ${engine.label}: ${reason}.`);
+    this.engine = engine;
+    this.ready = false;
+    old.close();
+    const setup = this.setup();
+    engine.start(
+      {
+        ...setup,
+        prompt: `${setup.prompt}\n\nCONVERSATION SO FAR (continue it; don't greet again):\n${said}`,
+        firstMessage: "",
+      },
+      this.handlers(engine),
+    );
   }
 
   private failBrain(engine: VoiceEngine, reason: string) {
@@ -260,6 +316,7 @@ export class LiveSession {
     if (this.guestText.trim()) {
       calls.appendLine(this.ctx.sessionId, "guest", this.guestText);
       this.emit("transcript", this.guestText.trim(), "guest");
+      this.observeLanguage(this.guestText);
     }
     if (this.agentText.trim()) {
       calls.appendLine(this.ctx.sessionId, "agent", this.agentText);
@@ -267,6 +324,19 @@ export class LiveSession {
     }
     this.guestText = "";
     this.agentText = "";
+  }
+
+  /** Speech-to-speech brains pick the language themselves; we still track it for the record, SMS and routing. */
+  private observeLanguage(text: string) {
+    const ownsLanguage = !!(this.engine as any)?.ownsLanguage;
+    const before = this.lang.current;
+    if (!ownsLanguage) this.lang.observeGuest(text);
+    this.ctx.lang = this.lang.current;
+    if (this.lang.heardLanguages.length) calls.setLanguages(this.ctx.sessionId, this.lang.heardLanguages);
+    if (this.lang.current !== before) {
+      calls.appendLine(this.ctx.sessionId, "system", `Language: ${languageName(before)} → ${languageName(this.lang.current)}.`);
+      if (!ownsLanguage && this.wantCascade(this.lang.current)) this.switchToCascade(`guest switched to ${languageName(this.lang.current)}`);
+    }
   }
 
   private emit(type: Parameters<NonNullable<LiveSessionOptions["onEvent"]>>[0]["type"], text: string, role?: string) {
@@ -293,7 +363,8 @@ export class LiveSession {
     calls.setEngineStats(id, { engine: this.engineLabel, firstAudioMs: this.firstAudioMs, toolCalls: this.toolCalls, toolErrors: this.toolErrors });
     calls.end(id, {});
     const brain = this.brains[this.brainIndex];
-    if (this.readyAt && brain) meterVoiceMinutes(this.ctx.property.id, id, brain.kind, (Date.now() - this.readyAt) / 1000, !!this.opts.test);
+    // The cascade meters its own speech-to-text, model tokens and voice.
+    if (this.readyAt && brain && brain.id !== CASCADE_ID && !(this.engine as any)?.ownsLanguage) meterVoiceMinutes(this.ctx.property.id, id, brain.kind, (Date.now() - this.readyAt) / 1000, !!this.opts.test);
     this.emit("ended", "Call ended");
     if (this.opts.test) return;
     handleCallEnded(id);

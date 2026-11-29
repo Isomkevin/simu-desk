@@ -4,6 +4,9 @@ import { budgetState, limitsFor, ringBackAllowed, server } from "./governance";
 import { config } from "./config";
 import { db, nowIso, type Booking, type CallbackRecord, type Property } from "./db";
 import { calls, properties } from "./repo";
+import { langSettings, orderedLanguages } from "./lang/settings";
+import { languageName } from "./lang/languages";
+import { phrase } from "./lang/phrases";
 import { sendSms } from "./channels/sms";
 import { log, normalizePhone } from "./lib/util";
 
@@ -141,12 +144,11 @@ async function placeCall(p: Property, cb: CallbackRecord): Promise<{ ok: boolean
 }
 
 async function missedCallSms(p: Property, phone: string) {
-  await sendSms(
-    phone,
-    `${p.name}: sorry we missed your call! Call us back on ${p.at_number || p.owner_phone} any time - our desk answers 24/7 in English and Swahili.`,
-    p.id,
-    "missed-call",
-  );
+  // Nobody spoke yet, so we don't know their language: English when the lodge offers it, else its first language.
+  const ls = langSettings(p);
+  const lang = ls.enabled.includes("en") ? "en" : ls.primary;
+  const names = orderedLanguages(ls).map(languageName).join(lang === "en" ? " and " : ", ");
+  await sendSms(phone, `${phrase(lang, "sms.missed", { lodge: p.name, number: p.at_number || p.owner_phone })}${lang === "en" ? ` (${names})` : ""}`, p.id, "missed-call");
 }
 
 /** AT reported the outbound callback was answered (first callback on the new session). */

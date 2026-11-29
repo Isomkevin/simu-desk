@@ -215,6 +215,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: "Receptionist",
     items: [
       { key: "receptionist", href: "/dashboard/receptionist", label: "Receptionist", icon: "receptionist" },
+      { key: "languages", href: "/dashboard/languages", label: "Languages", icon: "globe" },
       { key: "knowledge", href: "/dashboard/knowledge", label: "What it knows", icon: "knowledge" },
       { key: "console", href: "/dashboard/console", label: "Try it out", icon: "console" },
       { key: "spend", href: "/dashboard/spend", label: "Usage", icon: "spend" },
@@ -317,6 +318,7 @@ ${p ? PHONE_UI(p) : ""}
 const ADMIN_NAV = [
   { key: "overview", href: "/admin", label: "Overview", icon: "today" },
   { key: "usage", href: "/admin/usage", label: "Usage log", icon: "calls" },
+  { key: "languages", href: "/admin/languages", label: "Languages", icon: "globe" },
   { key: "settings", href: "/admin/settings", label: "Server settings", icon: "settings" },
 ];
 export function adminLayout(o: { title: string; active: string; body: string }): string {

@@ -21,6 +21,7 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 13 | [Voice brains](13-voice-brains.md) | Gemini, OpenAI, ElevenLabs, Vapi or self-hosted; backups, Talk to it, comparison | 10 min |
 | 14 | [Cost controls](14-cost-controls.md) | Budgets, per-call and per-caller limits, alerts, kill switch, the Spend page | 6 min |
 | 15 | [Operator console](15-operator-console.md) | One sign-in for every install: health, spend, policy, kill switch | 8 min |
+| 16 | [Languages](16-languages.md) | Kinyarwanda, French, Swahili, English: routing, statuses, evaluation, native review, adding a language | 15 min |
 
 ## The road to the finish line
 

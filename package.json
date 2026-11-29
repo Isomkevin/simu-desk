@@ -1,6 +1,6 @@
 {
   "name": "simu-desk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AI phone-booking desk for small lodges and guesthouses, built on Africa's Talking Voice, SMS, USSD and M-Pesa.",
   "type": "module",
   "private": true,
@@ -13,6 +13,7 @@
     "doctor": "bun scripts/doctor.ts",
     "e2e": "bun scripts/e2e.ts",
     "brain-test": "bun scripts/brain-test.ts",
+    "lang-eval": "bun scripts/lang-eval.ts",
     "showcase": "bun scripts/showcase.ts",
     "tunnel": "bun scripts/tunnel.ts"
   },

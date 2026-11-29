@@ -1,6 +1,6 @@
 # Simu Desk
 
-**An AI phone-booking desk for small lodges and guesthouses.** Guests have a **full, natural conversation** with it. It runs on Gemini Live over Africa's Talking SIP, so callers can interrupt it mid-sentence and there are no turn delays. A guest calls the lodge's number and speaks Swahili or English. Simu Desk checks live availability and books the room. The guest presses 1 to confirm, and an M-Pesa deposit prompt arrives on their phone during the call. The owner gets an SMS for every booking and call, and runs the lodge from any phone using USSD.
+**An AI phone-booking desk for small lodges and guesthouses.** Guests have a **full, natural conversation** with it. It runs on Gemini Live over Africa's Talking SIP, so callers can interrupt it mid-sentence and there are no turn delays. A guest calls the lodge's number and speaks their language: Swahili and English in Kenya; English, French and (being tested) Kinyarwanda in Rwanda. Simu Desk checks live availability and books the room. The guest presses 1 to confirm, and an M-Pesa deposit prompt arrives on their phone during the call. The owner gets an SMS for every booking and call, and runs the lodge from any phone using USSD.
 
 Built on **Africa's Talking Voice, SMS and USSD**, **M-Pesa (Daraja STK Push)** and **Google Gemini**. **SautiKit** is supported as an optional, swappable voice provider.
 
@@ -181,7 +181,7 @@ Troubleshooting: if registration fails, first register the same SIP phone in Zoi
 | Call arrives | The lodge is found by the number dialled (one number per lodge; multi-lodge ready). If the AI desk is off, the call is dialled through to the owner. |
 | Greeting | Bilingual greeting, then `<Record>` (ends after 2 s of silence or `#`). |
 | Each turn | The recording goes straight to Gemini, which hears it and answers or calls a booking tool in one step. Meanwhile the caller hears a short filler ("Mmh, sawa") and AT follows a `<Redirect>` to collect the answer, so there is no dead air. |
-| Speech | Gemini TTS renders natural Swahili/English to an 8 kHz WAV and serves it with `<Play>`. `VOICE_TTS=say` falls back to AT `<Say>`. |
+| Speech | Gemini TTS renders each lodge language to an 8 kHz WAV and serves it with `<Play>`; languages can be routed to your own speech servers (docs/16-languages.md). `VOICE_TTS=say` falls back to AT `<Say>` (English). |
 | Booking | `hold_booking` reserves inventory for 20 minutes. Then `<GetDigits>`: **1** confirms (STK push + SMS), **2** releases the hold. Saying "yes" also works. |
 | Transfer | Complaints, groups, discounts or emergencies are passed to the owner with `<Dial>`. |
 | Hang-up | AT posts `isActive=0`. Duration and cost are saved, Gemini writes a one-line summary, and the owner gets it by SMS. If the guest never spoke, a ring-back is scheduled. |
@@ -219,6 +219,17 @@ server, its own sign-in with an authenticator code). It shows each install's hea
 spend, calls, bookings and cost per booking, and sends policy back: kill switch, budgets, call-length
 ceiling and rates. Installs send totals only, never transcripts or phone numbers, and keep answering calls
 if the console is down. See [docs/15-operator-console.md](docs/15-operator-console.md).
+
+## Languages (Kenya, Rwanda and beyond)
+
+Each lodge chooses its country and languages on the **Languages** page. The receptionist answers in the
+caller's language, follows switches and mixing mid-call, offers a keypad language menu when it can't tell,
+reads booking details back in the guest's language, and texts confirmations in it. Booking logic is the same
+in every language. Each language has a **computed status** (Fully supported / Supported with limitations /
+Experimental / Unsupported) built from provider documentation, phone-audio measurements (`bun run lang-eval`)
+and native-speaker reviews collected through shareable review links. Kinyarwanda can be routed through a
+self-hosted Omnilingual ASR server and through Cloud Translation when that measures better. See
+[docs/16-languages.md](docs/16-languages.md).
 
 ## Voice providers (no lock-in)
 

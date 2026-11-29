@@ -253,7 +253,7 @@ console.log("\n── Scenario A: turn-based call over Africa's Talking voice XM
 
   const toGuest = sms.filter((m) => m.to === GUEST).map((m) => m.message);
   const toOwner = sms.filter((m) => m.to === OWNER).map((m) => m.message);
-  check("guest SMS: confirmation + deposit receipt (via AT SMS API)", toGuest.some((m) => m.includes("confirmed")) && toGuest.some((m) => m.includes("deposit received")), `${toGuest.length} SMS`);
+  check("guest SMS in the guest's language: confirmation + deposit receipt (via AT SMS API)", toGuest.some((m) => /confirmed|imethibitishwa/.test(m)) && toGuest.some((m) => /deposit received|tumepokea amana/.test(m)), `${toGuest.length} SMS`);
   check("owner SMS: new booking + deposit paid + call summary", toOwner.some((m) => m.includes("NEW BOOKING")) && toOwner.some((m) => m.includes("PAID")) && toOwner.some((m) => m.includes("Amina booked")), `${toOwner.length} SMS`);
 
   const callPage = await fetch(`${s.base}/dashboard/calls/1`, { headers: auth }).then((r) => r.text());

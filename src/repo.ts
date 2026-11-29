@@ -131,4 +131,7 @@ export const calls = {
       .run(s.engine, s.firstAudioMs, s.toolCalls, s.toolErrors, sessionId),
   setSummary: (sessionId: string, summary: string) =>
     db.query("UPDATE calls SET summary = ? WHERE session_id = ?").run(summary, sessionId),
+  /** Languages the guest used, most used first. */
+  setLanguages: (sessionId: string, langs: string[]) =>
+    db.query("UPDATE calls SET languages = ? WHERE session_id = ?").run(langs.join(","), sessionId),
 };

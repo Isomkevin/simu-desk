@@ -1,4 +1,6 @@
 // Read-only queries the dashboard needs beyond the booking engine. Nothing here changes data.
+import { detectLanguage } from "../lang/detect";
+import { languageName } from "../lang/languages";
 import { db, nowIso, type Booking, type CallRecord, type Property, type RoomType } from "../db";
 import { calls, faqs, roomTypes } from "../repo";
 import { closedUnits, expireStaleHolds } from "../booking";
@@ -116,18 +118,19 @@ export const bookingsCount = (roomTypeId: number) =>
   db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM bookings WHERE room_type_id = ?").get(roomTypeId)?.n ?? 0;
 
 // ── Call interpretation (presentation only) ──
-const SW = /\b(habari|karibu|asante|chumba|vyumba|ndiyo|sawa|tafadhali|naomba|nataka|kesho|leo|usiku|watu|bei|shilingi|mna|nina|jina|hapana|wiki|ijumaa|jumamosi|jumapili)\b/i;
-/** Language heard from the guest, from their words in the transcript. */
-export function callLanguage(call: CallRecord): "Swahili" | "English" | "Swahili & English" | "" {
-  const guest = calls
-    .transcript(call)
-    .filter((l) => l.role === "guest" && !l.text.startsWith("("))
-    .map((l) => l.text);
-  if (!guest.length) return "";
-  const sw = guest.filter((t) => SW.test(t)).length;
-  if (!sw) return "English";
-  const en = guest.filter((t) => !SW.test(t) || /\b(the|room|please|do you|how much|book|yes|thank)\b/i.test(t)).length;
-  return en ? "Swahili & English" : "Swahili";
+/** Languages heard from the guest: recorded by the call's language manager, else detected from the transcript. */
+export function callLanguage(call: CallRecord): string {
+  const recorded = (call.languages ?? "").split(",").filter(Boolean);
+  if (recorded.length) return recorded.slice(0, 2).map(languageName).join(" & ");
+  const counts = new Map<string, number>();
+  for (const l of calls.transcript(call)) {
+    if (l.role !== "guest" || l.text.startsWith("(")) continue;
+    const d = detectLanguage(l.text);
+    if (d.lang !== "und") counts.set(d.lang, (counts.get(d.lang) ?? 0) + 1);
+    if (d.secondary) counts.set(d.secondary, (counts.get(d.secondary) ?? 0) + 0.5);
+  }
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  return ranked.slice(0, 2).map(languageName).join(" & ");
 }
 
 /** Whether the summary says the owner should do something. */

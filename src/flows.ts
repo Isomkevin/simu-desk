@@ -6,6 +6,23 @@ import { properties, roomTypes, calls } from "./repo";
 import { sendSms } from "./channels/sms";
 import { stkPush, type StkCallback } from "./payments/mpesa";
 import { log, money, prettyDate } from "./lib/util";
+import { phrase, hasPack } from "./lang/phrases";
+import { langSettings, lodgeMarket } from "./lang/settings";
+
+/** Language for a guest's booking texts: the language they booked in, else the lodge's first language. */
+export function smsLanguage(b: Pick<Booking, "language"> | null, p: Property): string {
+  if (b?.language && hasPack(b.language)) return b.language;
+  return langSettings(p).primary;
+}
+
+/**
+ * How the deposit is collected. Simu Desk can push an M-Pesa prompt only for Kenyan lodges and Kenyan numbers;
+ * anywhere else (MTN MoMo / Airtel Money in Rwanda…) the guest is texted and the owner collects it.
+ */
+export function depositMethod(b: Pick<Booking, "deposit" | "guest_phone">, p: Property): "mpesa" | "manual" | "none" {
+  if (b.deposit <= 0) return "none";
+  return lodgeMarket(p).autoDeposit === "mpesa" && b.guest_phone.startsWith("+254") ? "mpesa" : "manual";
+}
 
 export function describeBooking(b: Booking, p: Property): string {
   const room = roomTypes.byId(b.room_type_id)?.name ?? "room";
@@ -16,17 +33,20 @@ export function describeBooking(b: Booking, p: Property): string {
   );
 }
 
-/** Guest confirmed: lock the booking, request the M-Pesa deposit, and text guest + owner. */
+/** Guest confirmed: lock the booking, request the deposit, and text guest + owner. */
 export async function finalizeBooking(bookingId: number): Promise<Booking> {
   const b = confirmBooking(bookingId);
   const p = properties.byId(b.property_id)!;
   const room = roomTypes.byId(b.room_type_id)?.name ?? "Room";
-  if (b.deposit > 0 && b.payment_status === "none") await requestDeposit(b);
+  const method = depositMethod(b, p);
+  if (method === "mpesa" && b.payment_status === "none") await requestDeposit(b);
+  const lang = smsLanguage(b, p);
+  const v = vars(b, p, room);
   await sendSms(
     b.guest_phone,
-    `${p.name}: booking ${b.ref} confirmed. ${room}, ${prettyDate(b.check_in)}-${prettyDate(b.check_out)} (${b.nights}n), ${b.guests} guest(s). ` +
-      `Total ${money(b.total, p.currency)}. Deposit ${money(b.deposit, p.currency)} via the M-Pesa prompt. Check-in from ${p.checkin_time}. ` +
-      `Directions: ${p.directions.slice(0, 120)}`,
+    phrase(lang, "sms.confirmed", v) +
+      (method === "mpesa" ? phrase(lang, "sms.deposit_auto", v) : method === "manual" ? phrase(lang, "sms.deposit_manual", v) : "") +
+      phrase(lang, "sms.checkin", v),
     p.id,
     "guest-confirmation",
   );
@@ -34,11 +54,29 @@ export async function finalizeBooking(bookingId: number): Promise<Booking> {
     await sendSms(
       p.owner_phone,
       `Simu Desk: NEW BOOKING ${b.ref} - ${b.guest_name} (${b.guest_phone}), ${room} x${b.units}, ${prettyDate(b.check_in)}-${prettyDate(b.check_out)}, ` +
-        `${b.guests} pax, ${money(b.total, p.currency)}. Deposit requested.`,
+        `${b.guests} pax, ${money(b.total, p.currency)}. ${method === "mpesa" ? "Deposit requested." : method === "manual" ? `Please send ${money(b.deposit, p.currency)} deposit details (${lodgeMarket(p).mobileMoney}).` : ""}${lang !== "en" ? ` Guest language: ${lang}.` : ""}`.trim(),
       p.id,
       "owner-alert",
     );
   return getBooking(b.id)!;
+}
+
+function vars(b: Booking, p: Property, room = roomTypes.byId(b.room_type_id)?.name ?? "Room"): Record<string, string | number> {
+  return {
+    lodge: p.name,
+    ref: b.ref,
+    room,
+    in: prettyDate(b.check_in),
+    out: prettyDate(b.check_out),
+    n: b.nights,
+    guests: b.guests,
+    total: money(b.total, p.currency),
+    deposit: money(b.deposit, p.currency),
+    balance: money(b.total - b.deposit, p.currency),
+    checkin: p.checkin_time,
+    directions: p.directions.slice(0, 120),
+    money_app: lodgeMarket(p).mobileMoney,
+  };
 }
 
 export async function requestDeposit(b: Booking): Promise<void> {
@@ -67,21 +105,11 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
   const p = properties.byId(b.property_id)!;
   if (!cb.success) {
     setPayment(b.id, "failed");
-    await sendSms(
-      b.guest_phone,
-      `${p.name}: we did not receive the deposit for ${b.ref} (${cb.resultDesc}). Call us back and we will resend the M-Pesa request.`,
-      p.id,
-      "payment",
-    );
+    await sendSms(b.guest_phone, phrase(smsLanguage(b, p), "sms.deposit_failed", { ...vars(b, p), reason: cb.resultDesc }), p.id, "payment");
     return getBooking(b.id);
   }
   setPayment(b.id, demo ? "demo_paid" : "paid", { receipt: cb.receipt });
-  await sendSms(
-    b.guest_phone,
-    `${p.name}: deposit received for ${b.ref}${cb.receipt ? ` (M-Pesa ${cb.receipt})` : ""}. Balance ${money(b.total - b.deposit, p.currency)} on arrival. Karibu!`,
-    p.id,
-    "payment",
-  );
+  await sendSms(b.guest_phone, phrase(smsLanguage(b, p), "sms.deposit_received", { ...vars(b, p), receipt: cb.receipt ? ` (M-Pesa ${cb.receipt})` : "" }), p.id, "payment");
   if (p.owner_phone)
     await sendSms(p.owner_phone, `Simu Desk: deposit ${money(b.deposit, p.currency)} PAID for ${b.ref} (${b.guest_name}).`, p.id, "owner-alert");
   return getBooking(b.id);
@@ -90,12 +118,7 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
 export async function notifyChange(after: Booking, before: Booking) {
   const p = properties.byId(after.property_id)!;
   const room = roomTypes.byId(after.room_type_id)?.name ?? "Room";
-  await sendSms(
-    after.guest_phone,
-    `${p.name}: booking ${after.ref} updated to ${room}, ${prettyDate(after.check_in)}-${prettyDate(after.check_out)}, total ${money(after.total, p.currency)}.`,
-    p.id,
-    "guest-change",
-  );
+  await sendSms(after.guest_phone, phrase(smsLanguage(after, p), "sms.changed", vars(after, p, room)), p.id, "guest-change");
   if (p.owner_phone)
     await sendSms(
       p.owner_phone,
@@ -107,7 +130,7 @@ export async function notifyChange(after: Booking, before: Booking) {
 
 export async function notifyCancel(b: Booking) {
   const p = properties.byId(b.property_id)!;
-  await sendSms(b.guest_phone, `${p.name}: booking ${b.ref} has been cancelled. We hope to host you another time.`, p.id, "guest-cancel");
+  await sendSms(b.guest_phone, phrase(smsLanguage(b, p), "sms.cancelled", vars(b, p)), p.id, "guest-cancel");
   if (p.owner_phone)
     await sendSms(p.owner_phone, `Simu Desk: ${b.ref} (${b.guest_name}, ${prettyDate(b.check_in)}) CANCELLED by guest.`, p.id, "owner-alert");
 }
