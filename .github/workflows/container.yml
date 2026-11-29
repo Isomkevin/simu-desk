@@ -95,11 +95,20 @@ jobs:
             org.opencontainers.image.description=Simu Desk - AI phone receptionist for lodges on Africa's Talking
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # The AT registry answers 412 when a client checks for a manifest it already holds, which breaks
-      # multi-platform pushes and pushing a second tag of the same image. So push it the way AT's own
-      # sample workflow does: one plain linux/amd64 image (no provenance/SBOM attachments), :latest only.
+      # The AT registry answers 412 when a client sends a HEAD request for a manifest it already holds. That
+      # broke multi-platform pushes and second tags, and once :latest existed it broke every later
+      # `docker push` too (the runner's Docker now checks the tag with HEAD before uploading). So build one
+      # plain linux/amd64 image (no provenance/SBOM attachments) and upload it with skopeo, which checks
+      # layers but writes the manifest straight away instead of asking about the tag first.
       - name: Push to the Africa's Talking registry
         if: env.AT_IMAGE != ''
         run: |
-          docker buildx build --builder default --provenance=false --sbom=false --load -t "$AT_IMAGE:latest" .
-          docker push "$AT_IMAGE:latest"
+          docker buildx build --builder default --provenance=false --sbom=false --load -t "simu-desk:ci" .
+          for try in 1 2 3; do
+            if skopeo copy --retry-times 2 --dest-authfile "$HOME/.docker/config.json" \
+                 docker-daemon:simu-desk:ci "docker://$AT_IMAGE:latest"; then
+              echo "Pushed $AT_IMAGE:latest"; exit 0
+            fi
+            echo "Push attempt $try failed; retrying in 10s"; sleep 10
+          done
+          exit 1
