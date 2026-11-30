@@ -10,6 +10,9 @@
 #       AT_REGISTRY_USERNAME  registry username from the submission form
 #       AT_REGISTRY_PASSWORD  registry password / token from the submission form
 #       AT_IMAGE              full image path without tag, e.g. registry.example.com/<namespace>/simu-desk
+#     The AT push runs as its own job after the GHCR image. If the AT registry is down or its HTTPS certificate is
+#     invalid (it expired on 2026-11-30), that job reports why and is retried daily; it doesn't fail the build or
+#     stop the GHCR image. Credentials are never sent to a registry whose certificate doesn't check out.
 name: container
 
 on:
@@ -17,6 +20,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Retry the Africa's Talking push once a day (it may have failed because their registry was unreachable).
+  schedule:
+    - cron: "17 4 * * *"
 
 permissions:
   contents: read
@@ -53,9 +59,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    env:
-      AT_REGISTRY: ${{ secrets.AT_REGISTRY }}
-      AT_IMAGE: ${{ secrets.AT_IMAGE }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -68,13 +71,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Log in to the Africa's Talking registry
-        if: env.AT_REGISTRY != ''
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ secrets.AT_REGISTRY }}
-          username: ${{ secrets.AT_REGISTRY_USERNAME }}
-          password: ${{ secrets.AT_REGISTRY_PASSWORD }}
       - name: Tags
         id: tags
         run: |
@@ -95,13 +91,52 @@ jobs:
             org.opencontainers.image.description=Simu Desk - AI phone receptionist for lodges on Africa's Talking
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Africa's Talking Marketplace registry: separate, so trouble on their side never blocks the GHCR image.
+  at-registry:
+    needs: image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      AT_REGISTRY: ${{ secrets.AT_REGISTRY }}
+      AT_IMAGE: ${{ secrets.AT_IMAGE }}
+    steps:
+      - name: Skip when the AT registry isn't configured
+        if: env.AT_REGISTRY == '' || env.AT_IMAGE == ''
+        run: echo "AT_REGISTRY / AT_IMAGE secrets not set; nothing to push." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: env.AT_REGISTRY != '' && env.AT_IMAGE != ''
+      # Check the registry's HTTPS certificate before sending it any credentials, and say plainly what's wrong.
+      - name: Check the AT registry is reachable with a valid certificate
+        if: env.AT_REGISTRY != '' && env.AT_IMAGE != ''
+        run: |
+          host="${AT_REGISTRY%%/*}"; name="${host%%:*}"; port="${host##*:}"; [ "$port" = "$host" ] && port=443
+          out="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://$name:$port/v2/" 2>&1)" && code=0 || code=$?
+          if [ "$code" != 0 ]; then
+            cert="$(echo | timeout 15 openssl s_client -connect "$name:$port" -servername "$name" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | sed 's/notAfter=//')"
+            msg="Africa's Talking's registry can't be reached securely ($out)."
+            [ -n "$cert" ] && msg="$msg Its HTTPS certificate is valid until: $cert."
+            msg="$msg This is on Africa's Talking's side: the GHCR image was published, and this push is retried daily. Report it to Africa's Talking (marketplace support) if it persists."
+            echo "::error title=Africa's Talking registry::$msg"
+            { echo "### Africa's Talking registry: not pushed"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Registry answered HTTP $out over a valid HTTPS connection."
+      - name: Log in to the Africa's Talking registry
+        if: env.AT_REGISTRY != '' && env.AT_IMAGE != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.AT_REGISTRY }}
+          username: ${{ secrets.AT_REGISTRY_USERNAME }}
+          password: ${{ secrets.AT_REGISTRY_PASSWORD }}
       # The AT registry answers 412 when a client sends a HEAD request for a manifest it already holds. That
       # broke multi-platform pushes and second tags, and once :latest existed it broke every later
       # `docker push` too (the runner's Docker now checks the tag with HEAD before uploading). So build one
       # plain linux/amd64 image (no provenance/SBOM attachments) and upload it with skopeo, which checks
       # layers but writes the manifest straight away instead of asking about the tag first.
       - name: Push to the Africa's Talking registry
-        if: env.AT_IMAGE != ''
+        if: env.AT_REGISTRY != '' && env.AT_IMAGE != ''
         run: |
           docker buildx build --builder default --provenance=false --sbom=false --load -t "simu-desk:ci" .
           for try in 1 2 3; do
@@ -112,3 +147,6 @@ jobs:
             echo "Push attempt $try failed; retrying in 10s"; sleep 10
           done
           exit 1
+      - name: Summary
+        if: success() && env.AT_IMAGE != ''
+        run: echo "Pushed to the Africa's Talking registry as \`$AT_IMAGE:latest\`." >> "$GITHUB_STEP_SUMMARY"

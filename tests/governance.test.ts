@@ -98,7 +98,9 @@ test("admission: blocklist, calls per caller, simultaneous calls, budget modes, 
 test("ring-backs: one per number per day, none over budget", async () => {
   const { scheduleCallback } = await import("../src/callbacks");
   expect(scheduleCallback(p.id, "+254712000001", "test")).not.toBeNull();
-  dbm.db.query("UPDATE callbacks SET created_at = ?").run(new Date(Date.now() - 3 * 3600e3).toISOString()); // outside the spam window, same day
+  // Outside the spam window but still today (EAT): 3 hours ago, or just after midnight when it's earlier than 03:00.
+  const earlier = Math.max(Date.parse(g.periodStart("day")) + 60e3, Date.now() - 3 * 3600e3);
+  dbm.db.query("UPDATE callbacks SET created_at = ?").run(new Date(earlier).toISOString());
   const again = g.ringBackAllowed(fresh(), "+254712000001");
   expect(again.ok).toBe(false);
   g.saveLimits(p.id, { monthBudgetKes: 1 });
