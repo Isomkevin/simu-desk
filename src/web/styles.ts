@@ -364,6 +364,14 @@ form:not(:has(input[name=when][value=at]:checked)) .ac-at{display:none}
 .talk-l.agent{max-width:85%}
 .talk-l.tool{font-size:12px;color:var(--ink2);background:none;padding:2px 10px}
 @media (max-width:720px){.brain-row{grid-template-columns:auto minmax(0,1fr)}.brain-row .brain-a{grid-column:1/-1;justify-content:flex-start}}
+.int-extra{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.wa-link{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start}
+.wa-hook .row-t{margin-top:0!important}
+@media (max-width:900px){.int-extra{grid-column:1/-1;grid-template-columns:1fr}}
+.wa-qr{background:#fff;border:1px solid var(--line);border-radius:var(--r-m);padding:6px;line-height:0}
+.wa-qr svg{width:100%;height:auto}
+.wa-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+@media (max-width:520px){.wa-link{grid-template-columns:1fr}.wa-qr{max-width:160px}}
 .int-logo{width:40px;height:40px;border-radius:var(--r-m);display:grid;place-items:center;background:var(--sunk);color:var(--ink2);font:700 13px var(--display)}
 .feed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;padding:12px 0;border-top:1px solid var(--line)}
 .feed:first-child{border-top:0}

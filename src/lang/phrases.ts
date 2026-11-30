@@ -35,6 +35,15 @@ export type PhraseKey =
   | "sms.checkin"
   | "sms.deposit_received"
   | "sms.deposit_failed"
+  | "sms.whatsapp_call"
+  | "wa.btn_resend"
+  | "wa.btn_other"
+  | "wa.pay_with"
+  | "wa.ask_number"
+  | "wa.bad_number"
+  | "wa.request_sent"
+  | "wa.check_phone"
+  | "wa.already_paid"
   | "sms.changed"
   | "sms.cancelled"
   | "sms.missed";
@@ -80,6 +89,15 @@ const en: PhrasePack = {
     "sms.checkin": " Check-in from {checkin}. Directions: {directions}",
     "sms.deposit_received": "{lodge}: deposit received for {ref}{receipt}. Balance {balance} on arrival. Karibu!",
     "sms.deposit_failed": "{lodge}: we did not receive the deposit for {ref} ({reason}). Call us back and we will resend the {money_app} request.",
+    "sms.whatsapp_call": "Call us free on WhatsApp: {wa_link}",
+    "wa.btn_resend": "Resend request",
+    "wa.btn_other": "Another number",
+    "wa.pay_with": "Pay the deposit of {deposit} with:",
+    "wa.ask_number": "Send the {money_app} number to pay {deposit} from, like 0788 123 456.",
+    "wa.bad_number": "That number isn't on {money_app}. Send another number, or we will text you how to pay.",
+    "wa.request_sent": "A {money_app} request for {deposit} is on its way to {phone}. Approve it with your PIN.",
+    "wa.check_phone": "The request for {deposit} was just sent to {phone}. Check your phone and approve it with your PIN.",
+    "wa.already_paid": "Your deposit for {ref} is already paid. Thank you!",
     "sms.changed": "{lodge}: booking {ref} updated to {room}, {in}-{out}, total {total}.",
     "sms.cancelled": "{lodge}: booking {ref} has been cancelled. We hope to host you another time.",
     "sms.missed": "{lodge}: sorry we missed your call! Call us back on {number} any time - our desk answers 24/7.",
@@ -118,6 +136,15 @@ const sw: PhrasePack = {
     "sms.checkin": " Kuingia kuanzia {checkin}. Maelekezo: {directions}",
     "sms.deposit_received": "{lodge}: tumepokea amana ya {ref}{receipt}. Salio {balance} utalipa ukifika. Karibu!",
     "sms.deposit_failed": "{lodge}: hatukupokea amana ya {ref} ({reason}). Tupigie tutakutumia ombi la {money_app} tena.",
+    "sms.whatsapp_call": "Tupigie bure kwa WhatsApp: {wa_link}",
+    "wa.btn_resend": "Tuma ombi tena",
+    "wa.btn_other": "Namba nyingine",
+    "wa.pay_with": "Lipa amana ya {deposit} kwa:",
+    "wa.ask_number": "Tuma namba ya {money_app} utakayolipa {deposit} kutoka, mfano 0788 123 456.",
+    "wa.bad_number": "Namba hiyo haiko kwenye {money_app}. Tuma namba nyingine, au tutakutumia ujumbe wa jinsi ya kulipa.",
+    "wa.request_sent": "Ombi la {money_app} la {deposit} linatumwa kwa {phone}. Likubali kwa PIN yako.",
+    "wa.check_phone": "Ombi la {deposit} limetumwa sasa hivi kwa {phone}. Angalia simu yako na ulikubali kwa PIN yako.",
+    "wa.already_paid": "Amana yako ya {ref} tayari imelipwa. Asante!",
     "sms.changed": "{lodge}: booking {ref} imebadilishwa: {room}, {in}-{out}, jumla {total}.",
     "sms.cancelled": "{lodge}: booking {ref} imeghairiwa. Tunatumaini kukukaribisha wakati mwingine.",
     "sms.missed": "{lodge}: samahani tulikosa simu yako! Tupigie kwa {number} wakati wowote - tunajibu saa 24.",
@@ -156,6 +183,15 @@ const fr: PhrasePack = {
     "sms.checkin": " Arrivée à partir de {checkin}. Itinéraire : {directions}",
     "sms.deposit_received": "{lodge} : acompte reçu pour {ref}{receipt}. Solde {balance} à l'arrivée. Bienvenue !",
     "sms.deposit_failed": "{lodge} : acompte non reçu pour {ref} ({reason}). Rappelez-nous et nous renverrons la demande {money_app}.",
+    "sms.whatsapp_call": "Appelez-nous gratuitement sur WhatsApp : {wa_link}",
+    "wa.btn_resend": "Renvoyer",
+    "wa.btn_other": "Autre numéro",
+    "wa.pay_with": "Payez l'acompte de {deposit} avec :",
+    "wa.ask_number": "Envoyez le numéro {money_app} qui paiera {deposit}, par exemple 0788 123 456.",
+    "wa.bad_number": "Ce numéro n'est pas sur {money_app}. Envoyez un autre numéro, ou nous vous dirons par SMS comment payer.",
+    "wa.request_sent": "Une demande {money_app} de {deposit} part vers {phone}. Validez-la avec votre code PIN.",
+    "wa.check_phone": "La demande de {deposit} vient d'être envoyée au {phone}. Regardez votre téléphone et validez-la avec votre code PIN.",
+    "wa.already_paid": "Votre acompte pour {ref} est déjà payé. Merci !",
     "sms.changed": "{lodge} : réservation {ref} modifiée : {room}, {in}-{out}, total {total}.",
     "sms.cancelled": "{lodge} : réservation {ref} annulée. Au plaisir de vous accueillir une autre fois.",
     "sms.missed": "{lodge} : désolés d'avoir manqué votre appel ! Rappelez-nous au {number} à tout moment, nous répondons 24h/24.",
@@ -195,6 +231,15 @@ const rw: PhrasePack = {
     "sms.checkin": " Kwakirwa guhera {checkin}. Inzira: {directions}",
     "sms.deposit_received": "{lodge}: twakiriye avansi ya {ref}{receipt}. Asigaye {balance} muzayishyura mugeze. Murakaza neza!",
     "sms.deposit_failed": "{lodge}: ntitwakiriye avansi ya {ref} ({reason}). Muduhamagare tuboherereze ubusabe bwa {money_app} indi nshuro.",
+    "sms.whatsapp_call": "Muduhamagare ku buntu kuri WhatsApp: {wa_link}",
+    "wa.btn_resend": "Ongera wohereze",
+    "wa.btn_other": "Indi nimero",
+    "wa.pay_with": "Mwishyure avansi ya {deposit} mukoresheje:",
+    "wa.ask_number": "Mutwoherereze nimero ya {money_app} izishyura {deposit}, urugero 0788 123 456.",
+    "wa.bad_number": "Iyo nimero ntiri kuri {money_app}. Mutwoherereze indi nimero, cyangwa tuzabandikira uko mwishyura.",
+    "wa.request_sent": "Ubusabe bwa {money_app} bwa {deposit} buroherejwe kuri {phone}. Mubwemeze ukoresheje PIN yanyu.",
+    "wa.check_phone": "Ubusabe bwa {deposit} bumaze koherezwa kuri {phone}. Murebe kuri telefoni yanyu mubwemeze ukoresheje PIN.",
+    "wa.already_paid": "Avansi yanyu ya {ref} yamaze kwishyurwa. Murakoze!",
     "sms.changed": "{lodge}: icyumba {ref} cyahinduwe: {room}, {in}-{out}, igiteranyo {total}.",
     "sms.cancelled": "{lodge}: icyumba {ref} cyahagaritswe. Tuzishimira kubakira ubundi.",
     "sms.missed": "{lodge}: mutwihanganire ntitwabashije kwitaba! Muduhamagare kuri {number} igihe cyose.",

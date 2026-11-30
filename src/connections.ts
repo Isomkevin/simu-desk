@@ -24,6 +24,12 @@ export const SPECS: Record<ConnectionKind, { name: string; fields: FieldSpec[] }
       { key: "number", label: "WhatsApp business number", required: true, placeholder: "+250788123456", help: "The number guests call on WhatsApp. It must be on Meta's Cloud API, not the WhatsApp Business app." },
       { key: "phoneNumberId", label: "Phone number ID", required: true, placeholder: "1234567890123456", help: "Meta Business Suite → WhatsApp Manager → Phone numbers, or the app's API Setup page." },
       { key: "accessToken", label: "Access token", secret: true, required: true, placeholder: "EAAG…", help: "A permanent System User token with whatsapp_business_messaging and whatsapp_business_management." },
+      {
+        key: "appSecret",
+        label: "App secret (optional)",
+        secret: true,
+        help: "Your Meta app's secret (App settings → Basic). With it and the webhook below, guests can resend a deposit request or pay from another number with buttons in WhatsApp.",
+      },
     ],
   },
   mtn_momo: {
@@ -105,6 +111,11 @@ export const connections = {
   active(propertyId: number, kind: ConnectionKind): boolean {
     const c = connections.get(propertyId, kind);
     return !!c && c.status !== "error";
+  },
+
+  /** Connected and checked: the last connect or test succeeded. */
+  ready(propertyId: number, kind: ConnectionKind): boolean {
+    return connections.get(propertyId, kind)?.status === "ok";
   },
 
   async withSecrets(propertyId: number, kind: ConnectionKind): Promise<ConnectionWithSecrets | null> {

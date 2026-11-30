@@ -3,7 +3,16 @@
 import type { Hono } from "hono";
 import type { Property } from "../../db";
 import { connections, SPECS, type ConnectionKind } from "../../connections";
-import { connectWhatsapp, disconnectWhatsapp, sipTarget } from "../../channels/whatsapp";
+import {
+  connectWhatsapp,
+  disconnectWhatsapp,
+  ensureWebhookIds,
+  sipTarget,
+  whatsappButtonsReady,
+  whatsappCallLink,
+  whatsappWebhookUrl,
+} from "../../channels/whatsapp";
+import { qrSvg } from "../../lib/qr";
 import { forgetTokens, MONEY_NAME, momoConfig, testMoney, type MoneyKind } from "../../payments/mobilemoney";
 import { whatsappSipStatus } from "../../voice/whatsapp/state";
 import { lodgeMarket } from "../../lang/settings";
@@ -50,6 +59,8 @@ export async function lodgeConnectionsPanel(p: Property, c: any): Promise<string
     let detail = "";
     let actions = "";
     let how = "";
+    /** Full-width block under the row (WhatsApp's link, QR code and payment-button setup). */
+    let extra = "";
 
     if (kind === "whatsapp") {
       const sip = whatsappSipStatus();
@@ -64,6 +75,36 @@ export async function lodgeConnectionsPanel(p: Property, c: any): Promise<string
         ? `<p class="muted small">${icon("check", 14, "inl")}This server is ready for Meta's calls at <b>${h(target.hostname)}:${target.port}</b> (TLS${sip.certExpires ? `, certificate valid until ${h(sip.certExpires.slice(0, 10))}` : ""}).</p>`
         : `<p class="small" style="color:var(--clay)">${icon("alert", 14, "inl")}${h(sip.lastError || "The WhatsApp call listener is not running.")}</p>`;
       detail += serverNote;
+      const link = whatsappCallLink(p.id);
+      if (link) {
+        extra += `<div class="wa-link">
+<div class="wa-qr">${qrSvg(link, { title: `Call ${p.name} on WhatsApp` })}</div>
+<div><p class="field-l">Call link</p>${copyField(link, "Copy link")}
+<p class="muted small">Guests who scan this or tap the link start a WhatsApp call to you. It's added to booking confirmations sent by SMS, and you can put it on your website, menus and reception desk.</p>
+<p class="wa-actions"><a class="btn btn-quiet btn-sm" href="${href("/dashboard/integrations/conn/whatsapp/poster", p)}" target="_blank" rel="noopener">${icon("external", 14)}Print a poster</a>
+<a class="btn btn-quiet btn-sm" href="${href("/dashboard/integrations/conn/whatsapp/qr.svg", p)}" download="whatsapp-call-qr.svg">Download QR code</a></p>
+<details class="more"><summary>${icon("info", 15)}Button for your website</summary><div class="small">${copyField(websiteButton(link), "Copy code")}</div></details></div></div>`;
+        const hookUrl = whatsappWebhookUrl(p.id);
+        const buttonsOn = whatsappButtonsReady(p.id);
+        const appSecretSet = conn?.settings.appSecretSet === "1";
+        extra += `<div class="wa-hook"><p class="row-t" style="margin:12px 0 4px">Payment buttons ${buttonsOn ? badge("ok", "On") : badge("muted", "Off")}</p>
+<p class="muted small">${
+          buttonsOn
+            ? "After a WhatsApp call, the guest's confirmation comes with buttons to resend the deposit request or pay from another MTN MoMo or Airtel Money number."
+            : `Lets guests resend the deposit request or pay from another number with buttons in WhatsApp. ${[
+                !appSecretSet ? "Add your Meta app secret (Edit)." : "",
+                conn?.settings.webhookVerifiedAt ? "" : "Paste this address and token in your Meta app under WhatsApp → Configuration → Webhook, and subscribe to <b>messages</b>.",
+              ]
+                .filter(Boolean)
+                .join(" ")}`
+        }</p>${
+          hookUrl && !buttonsOn
+            ? `<p class="field-l">Callback URL</p>${copyField(hookUrl, "Copy")}<p class="field-l" style="margin-top:6px">Verify token</p>${copyField((await connections.withSecrets(p.id, "whatsapp"))?.secrets.verifyToken ?? "", "Copy")}`
+            : ""
+        }</div>`;
+      } else if (conn) {
+        detail += `<p class="muted small">Until WhatsApp is connected, nothing changes: guests call your phone line and get texts by SMS.</p>`;
+      }
       actions = conn
         ? `<form method="post" action="${act(kind, "test")}"><button class="btn btn-sm${conn.status === "ok" ? " btn-quiet" : ""}">${icon("refresh", 14)}${conn.status === "ok" ? "Reconnect" : "Connect"}</button></form>
 <button class="btn btn-quiet btn-sm" type="button" data-open="conn-${kind}">Edit</button>
@@ -74,7 +115,8 @@ ${confirmForm(act(kind, "delete"), "Remove", "WhatsApp calling is switched off f
 <li>In your Meta app, make a <b>System User</b> with full control of the WhatsApp account and generate a permanent token with <code>whatsapp_business_messaging</code> and <code>whatsapp_business_management</code>.</li>
 <li>Copy the <b>Phone number ID</b> from WhatsApp Manager → Phone numbers (or the app's API Setup page).</li>
 <li>Press Set up, paste them, and Simu Desk switches calling on and points it at this server. Meta generates a SIP password; Simu Desk reads it and keeps it encrypted.</li>
-</ol><p>Calls are free to receive. WhatsApp shows your call button to guests who chat with you; you can also send them a call link.</p>`;
+<li>Optional: add the app secret (App settings → Basic) and paste the webhook address shown here into the app, so guests get payment buttons.</li>
+</ol><p>Meta only turns calling on for numbers allowed to message at least 2,000 people a day. Calls are free to receive.</p>`;
     } else {
       const k = kind as MoneyKind;
       logo = k === "mtn_momo" ? "MTN" : "AM";
@@ -113,7 +155,7 @@ ${confirmForm(act(kind, "delete"), "Remove", `Deposits from ${MONEY_NAME[k]} num
     }
     rows.push(
       `<div class="int"><span class="int-logo">${logo}</span><div><div class="row-t">${name} ${statusBadge(kind, p)}</div><p class="muted small">${what}</p>${detail}${err}</div>
-<div class="brain-a">${actions}</div>
+<div class="brain-a">${actions}</div>${extra ? `<div class="int-extra">${extra}</div>` : ""}
 <details class="more"><summary>${icon("info", 15)}How to get the details</summary><div class="prose small how">${how}</div></details></div>`,
     );
   }
@@ -201,7 +243,59 @@ async function makeMomoSandboxUser(p: Property): Promise<{ ok: boolean; message:
   }
 }
 
+/** A self-contained link styled as a button, for the lodge's own website. */
+function websiteButton(link: string): string {
+  return `<a href="${link}" style="display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:#25D366;color:#073b1d;font:600 15px/1.2 system-ui,sans-serif;text-decoration:none">Call us free on WhatsApp</a>`;
+}
+
+function posterPage(p: Property, link: string): string {
+  const number = connections.get(p.id, "whatsapp")?.settings.number ?? "";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${h(p.name)}: call us on WhatsApp</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@page{size:A5;margin:12mm}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:#0c2a1a;background:#fff;display:grid;place-items:center;min-height:100vh}
+.card{width:min(128mm,92vw);text-align:center;padding:10mm 8mm;border:2px solid #0c2a1a;border-radius:6mm}
+h1{font-size:30pt;line-height:1.05;margin:0 0 3mm;letter-spacing:-.01em}
+.sub{font-size:14pt;margin:0 0 7mm}
+.qr{width:72mm;margin:0 auto 6mm}
+.qr svg{width:100%;height:auto;display:block}
+.num{font-size:18pt;font-weight:700;letter-spacing:.02em;margin:0}
+.lodge{font-size:12pt;margin:6mm 0 0;opacity:.75}
+.hint{font-size:10pt;margin:2mm 0 0;opacity:.65}
+@media print{.noprint{display:none}}
+.noprint{position:fixed;top:12px;right:12px;font:600 14px system-ui;padding:8px 14px;border-radius:999px;border:1px solid #0c2a1a;background:#fff;cursor:pointer}
+</style></head><body>
+<button class="noprint" onclick="print()">Print</button>
+<main class="card">
+<h1>Call us free on WhatsApp</h1>
+<p class="sub">Scan with your phone camera to book a room or ask anything, any time.</p>
+<div class="qr">${qrSvg(link, { title: `Call ${p.name} on WhatsApp`, fg: "#0c2a1a" })}</div>
+<p class="num">${h(number.replace(/^\+(\d{3})(\d{3})(\d{3})(\d+)$/, "+$1 $2 $3 $4"))}</p>
+<p class="lodge">${h(p.name)}</p>
+<p class="hint">Opens WhatsApp on your phone. Calls over Wi-Fi or data are free.</p>
+</main></body></html>`;
+}
+
 export function registerLodgeConnections(r: Hono) {
+  r.get("/dashboard/integrations/conn/whatsapp/qr.svg", (c) => {
+    const p = current(c);
+    const link = p && whatsappCallLink(p.id);
+    if (!link) return c.text("WhatsApp calling isn't connected.", 404);
+    return c.body(qrSvg(link, { title: `Call ${p!.name} on WhatsApp` }), 200, {
+      "content-type": "image/svg+xml",
+      "content-disposition": 'attachment; filename="whatsapp-call-qr.svg"',
+    });
+  });
+
+  r.get("/dashboard/integrations/conn/whatsapp/poster", (c) => {
+    const p = current(c);
+    const link = p && whatsappCallLink(p.id);
+    if (!link) return go(c, p, "/dashboard/integrations#lodge-connections", { err: "Connect WhatsApp first." });
+    return c.html(posterPage(p!, link));
+  });
+
   const back = (c: any, p: Property | null, flash: { msg?: string; err?: string } = {}) => go(c, p, "/dashboard/integrations#lodge-connections", flash);
 
   r.post("/dashboard/integrations/conn/:kind/save", async (c) => {
@@ -232,6 +326,10 @@ export function registerLodgeConnections(r: Hono) {
     }
     await connections.save(p.id, kind, settings, secrets);
     forgetTokens(p.id);
+    if (kind === "whatsapp") {
+      await ensureWebhookIds(p.id);
+      if (secrets.appSecret || hints.appSecret) connections.setSetting(p.id, "whatsapp", "appSecretSet", "1");
+    }
     // A sandbox MoMo account with only a subscription key: offer to make the user rather than failing a test.
     if (kind === "mtn_momo" && (settings.environment ?? "sandbox") === "sandbox" && !settings.apiUser) {
       const made = await makeMomoSandboxUser(p);

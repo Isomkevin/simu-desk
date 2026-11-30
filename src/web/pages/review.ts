@@ -32,6 +32,8 @@ export const SAMPLE: Record<string, string> = {
   checkin: "14:00",
   directions: "From Gisenyi take the lake road 3 km north.",
   money_app: "MTN MoMo",
+  wa_link: "wa.me/call/250788123456",
+  phone: "+250 788 123 456",
   reason: "request cancelled",
   receipt: "",
   number: "+250 788 123 456",

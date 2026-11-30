@@ -1,5 +1,6 @@
 // WhatsApp Business (Meta Cloud API) for a lodge's own WhatsApp number: switching on calling over SIP, reading the
 // SIP password Meta generates, and sending guests their booking texts on WhatsApp after a WhatsApp call.
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { config } from "../config";
 import { connections, type ConnectionWithSecrets } from "../connections";
 import { db, nowIso, type MessageRecord } from "../db";
@@ -120,26 +121,42 @@ export async function disconnectWhatsapp(propertyId: number): Promise<void> {
   }).catch((e) => log.warn(`WhatsApp disconnect: ${(e as Error).message}`));
 }
 
-/** The lodge whose WhatsApp number this is (the business number Meta puts in the INVITE). */
+/** The lodge whose WhatsApp number this is, if it is connected (calls to numbers that aren't are refused). */
 export async function lodgeForWhatsappNumber(number: string): Promise<ConnectionWithSecrets | null> {
   for (const c of connections.all("whatsapp")) {
-    if (sameNumber(c.settings.number ?? "", number)) return connections.withSecrets(c.propertyId, "whatsapp");
+    if (c.status === "ok" && sameNumber(c.settings.number ?? "", number)) return connections.withSecrets(c.propertyId, "whatsapp");
   }
   return null;
 }
 
+/** WhatsApp is on for this lodge only once connecting succeeded; until then everything runs as if it weren't there. */
+export const whatsappReady = (propertyId: number) => connections.ready(propertyId, "whatsapp");
+
+/** "wa.me/call/250788100200": opens a WhatsApp call to the lodge. Null unless WhatsApp calling is connected. */
+export function whatsappCallLink(propertyId: number, opts: { scheme?: boolean } = {}): string | null {
+  if (!whatsappReady(propertyId)) return null;
+  const digits = (connections.get(propertyId, "whatsapp")?.settings.number ?? "").replace(/\D/g, "");
+  if (!digits) return null;
+  return `${opts.scheme === false ? "" : "https://"}wa.me/call/${digits}`;
+}
+
 /** Guests who rang the lodge on WhatsApp in the last 24 hours get their texts there (the WhatsApp service window). */
 export function prefersWhatsapp(propertyId: number, phone: string): boolean {
-  if (!connections.active(propertyId, "whatsapp")) return false;
+  if (!whatsappReady(propertyId)) return false;
   const last = calls.lastFrom(propertyId, phone);
   return !!last && last.provider === "whatsapp" && Date.now() - Date.parse(last.started_at) < 24 * 3600_000;
 }
 
+export interface ReplyButton {
+  id: string;
+  title: string;
+}
+
 /** Send a text on WhatsApp. Logged under Messages like an SMS; returns null when WhatsApp refused it. */
-export async function sendWhatsappText(propertyId: number, to: string, body: string, kind: string): Promise<MessageRecord | null> {
+export async function sendWhatsappText(propertyId: number, to: string, body: string, kind: string, buttons: ReplyButton[] = []): Promise<MessageRecord | null> {
   const c = await connections.withSecrets(propertyId, "whatsapp");
   const phone = normalizePhone(to);
-  if (!c?.secrets.accessToken || !c.settings.phoneNumberId || !phone) return null;
+  if (c?.status !== "ok" || !c.secrets.accessToken || !c.settings.phoneNumberId || !phone) return null;
   const r = db
     .query("INSERT INTO messages (property_id, to_phone, body, kind, status, channel, created_at) VALUES (?, ?, ?, ?, 'queued', 'whatsapp', ?)")
     .run(propertyId, phone, body, kind, nowIso());
@@ -149,7 +166,19 @@ export async function sendWhatsappText(propertyId: number, to: string, body: str
   try {
     const j = await graph(c.secrets.accessToken, `${c.settings.phoneNumberId}/messages`, {
       method: "POST",
-      body: { messaging_product: "whatsapp", recipient_type: "individual", to: phone.replace(/^\+/, ""), type: "text", text: { preview_url: false, body } },
+      body: buttons.length
+        ? {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: phone.replace(/^\+/, ""),
+            type: "interactive",
+            interactive: {
+              type: "button",
+              body: { text: body.slice(0, 1024) },
+              action: { buttons: buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) },
+            },
+          }
+        : { messaging_product: "whatsapp", recipient_type: "individual", to: phone.replace(/^\+/, ""), type: "text", text: { preview_url: false, body } },
     });
     ref = String(j?.messages?.[0]?.id ?? "");
   } catch (e) {
@@ -158,4 +187,67 @@ export async function sendWhatsappText(propertyId: number, to: string, body: str
   }
   db.query("UPDATE messages SET status = ?, provider_ref = ? WHERE id = ?").run(status, ref, id);
   return status === "sent" ? db.query<MessageRecord, [number]>("SELECT * FROM messages WHERE id = ?").get(id)! : null;
+}
+
+
+// ── Webhook: guests' replies (payment buttons, a number to pay from) ──
+
+/** The address and verify token the owner pastes into the Meta app's webhook settings. Made on first save. */
+export async function ensureWebhookIds(propertyId: number): Promise<void> {
+  const c = await connections.withSecrets(propertyId, "whatsapp");
+  if (!c) return;
+  if (!c.settings.webhookId) connections.setSetting(propertyId, "whatsapp", "webhookId", randomBytes(12).toString("hex"));
+  if (!c.secrets.verifyToken) await connections.setSecret(propertyId, "whatsapp", "verifyToken", randomBytes(16).toString("hex"));
+}
+
+export function whatsappWebhookUrl(propertyId: number): string | null {
+  const id = connections.get(propertyId, "whatsapp")?.settings.webhookId;
+  // Meta signs every delivery with the app secret, so this link carries no key of its own.
+  return id ? new URL(`/webhooks/whatsapp/${id}`, config.publicBaseUrl + "/").toString() : null;
+}
+
+/** Payment buttons work once Meta can reach the webhook (verified) and Simu Desk can check Meta's signature. */
+export function whatsappButtonsReady(propertyId: number): boolean {
+  if (!whatsappReady(propertyId)) return false;
+  const c = connections.get(propertyId, "whatsapp");
+  return c?.settings.appSecretSet === "1" && !!c.settings.webhookVerifiedAt;
+}
+
+export function connectionByWebhookId(id: string) {
+  return connections.all("whatsapp").find((c) => c.settings.webhookId === id) ?? null;
+}
+
+/** X-Hub-Signature-256: "sha256=" + HMAC-SHA256(app secret, raw body). */
+export function validSignature(appSecret: string, raw: string, header: string | undefined): boolean {
+  if (!appSecret || !header?.startsWith("sha256=")) return false;
+  const want = Buffer.from(createHmac("sha256", appSecret).update(raw).digest("hex"));
+  const got = Buffer.from(header.slice(7));
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+export interface InboundWhatsapp {
+  id: string;
+  from: string; // E.164
+  type: "button" | "text" | "other";
+  buttonId?: string;
+  text?: string;
+}
+
+/** Pull guests' messages out of a webhook payload addressed to this lodge's phone number ID. */
+export function inboundMessages(payload: any, phoneNumberId: string): InboundWhatsapp[] {
+  const out: InboundWhatsapp[] = [];
+  for (const e of payload?.entry ?? [])
+    for (const ch of e?.changes ?? []) {
+      const v = ch?.value;
+      if (ch?.field !== "messages" || String(v?.metadata?.phone_number_id ?? "") !== phoneNumberId) continue;
+      for (const m of v?.messages ?? []) {
+        const from = normalizePhone(`+${String(m.from ?? "").replace(/\D/g, "")}`);
+        if (!from || !m.id) continue;
+        if (m.type === "interactive" && m.interactive?.type === "button_reply") out.push({ id: m.id, from, type: "button", buttonId: String(m.interactive.button_reply?.id ?? "") });
+        else if (m.type === "button") out.push({ id: m.id, from, type: "button", buttonId: String(m.button?.payload ?? "") });
+        else if (m.type === "text") out.push({ id: m.id, from, type: "text", text: String(m.text?.body ?? "") });
+        else out.push({ id: m.id, from, type: "other" });
+      }
+    }
+  return out;
 }

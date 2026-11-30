@@ -38,12 +38,12 @@ export function operatorOf(phone: string, country: string | undefined): MoneyKin
 export function collectorFor(p: Pick<Property, "id" | "country">, phone: string): MoneyKind | null {
   const k = operatorOf(phone, p.country);
   if (!k || !market(p.country).connectable.includes(k)) return null;
-  return connections.active(p.id, k) ? k : null;
+  return connections.ready(p.id, k) ? k : null;
 }
 
 /** Connected collection accounts for a lodge, for wording ("MTN MoMo or Airtel Money"). */
 export function connectedMoney(p: Pick<Property, "id" | "country">): MoneyKind[] {
-  return MONEY_KINDS.filter((k) => market(p.country).connectable.includes(k) && connections.active(p.id, k));
+  return MONEY_KINDS.filter((k) => market(p.country).connectable.includes(k) && connections.ready(p.id, k));
 }
 
 export interface CollectRequest {

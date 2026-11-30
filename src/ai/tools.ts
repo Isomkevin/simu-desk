@@ -13,14 +13,25 @@ import {
 } from "../booking";
 import type { Booking, Property } from "../db";
 import { calls, roomTypes } from "../repo";
+import { prefersWhatsapp, whatsappButtonsReady } from "../channels/whatsapp";
+import { connectedMoney, MONEY_NAME } from "../payments/mobilemoney";
 import { depositAppName, depositMethod, isAutoDeposit, describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit } from "../flows";
 import { lodgeMarket } from "../lang/settings";
 
 /** What to tell the guest about the deposit after confirming (tools and the keypad flow). */
 export function depositNote(b: Booking, p: Property): string {
   const m = depositMethod(b, p);
+  const onWhatsapp = prefersWhatsapp(p.id, b.guest_phone);
+  const buttons = onWhatsapp && whatsappButtonsReady(p.id);
   if (isAutoDeposit(m))
-    return `A ${depositAppName(m, p)} payment request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}; they approve it with their PIN. An SMS confirmation is on its way.`;
+    return (
+      `A ${depositAppName(m, p)} payment request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}; they approve it with their PIN. ` +
+      (onWhatsapp
+        ? `The confirmation is on its way to their WhatsApp${buttons ? ", with buttons to resend the request or pay from another number" : ""}.`
+        : "An SMS confirmation is on its way.")
+    );
+  if (m === "manual" && buttons && connectedMoney(p).length)
+    return `A WhatsApp message is on its way with buttons to pay the ${money(b.deposit, p.currency)} deposit by ${connectedMoney(p).map((k) => MONEY_NAME[k]).join(" or ")} from any number on that network.`;
   if (m === "manual") return `An SMS confirmation is on its way with how to pay the ${money(b.deposit, p.currency)} deposit by ${lodgeMarket(p).mobileMoney}. There is no automatic payment prompt.`;
   return "An SMS confirmation is on its way.";
 }

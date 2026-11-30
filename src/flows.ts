@@ -5,10 +5,12 @@ import type { Booking, Property } from "./db";
 import { properties, roomTypes, calls } from "./repo";
 import { sendSms } from "./channels/sms";
 import { sendGuestText } from "./channels/guest";
+import { prefersWhatsapp, whatsappButtonsReady, whatsappCallLink, type ReplyButton } from "./channels/whatsapp";
 import { stkPush, type StkCallback } from "./payments/mpesa";
 import {
   collectionStatus,
   collectorFor,
+  connectedMoney,
   kindOfCheckout,
   MONEY_NAME,
   mobileMoneyPolling,
@@ -38,8 +40,30 @@ export type DepositMethod = "mpesa" | MoneyKind | "manual" | "none";
  */
 export function depositMethod(b: Pick<Booking, "deposit" | "guest_phone">, p: Property): DepositMethod {
   if (b.deposit <= 0) return "none";
-  if (lodgeMarket(p).autoDeposit === "mpesa" && b.guest_phone.startsWith("+254")) return "mpesa";
-  return collectorFor(p, b.guest_phone) ?? "manual";
+  return payMethodFor(p, b.guest_phone);
+}
+
+/** How a deposit can be collected from this phone number (the guest's own, or another they pay from). */
+export function payMethodFor(p: Property, phone: string): "mpesa" | MoneyKind | "manual" {
+  if (lodgeMarket(p).autoDeposit === "mpesa" && phone.startsWith("+254")) return "mpesa";
+  return collectorFor(p, phone) ?? "manual";
+}
+
+/**
+ * Reply buttons for the deposit, on WhatsApp only (the guest called on WhatsApp, and the lodge set up the
+ * webhook): resend the request or pay from another number; or, when the guest's own number can't be charged,
+ * one button per connected mobile-money account.
+ */
+export async function depositButtons(b: Booking, p: Property, lang: string): Promise<ReplyButton[]> {
+  if (b.deposit <= 0 || b.payment_status === "paid" || b.payment_status === "demo_paid") return [];
+  if (!prefersWhatsapp(p.id, b.guest_phone) || !whatsappButtonsReady(p.id)) return [];
+  const method = depositMethod(b, p);
+  if (isAutoDeposit(method))
+    return [
+      { id: `dep:resend:${b.id}`, title: phrase(lang, "wa.btn_resend") },
+      { id: `dep:other:${b.id}`, title: phrase(lang, "wa.btn_other") },
+    ];
+  return connectedMoney(p).map((k) => ({ id: `dep:net:${k}:${b.id}`, title: MONEY_NAME[k] }));
 }
 
 export const isAutoDeposit = (m: DepositMethod): m is "mpesa" | MoneyKind => m !== "manual" && m !== "none";
@@ -70,18 +94,22 @@ export async function finalizeBooking(bookingId: number): Promise<Booking> {
   if (auto && b.payment_status === "none") await requestDeposit(b);
   const lang = smsLanguage(b, p);
   const v = { ...vars(b, p, room), money_app: depositAppName(method, p) };
+  const fresh = getBooking(b.id)!;
+  const buttons = await depositButtons(fresh, p, lang);
+  // phrase() trims, so the parts are joined with spaces here.
+  const text = (deposit: string, extra = "") =>
+    [phrase(lang, "sms.confirmed", v), deposit, phrase(lang, "sms.checkin", v), extra].filter(Boolean).join(" ");
+  const depositLine = auto ? phrase(lang, "sms.deposit_auto", v) : method === "manual" ? phrase(lang, "sms.deposit_manual", v) : "";
+  // Guests reading this by SMS learn they can call the lodge on WhatsApp for free (only once it's connected).
+  const link = whatsappCallLink(p.id, { scheme: false });
+  const smsBody = text(depositLine, link ? phrase(lang, "sms.whatsapp_call", { ...v, wa_link: link }) : "");
   await sendGuestText(
     b.guest_phone,
-    // phrase() trims, so the parts are joined with spaces here.
-    [
-      phrase(lang, "sms.confirmed", v),
-      auto ? phrase(lang, "sms.deposit_auto", v) : method === "manual" ? phrase(lang, "sms.deposit_manual", v) : "",
-      phrase(lang, "sms.checkin", v),
-    ]
-      .filter(Boolean)
-      .join(" "),
+    // On WhatsApp with network buttons, the buttons are the way to pay.
+    buttons.length && !auto ? text(phrase(lang, "wa.pay_with", v)) : text(depositLine),
     p.id,
     "guest-confirmation",
+    { buttons, smsBody },
   );
   if (p.owner_phone)
     await sendSms(
@@ -112,11 +140,13 @@ function vars(b: Booking, p: Property, room = roomTypes.byId(b.room_type_id)?.na
   };
 }
 
-export async function requestDeposit(b: Booking): Promise<void> {
+/** Ask for the deposit, from the guest's own number or from `payer` (another number they chose on WhatsApp). */
+export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise<void> {
   const p = properties.byId(b.property_id)!;
-  const method = depositMethod(b, p);
-  if (method === "mtn_momo" || method === "airtel_money") return requestMobileMoney(b, p, method);
-  const res = await stkPush({ phone: b.guest_phone, amount: b.deposit, reference: b.ref, description: "Lodge deposit" });
+  const method = payMethodFor(p, payer);
+  if (method === "mtn_momo" || method === "airtel_money") return requestMobileMoney(b, p, method, payer);
+  if (method !== "mpesa") return;
+  const res = await stkPush({ phone: payer, amount: b.deposit, reference: b.ref, description: "Lodge deposit" });
   if (!res.ok) {
     log.warn(`STK push failed for ${b.ref}: ${res.message}`);
     setPayment(b.id, "failed");
@@ -134,9 +164,9 @@ export async function requestDeposit(b: Booking): Promise<void> {
   log.info(`Deposit of ${money(b.deposit, p.currency)} requested for ${b.ref}`);
 }
 
-async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind): Promise<void> {
+async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind, payer: string): Promise<void> {
   const res = await requestCollection(kind, p, {
-    phone: b.guest_phone,
+    phone: payer,
     amount: b.deposit,
     reference: b.ref,
     note: `${p.name} deposit ${b.ref}`.slice(0, 60),
@@ -227,7 +257,10 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
   if (!cb.success) {
     if (b.payment_status === "failed") return b;
     setPayment(b.id, "failed");
-    await sendGuestText(b.guest_phone, phrase(smsLanguage(b, p), "sms.deposit_failed", { ...vars(b, p), money_app: via, reason: cb.resultDesc }), p.id, "payment");
+    const lang = smsLanguage(b, p);
+    await sendGuestText(b.guest_phone, phrase(lang, "sms.deposit_failed", { ...vars(b, p), money_app: via, reason: cb.resultDesc }), p.id, "payment", {
+      buttons: await depositButtons(getBooking(b.id)!, p, lang),
+    });
     return getBooking(b.id);
   }
   setPayment(b.id, demo ? "demo_paid" : "paid", { receipt: cb.receipt });

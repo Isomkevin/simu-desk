@@ -125,8 +125,16 @@ describe("who pays how", () => {
     expect(depositMethod(b, p)).toBe("manual");
     await connections.save(lodgeId, "mtn_momo", { environment: "production", targetEnvironment: "mtnrwanda", currency: "RWF", apiUser: "user-1", baseUrl: `http://localhost:${fakeMomo.port}` }, { apiKey: "key-1", subscriptionKey: "sub-1" });
     await connections.save(lodgeId, "airtel_money", { environment: "production", country: "RW", currency: "RWF", clientId: "cid", baseUrl: `http://localhost:${fakeAirtel.port}` }, { clientSecret: "csecret" });
+    // Saved but never tested successfully: not used yet.
+    expect(depositMethod(b, p)).toBe("manual");
+    connections.setStatus(lodgeId, "mtn_momo", "ok");
+    connections.setStatus(lodgeId, "airtel_money", "ok");
     expect(depositMethod(b, p)).toBe("mtn_momo");
     expect(depositMethod({ ...b, guest_phone: "+250731234567" }, p)).toBe("airtel_money");
+    // A connection that fails its test stops being used.
+    connections.setStatus(lodgeId, "airtel_money", "error", "bad key");
+    expect(depositMethod({ ...b, guest_phone: "+250731234567" }, p)).toBe("manual");
+    connections.setStatus(lodgeId, "airtel_money", "ok");
     expect(depositMethod({ ...b, guest_phone: "+254712345678" }, p)).toBe("manual");
     expect(depositMethod({ ...b, deposit: 0 }, p)).toBe("none");
     // A Kenyan lodge is untouched: M-Pesa.

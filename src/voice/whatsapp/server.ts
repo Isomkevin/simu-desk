@@ -252,7 +252,10 @@ export class WhatsappSipServer {
   private async onInvite(sock: Conn, req: SipMessage) {
     const callId = header(req, "call-id");
     const business = userOf(header(req, "to")) || userOf(req.uri);
-    const lodge = connections.all("whatsapp").find((c) => normalizePhone(c.settings.number ?? "", "") === normalizePhone(business, ""));
+    // Only numbers whose connection succeeded take calls; anything else is as if WhatsApp weren't set up.
+    const lodge = connections
+      .all("whatsapp")
+      .find((c) => c.status === "ok" && normalizePhone(c.settings.number ?? "", "") === normalizePhone(business, ""));
     if (!lodge) {
       log.warn(`WhatsApp SIP: call ${callId} to ${business || "unknown number"}, which no lodge has connected`);
       this.respond(sock, req, 404, "Not Found", [], "", randomToken(10));
@@ -367,7 +370,18 @@ export class WhatsappSipServer {
     const brains = (await resolveBrains(property.id)).filter((b) => b.kind !== "vapi");
     if (call.ended) return;
     if (!brains.length && !WhatsappSipServer.sessionFactory) return this.hangup(call);
-    const opts = { property, sessionId: call.sessionId, callerPhone: caller, provider: "whatsapp", mode: "realtime-whatsapp", sink, brains };
+    const opts = {
+      property,
+      sessionId: call.sessionId,
+      callerPhone: caller,
+      provider: "whatsapp",
+      mode: "realtime-whatsapp",
+      sink,
+      brains,
+      callContext:
+        "This guest is calling on WhatsApp. Their confirmation and any deposit request details come to their WhatsApp chat, " +
+        "not by SMS; say so when you confirm. Their WhatsApp number is the phone number above unless they give another.",
+    };
     const live = (WhatsappSipServer.sessionFactory?.(opts) ?? new LiveSession(opts)) as LiveSession;
     call.live = live;
     rtp.onAudio = (pcm) => live.pushAudio(pcm, 8000);

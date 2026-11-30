@@ -42,7 +42,7 @@ const dbm = await import("../src/db");
 const { seedDemo } = await import("../src/seed");
 const { calls, roomTypes } = await import("../src/repo");
 const { connections } = await import("../src/connections");
-const { createHold } = await import("../src/booking");
+const { createHold, getBooking } = await import("../src/booking");
 const { finalizeBooking } = await import("../src/flows");
 const { connectWhatsapp } = await import("../src/channels/whatsapp");
 const { WhatsappSipServer } = await import("../src/voice/whatsapp/server");
@@ -139,6 +139,25 @@ describe("connecting a lodge's WhatsApp number", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain("access token");
     expect(connections.get(lodgeId, "whatsapp")!.status).toBe("error");
+  });
+
+  test("until connecting succeeds, nothing changes: no call link, no WhatsApp texts, calls refused", async () => {
+    const { whatsappCallLink, prefersWhatsapp } = await import("../src/channels/whatsapp");
+    expect(connections.get(lodgeId, "whatsapp")!.status).toBe("error");
+    expect(whatsappCallLink(lodgeId)).toBeNull();
+    calls.start("pre-wa-1", lodgeId, "+250788777666", "whatsapp", "realtime-whatsapp");
+    expect(prefersWhatsapp(lodgeId, "+250788777666")).toBe(false);
+    const meta = await metaClient();
+    meta.send(invite({ callId: "c-notready", to: "+250788100200", mediaPort: 40000, inline: inlineOf(newKeys()) }));
+    expect((await meta.next((m) => header(m, "call-id") === "c-notready")).status).toBe(404);
+    meta.sock.end();
+    const room = roomTypes.forProperty(lodgeId)[0]!;
+    const d = (n: number) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
+    const b = createHold({ propertyId: lodgeId, roomTypeId: room.id, guestName: "Eric", guestPhone: "+250788777666", checkIn: d(30), checkOut: d(31), guests: 1 });
+    await finalizeBooking(b.id);
+    const m = dbm.db.query<{ channel: string; body: string }, [string]>("SELECT channel, body FROM messages WHERE to_phone = ? AND kind = 'guest-confirmation'").get("+250788777666")!;
+    expect(m.channel).toBe("sms");
+    expect(m.body).not.toContain("wa.me");
   });
 
   test("switches calling on with SIP pointing here (SDES), and keeps Meta's SIP password encrypted", async () => {
@@ -366,7 +385,7 @@ describe("a WhatsApp call", () => {
     const b = createHold({ propertyId: lodgeId, roomTypeId: room.id, guestName: "Aline Uwase", guestPhone: "+250788123456", checkIn: d(5), checkOut: d(7), guests: 2 });
     await finalizeBooking(b.id);
     const sent = dbm.db.query<{ channel: string; kind: string; to_phone: string; provider_ref: string }, []>("SELECT channel, kind, to_phone, provider_ref FROM messages ORDER BY id").all();
-    const guest = sent.find((m) => m.kind === "guest-confirmation")!;
+    const guest = sent.find((m) => m.kind === "guest-confirmation" && m.to_phone === "+250788123456")!;
     expect(guest.channel).toBe("whatsapp");
     expect(guest.provider_ref).toBe("wamid.TEST1");
     const msg = graphLog.filter((g) => g.path.endsWith("/messages")).at(-1)!;
@@ -375,3 +394,143 @@ describe("a WhatsApp call", () => {
     expect(sent.find((m) => m.kind === "owner-alert")!.channel).toBe("sms");
   });
 });
+
+describe("call link, QR code and payment buttons", () => {
+  const { createHmac } = require("node:crypto") as typeof import("node:crypto");
+  const APP_SECRET = "meta-app-secret";
+  const room = () => roomTypes.forProperty(lodgeId)[0]!;
+  const d = (n: number) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
+  let nth = 40;
+  const book = async (phone: string) => {
+    const b = createHold({ propertyId: lodgeId, roomTypeId: room().id, guestName: "Guest", guestPhone: phone, checkIn: d(nth), checkOut: d(nth + 1), guests: 1 });
+    nth += 2;
+    return finalizeBooking(b.id);
+  };
+  const lastWa = () => graphLog.filter((g) => g.path.endsWith("/messages")).at(-1)!;
+  const hook = () => connections.get(lodgeId, "whatsapp")!.settings.webhookId!;
+  const post = (payload: unknown, secret = APP_SECRET) => {
+    const raw = JSON.stringify(payload);
+    return app.fetch(
+      new Request(`http://localhost/webhooks/whatsapp/${hook()}`, {
+        method: "POST",
+        body: raw,
+        headers: { "content-type": "application/json", "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(raw).digest("hex") },
+      }),
+    );
+  };
+  const incoming = (from: string, message: Record<string, unknown>) => ({
+    object: "whatsapp_business_account",
+    entry: [{ id: "WABA", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: "1098765432" }, messages: [{ from, id: `wamid.${Math.random()}`, timestamp: "1", ...message }] } }] }],
+  });
+  let app: any;
+
+  beforeAll(async () => {
+    app = (await import("../src/app")).app;
+    process.env.MOBILE_MONEY_MODE = "demo";
+    await connections.save(lodgeId, "mtn_momo", { environment: "sandbox", apiUser: "u" }, { apiKey: "k", subscriptionKey: "s" });
+    connections.setStatus(lodgeId, "mtn_momo", "ok");
+  });
+  afterAll(() => {
+    delete process.env.MOBILE_MONEY_MODE;
+  });
+
+  test("a call link and QR code once connected, and SMS confirmations carry the link", async () => {
+    const { whatsappCallLink } = await import("../src/channels/whatsapp");
+    expect(whatsappCallLink(lodgeId)).toBe("https://wa.me/call/250788100200");
+    const { qrSvg } = await import("../src/lib/qr");
+    const svg = qrSvg("https://wa.me/call/250788100200");
+    expect(svg).toStartWith("<svg");
+    expect(svg).toContain('viewBox="0 0 37 37"'); // version 3 at level M + quiet zone
+    const b = await book("+250788222333"); // never called on WhatsApp: SMS, with the link
+    const m = dbm.db.query<{ channel: string; body: string }, [string]>("SELECT channel, body FROM messages WHERE to_phone = ? AND kind = 'guest-confirmation'").get(b.guest_phone)!;
+    expect(m.channel).toBe("sms");
+    expect(m.body).toContain("wa.me/call/250788100200");
+  });
+
+  test("the Connections page shows the link, poster and QR download", async () => {
+    const { properties } = await import("../src/repo");
+    const slug = properties.byId(lodgeId)!.slug;
+    const auth = { Authorization: "Basic " + btoa(`owner:${config.dashboardPassword}`) };
+    const html = await (await app.fetch(new Request(`http://localhost/dashboard/integrations?p=${slug}`, { headers: auth }))).text();
+    expect(html).toContain("https://wa.me/call/250788100200");
+    expect(html).toContain("Print a poster");
+    expect(html).toContain("Payment buttons");
+    const qr = await app.fetch(new Request(`http://localhost/dashboard/integrations/conn/whatsapp/qr.svg?p=${slug}`, { headers: auth }));
+    expect(qr.headers.get("content-type")).toContain("image/svg+xml");
+    const poster = await (await app.fetch(new Request(`http://localhost/dashboard/integrations/conn/whatsapp/poster?p=${slug}`, { headers: auth }))).text();
+    expect(poster).toContain("Call us free on WhatsApp");
+    expect(poster).toContain("+250 788 100 200");
+  });
+
+  test("webhook: Meta's verification needs the token; deliveries need the app secret's signature", async () => {
+    const { ensureWebhookIds } = await import("../src/channels/whatsapp");
+    await ensureWebhookIds(lodgeId);
+    const token = (await connections.withSecrets(lodgeId, "whatsapp"))!.secrets.verifyToken!;
+    const bad = await app.fetch(new Request(`http://localhost/webhooks/whatsapp/${hook()}?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=42`));
+    expect(bad.status).toBe(403);
+    const ok = await app.fetch(new Request(`http://localhost/webhooks/whatsapp/${hook()}?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=42`));
+    expect(await ok.text()).toBe("42");
+    // No app secret saved yet: deliveries are refused.
+    expect((await post(incoming("250788123456", { type: "text", text: { body: "hi" } }))).status).toBe(403);
+    await connections.save(lodgeId, "whatsapp", {}, { appSecret: APP_SECRET });
+    connections.setSetting(lodgeId, "whatsapp", "appSecretSet", "1");
+    connections.setStatus(lodgeId, "whatsapp", "ok");
+    expect((await post(incoming("250788123456", { type: "text", text: { body: "hi" } }), "wrong-secret")).status).toBe(403);
+    expect((await post(incoming("250788123456", { type: "text", text: { body: "hi" } }))).status).toBe(200);
+  });
+
+  test("after a WhatsApp call: confirmation with buttons; 'Another number' → the guest types it → MoMo request to it", async () => {
+    const { resetWhatsappInbound } = await import("../src/channels/whatsapp-inbound");
+    resetWhatsappInbound();
+    const b = await book("+250788123456"); // called on WhatsApp in the call test
+    const conf = lastWa();
+    expect(conf.body.type).toBe("interactive");
+    const ids = conf.body.interactive.action.buttons.map((x: any) => x.reply.id);
+    expect(ids).toEqual([`dep:resend:${b.id}`, `dep:other:${b.id}`]);
+    expect(getBooking(b.id)!.payment_status).toBe("pending");
+
+    // Someone else pressing the button (a forwarded message) gets nothing.
+    const before = graphLog.length;
+    await post(incoming("250788999111", { type: "interactive", interactive: { type: "button_reply", button_reply: { id: `dep:other:${b.id}`, title: "Indi nimero" } } }));
+    await Bun.sleep(50);
+    expect(graphLog.length).toBe(before);
+
+    await post(incoming("250788123456", { type: "interactive", interactive: { type: "button_reply", button_reply: { id: `dep:other:${b.id}`, title: "Indi nimero" } } }));
+    expect(await waitFor(() => graphLog.length > before)).toBe(true);
+    expect(lastWa().body.text.body).toContain("0788 123 456"); // asks for the number (example)
+
+    // A number that isn't on a connected network is refused politely.
+    await post(incoming("250788123456", { type: "text", text: { body: "0722 111 222" } }));
+    expect(await waitFor(() => /0722|Airtel|ntiri|isn't|haiko|n'est/.test(JSON.stringify(lastWa().body)))).toBe(true);
+
+    const oldCheckout = getBooking(b.id)!.mpesa_checkout_id;
+    await post(incoming("250788123456", { type: "text", text: { body: "0788 555 666" } }));
+    expect(await waitFor(() => getBooking(b.id)!.mpesa_checkout_id !== oldCheckout)).toBe(true);
+    expect(getBooking(b.id)!.mpesa_checkout_id).toStartWith("momo:demo-");
+    expect(await waitFor(() => JSON.stringify(lastWa().body).includes("+250 788 555 666"))).toBe(true);
+
+    // "Resend request" straight away: told to check the phone instead of sending a second one.
+    const checkout = getBooking(b.id)!.mpesa_checkout_id;
+    const sentText = JSON.stringify(lastWa().body);
+    const n = graphLog.length;
+    await post(incoming("250788123456", { type: "interactive", interactive: { type: "button_reply", button_reply: { id: `dep:resend:${b.id}`, title: "Ongera" } } }));
+    expect(await waitFor(() => graphLog.length > n)).toBe(true);
+    expect(JSON.stringify(lastWa().body)).not.toBe(sentText);
+    expect(JSON.stringify(lastWa().body)).toContain("788 555 666");
+    expect(getBooking(b.id)!.mpesa_checkout_id).toBe(checkout);
+  });
+
+  test("a guest whose own number can't pay (foreign WhatsApp) gets one button per connected network", async () => {
+    calls.start("wa-foreign", lodgeId, "+447700900123", "whatsapp", "realtime-whatsapp");
+    const b = await book("+447700900123");
+    const conf = lastWa();
+    expect(conf.body.interactive.action.buttons.map((x: any) => x.reply.id)).toEqual([`dep:net:mtn_momo:${b.id}`]);
+    expect(conf.body.interactive.action.buttons[0].reply.title).toBe("MTN MoMo");
+    expect(getBooking(b.id)!.payment_status).toBe("none");
+  });
+});
+
+async function waitFor(fn: () => boolean, ms = 2000) {
+  for (let i = 0; i < ms / 20 && !fn(); i++) await Bun.sleep(20);
+  return fn();
+}

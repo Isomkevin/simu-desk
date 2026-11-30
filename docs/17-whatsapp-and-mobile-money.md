@@ -13,6 +13,10 @@ own WhatsApp number and its own merchant accounts; keys are stored encrypted on 
 Kenyan lodges keep M-Pesa (Daraja, server-wide). Guests whose number isn't on a connected network are texted how
 to pay, as before.
 
+**Nothing changes until a connection succeeds.** A WhatsApp number, MTN MoMo or Airtel Money account that is only
+saved, or whose last connect/test failed, is ignored: calls to that WhatsApp number are refused, guests get SMS,
+no call link is shown or texted, and deposits are texted for the owner to collect.
+
 ---
 
 ## WhatsApp calls
@@ -38,6 +42,32 @@ For 24 hours after a WhatsApp call, that guest's texts (confirmation, deposit, c
 WhatsApp, which is inside WhatsApp's customer-service window. If WhatsApp refuses one, it falls back to SMS.
 Messages shows which channel each went on. Texts to the owner stay on SMS.
 
+### Call link and QR code
+
+Once WhatsApp is connected the card shows the lodge's call link (`https://wa.me/call/<number>`), a QR code for it,
+a printable A5 poster, an SVG download and a ready-made "Call us free on WhatsApp" button for the lodge's own
+website. Booking confirmations that go by SMS end with the link, so guests find the free line without being told.
+
+### Deposits inside WhatsApp (payment buttons)
+
+WhatsApp's own payments aren't available in Rwanda, Uganda or Kenya, so the money still moves through MTN MoMo,
+Airtel Money or M-Pesa. What WhatsApp adds is the conversation around it. After a WhatsApp call, the confirmation
+arrives in the guest's WhatsApp chat with reply buttons:
+
+* **Resend request** sends the payment request again (or, if one went out in the last minute, reminds them to
+  check their phone).
+* **Another number** asks which number to pay from; the guest types it ("0788 555 666"), Simu Desk checks it's
+  on a connected network and sends the request there. Handy when the WhatsApp number isn't the MoMo number.
+* A guest whose own number can't be charged (a foreign WhatsApp number) gets one button per connected network
+  instead, then types the local number to pay from.
+
+A failed payment comes back with the same buttons. Only the guest who made the booking can use its buttons.
+
+To turn this on, add the Meta **app secret** to the WhatsApp connection, then in the Meta app under
+*WhatsApp → Configuration* paste the **Callback URL** and **Verify token** shown on the card and subscribe to
+the `messages` field. The card shows *Payment buttons: On* once Meta has verified the address. Every delivery is
+checked against Meta's signature (`X-Hub-Signature-256`); unsigned ones are refused.
+
 ### What the server needs
 
 * A **domain name** for the server (`PUBLIC_BASE_URL`, or `WHATSAPP_SIP_HOST` if Meta should use another one).
@@ -57,7 +87,8 @@ The Connections page says whether the listener is ready and why not. `WHATSAPP_S
 3. A **System User token** with `whatsapp_business_messaging` and `whatsapp_business_management`.
 4. The number's **Phone number ID**.
 
-Meta decides which numbers can use calling. If it refuses, the page shows Meta's own message.
+Meta decides which numbers can use calling: it needs a messaging limit of at least 2,000. If it refuses, the page
+shows Meta's own message.
 
 ---
 
@@ -109,7 +140,9 @@ demos on a laptop. Leave it unset on a real server.
 | `src/connections.ts` | Per-lodge connection store (`lodge_connections`), field specs, encrypted secrets |
 | `src/payments/mobilemoney.ts` | Operator detection, MTN MoMo and Airtel Money clients, status checks |
 | `src/flows.ts` | `depositMethod`, requests, polling (`watchDeposit`), `checkDeposit`, idempotent results |
-| `src/channels/whatsapp.ts` | Graph API: connect, SIP password, WhatsApp texts |
+| `src/channels/whatsapp.ts` | Graph API: connect, SIP password, WhatsApp texts and buttons, call link, webhook checks |
+| `src/channels/whatsapp-inbound.ts` | Guests' button presses and typed numbers for deposits |
+| `src/lib/qr.ts` | QR codes as SVG |
 | `src/voice/whatsapp/server.ts` | SIP-over-TLS listener, digest auth, SRTP media, hand-off to the voice brain |
 | `src/voice/sip/srtp.ts` | SRTP with AES-CM and HMAC-SHA1-80 (RFC 3711), SDES keys (RFC 4568) |
 | `src/web/pages/connections.ts` | The Connections cards and their routes |

@@ -13,6 +13,9 @@ import { parseStkCallback } from "./payments/mpesa";
 import { checkDeposit, handlePaymentResult } from "./flows";
 import { getBookingByRef } from "./booking";
 import { kindOfCheckout } from "./payments/mobilemoney";
+import { connectionByWebhookId, inboundMessages, validSignature } from "./channels/whatsapp";
+import { handleWhatsappInbound } from "./channels/whatsapp-inbound";
+import { connections } from "./connections";
 import { mediaPath } from "./ai/tts";
 import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties, roomTypes } from "./repo";
@@ -141,6 +144,35 @@ app.post("/payments/airtel/callback", requireWebhookKey, async (c) => {
   const id = String(body?.transaction?.id ?? "");
   if (/^[\w-]{1,64}$/.test(id)) checkDeposit(`airtel:${id}`).catch((e) => log.warn(`Airtel callback check: ${(e as Error).message}`));
   return c.json({ status: "ok" });
+});
+
+// ── WhatsApp webhook, one address per connected lodge (Meta app → WhatsApp → Configuration) ──
+app.get("/webhooks/whatsapp/:id", async (c) => {
+  const conn = connectionByWebhookId(c.req.param("id"));
+  if (!conn) return c.text("Not found", 404);
+  const secrets = (await connections.withSecrets(conn.propertyId, "whatsapp"))?.secrets ?? {};
+  if (c.req.query("hub.mode") !== "subscribe" || !secrets.verifyToken || c.req.query("hub.verify_token") !== secrets.verifyToken) return c.text("Forbidden", 403);
+  connections.setSetting(conn.propertyId, "whatsapp", "webhookVerifiedAt", new Date().toISOString());
+  log.info(`WhatsApp webhook verified for lodge ${conn.propertyId}`);
+  return c.text(c.req.query("hub.challenge") ?? "");
+});
+app.post("/webhooks/whatsapp/:id", async (c) => {
+  const conn = connectionByWebhookId(c.req.param("id"));
+  if (!conn) return c.text("Not found", 404);
+  const raw = await c.req.text();
+  const secrets = (await connections.withSecrets(conn.propertyId, "whatsapp"))?.secrets ?? {};
+  // Without the app secret nothing from this address can be trusted, so nothing is acted on.
+  if (!validSignature(secrets.appSecret ?? "", raw, c.req.header("x-hub-signature-256"))) {
+    log.warn(`WhatsApp webhook for lodge ${conn.propertyId}: bad or missing signature, ignored`);
+    return c.text("Forbidden", 403);
+  }
+  let payload: unknown = null;
+  try {
+    payload = JSON.parse(raw);
+  } catch {}
+  const msgs = inboundMessages(payload, conn.settings.phoneNumberId ?? "");
+  if (msgs.length) handleWhatsappInbound(conn.propertyId, msgs).catch((e) => log.error("WhatsApp webhook", e));
+  return c.text("OK");
 });
 
 // ── Generated speech for <Play> ──
