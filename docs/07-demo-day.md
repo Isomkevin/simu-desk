@@ -73,7 +73,7 @@ If the phone network or venue Wi-Fi lets you down, run the showcase instead: dou
 
 ## Likely judge questions
 
-- **"How much does it cost a lodge?"** The Lodge plan is KES 2,500/month plus AT call minutes. One recovered direct booking (~KES 9,000) covers it several times over, before the 15–25% OTA commission saved.
+- **"How much does it cost a lodge?"** The Lodge plan is KES 12,500 a month, including the lodge's number, 500 AI-answered minutes and all SMS (Msingi is KES 6,900, Lodge Pro KES 22,000). One recovered 2-night booking (about KES 12,000) covers it, before the 10–25% OTA commission saved, and it costs about a third of one receptionist's salary while answering around the clock.
 - **"How good is the Swahili?"** Gemini handles Swahili, English and code-switching. Every call has a transcript, so the owner can review it.
 - **"What if the AI gets something wrong?"** It only quotes availability from the booking engine, and confirms with a keypad press or an explicit yes. Holds expire after 20 minutes. Anything sensitive goes to the owner.
 - **"Why Africa's Talking?"** Local numbers, Voice + SIP for realtime AI, SMS, USSD for owners without smartphones, one wallet, and the Marketplace to distribute to every lodge.

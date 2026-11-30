@@ -84,7 +84,7 @@ Copy from `marketplace/LISTING.md`.
 | **Environment variables** | See the table below |
 | **AT products** | Voice, Bulk SMS, USSD |
 | **Industry** | **Other** (Hospitality & Tourism isn't in AT's list) |
-| **Pricing plans** | From `LISTING.md`, e.g. **Lodge**: KES 2,500 / monthly, *One lodge, one number, up to 300 AI-answered minutes, unlimited bookings, owner SMS and USSD.* Add **Pay as you go** (KES 8 per AI minute) if the form allows more than one. |
+| **Pricing plans** | From `LISTING.md`: **Msingi** KES 6,900 / monthly, **Lodge** KES 12,500 / monthly (most popular), **Lodge Pro** KES 22,000 / monthly. Copy each plan's description from the table. If the form allows only one plan, enter **Lodge**. |
 | **Legal** | Accept the Terms of Service and Privacy Policy |
 
 Environment variables to declare (customers fill them in at deploy time):

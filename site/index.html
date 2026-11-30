@@ -47,9 +47,9 @@
       "url": "https://simu-desk.vercel.app/",
       "publisher": { "@id": "https://simu-desk.vercel.app/#org" },
       "offers": [
-        { "@type": "Offer", "name": "Lodge", "price": "2500", "priceCurrency": "KES", "description": "One lodge, one number, 300 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "2500", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
-        { "@type": "Offer", "name": "Lodge Plus", "price": "4500", "priceCurrency": "KES", "description": "Up to 3 lodges, 1,000 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "4500", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
-        { "@type": "Offer", "name": "Pay as you go", "price": "8", "priceCurrency": "KES", "description": "Per AI-answered minute, no monthly fee" }
+        { "@type": "Offer", "name": "Msingi", "price": "6900", "priceCurrency": "KES", "description": "One lodge and its own number, 200 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "6900", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
+        { "@type": "Offer", "name": "Lodge", "price": "12500", "priceCurrency": "KES", "description": "One lodge and its own number, 500 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "12500", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
+        { "@type": "Offer", "name": "Lodge Pro", "price": "22000", "priceCurrency": "KES", "description": "Busy or multi-property lodges, 1,500 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "22000", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } }
       ]
     }
   ]
@@ -294,46 +294,48 @@
       <p>Pick the plan that fits your number of lodges and calls. Every plan includes the owner dashboard, SMS alerts and USSD access.</p>
     </div>
     <div class="price-grid">
+      <article class="plan">
+        <h3 class="plan-name">Msingi</h3>
+        <p class="plan-desc">For small guesthouses getting started.</p>
+        <p class="plan-price"><strong>KES 6,900</strong><span>per month</span></p>
+        <ul>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>One lodge and its own phone number</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>200 AI-answered minutes a month</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Unlimited bookings and M-Pesa deposits</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Owner SMS alerts and USSD menu</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Calendar sync and call transcripts</li>
+        </ul>
+        <a class="btn btn-quiet" href="?plan=msingi#contact">Choose Msingi</a>
+      </article>
       <article class="plan featured">
         <span class="plan-badge">Most popular</span>
         <h3 class="plan-name">Lodge</h3>
-        <p class="plan-desc">For one lodge with one number.</p>
-        <p class="plan-price"><strong>KES 2,500</strong><span>per month</span></p>
+        <p class="plan-desc">For a busy lodge that never wants to miss a call.</p>
+        <p class="plan-price"><strong>KES 12,500</strong><span>per month</span></p>
         <ul>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>One lodge and one number</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 300 AI-answered minutes a month</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Unlimited bookings</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Owner SMS alerts and USSD menu</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Calendar sync and call transcripts</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>One lodge and its own phone number</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>500 AI-answered minutes a month</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Missed-call pickup and automatic ring-backs</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Everything in Msingi</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Pays for itself with one recovered booking a month</li>
         </ul>
         <a class="btn" href="?plan=lodge#contact">Choose Lodge</a>
       </article>
       <article class="plan">
-        <h3 class="plan-name">Lodge Plus</h3>
-        <p class="plan-desc">For owners with more than one property.</p>
-        <p class="plan-price"><strong>KES 4,500</strong><span>per month</span></p>
+        <h3 class="plan-name">Lodge Pro</h3>
+        <p class="plan-desc">For busy lodges and owners with more than one property.</p>
+        <p class="plan-price"><strong>KES 22,000</strong><span>per month</span></p>
         <ul>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 3 lodges</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 1,000 AI-answered minutes a month</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>1,500 AI-answered minutes a month</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Add more lodges for KES 6,500 a month each (200 minutes included)</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>M-Pesa deposits through your own Daraja shortcode</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Everything in Lodge</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Priority support</li>
         </ul>
-        <a class="btn btn-quiet" href="?plan=lodge-plus#contact">Choose Lodge Plus</a>
-      </article>
-      <article class="plan">
-        <h3 class="plan-name">Pay as you go</h3>
-        <p class="plan-desc">No monthly fee. Pay for the calls the AI answers.</p>
-        <p class="plan-price"><strong>KES 8</strong><span>per AI-answered minute</span></p>
-        <ul>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No monthly fee</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Pay only for minutes the AI desk answers</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Everything in Lodge</li>
-        </ul>
-        <a class="btn btn-quiet" href="?plan=pay-as-you-go#contact">Ask about pay as you go</a>
+        <a class="btn btn-quiet" href="?plan=lodge-pro#contact">Choose Lodge Pro</a>
       </article>
     </div>
-    <p class="price-note">Prices are in Kenya shillings (KES). Voice and SMS usage is billed at Africa's Talking rates. One recovered direct booking a month can cover the Lodge plan several times over. Questions about plans or billing? <a href="#contact">Contact us</a>.</p>
+    <p class="price-note">Prices are in Kenya shillings (KES). Every plan includes the lodge's phone number, the calls the AI answers and the SMS to guests and owners. Extra minutes are KES 15 each. One-off setup is KES 9,900, free when you pay yearly, and a year costs the same as 10 months. If Simu Desk doesn't take a booking for you in your first month, your next month is free. Founding offer: the first 10 lodges get the Lodge plan for KES 8,500 a month for their first 6 months. Questions about plans or billing? <a href="#contact">Contact us</a>.</p>
   </div>
 </section>
 
@@ -437,9 +439,9 @@
         <label for="f-plan">Plan you're interested in</label>
         <select id="f-plan" name="plan">
           <option value="not-sure">Not sure yet</option>
-          <option value="lodge">Lodge (KES 2,500 a month)</option>
-          <option value="lodge-plus">Lodge Plus (KES 4,500 a month)</option>
-          <option value="pay-as-you-go">Pay as you go (KES 8 a minute)</option>
+          <option value="msingi">Msingi (KES 6,900 a month)</option>
+          <option value="lodge">Lodge (KES 12,500 a month)</option>
+          <option value="lodge-pro">Lodge Pro (KES 22,000 a month)</option>
         </select>
       </div>
       <div class="field">

@@ -86,8 +86,10 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 
 | Plan | Currency | Amount | Frequency | Description |
 |---|---|---|---|---|
-| **Lodge** | KES | 2,500 | Monthly | One lodge, one number, up to 300 AI-answered minutes, unlimited bookings, owner SMS and USSD. Voice and SMS usage billed at Africa's Talking rates. |
-| **Lodge Plus** | KES | 4,500 | Monthly | Up to 3 lodges, 1,000 AI minutes, M-Pesa deposits via your own Daraja shortcode, priority support. |
-| **Pay as you go** | KES | 8 | Per AI-answered minute | No monthly fee. Pay only for minutes the AI desk answers. |
+| **Msingi** | KES | 6,900 | Monthly | One lodge and its own phone number, 200 AI-answered minutes, unlimited bookings and M-Pesa deposits, owner SMS and USSD, calendar sync. Extra minutes KES 15. |
+| **Lodge** | KES | 12,500 | Monthly | Most popular. One lodge and its own phone number, 500 AI-answered minutes, missed-call pickup and ring-backs, everything in Msingi. Extra minutes KES 15. |
+| **Lodge Pro** | KES | 22,000 | Monthly | 1,500 AI-answered minutes, extra lodges at KES 6,500 a month each (200 minutes included), M-Pesa through your own Daraja shortcode, priority support. Extra minutes KES 15. |
 
-> Why it pays: one recovered direct booking a month (≈ KES 9,000 at a Lake View Cottage rate) covers the Lodge plan several times over, before counting the 15–25% OTA commission avoided.
+Every plan includes the lodge's phone number, the calls the AI answers and the SMS to guests and owners. One-off setup is KES 9,900, free with yearly billing; a year costs the same as 10 months. If Simu Desk doesn't take a booking in the first month, the next month is free. Founding offer: the first 10 lodges get the Lodge plan at KES 8,500 a month for 6 months.
+
+> Why it pays: one recovered 2-night booking (≈ KES 12,000 at KES 6,000 a night) covers the Lodge plan, before counting the 10–25% Booking.com commission avoided. A single entry-level receptionist costs about KES 33,000 or more a month, and covering nights needs more than one.

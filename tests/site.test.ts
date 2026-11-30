@@ -26,15 +26,23 @@ describe("site files", () => {
 
 describe("pricing matches the Marketplace listing", () => {
   test("listing and site show the same plans and amounts", () => {
-    expect(listing).toContain("| **Lodge** | KES | 2,500 |");
-    expect(listing).toContain("| **Lodge Plus** | KES | 4,500 |");
-    expect(listing).toContain("| **Pay as you go** | KES | 8 |");
-    expect(index).toContain("KES 2,500");
-    expect(index).toContain("KES 4,500");
-    expect(index).toContain("KES 8");
-    expect(index).toContain('"price": "2500"');
-    expect(index).toContain('"price": "4500"');
-    expect(index).toContain('"price": "8"');
+    expect(listing).toContain("| **Msingi** | KES | 6,900 |");
+    expect(listing).toContain("| **Lodge** | KES | 12,500 |");
+    expect(listing).toContain("| **Lodge Pro** | KES | 22,000 |");
+    expect(index).toContain("KES 6,900");
+    expect(index).toContain("KES 12,500");
+    expect(index).toContain("KES 22,000");
+    expect(index).toContain('"price": "6900"');
+    expect(index).toContain('"price": "12500"');
+    expect(index).toContain('"price": "22000"');
+    for (const both of ["KES 15", "KES 9,900", "KES 6,500", "KES 8,500"]) {
+      expect(listing).toContain(both);
+      expect(index).toContain(both);
+    }
+    for (const gone of ["Lodge Plus", "Pay as you go", "KES 2,500", "KES 4,500"]) {
+      expect(listing).not.toContain(gone);
+      expect(index).not.toContain(gone);
+    }
   });
 
   test("each plan button preselects a plan that the contact form offers", () => {
