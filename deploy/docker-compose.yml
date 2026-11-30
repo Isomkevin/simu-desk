@@ -42,6 +42,34 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Copies Caddy's HTTPS certificate next to the app's database (readable by the app's user) for the WhatsApp
+  # calls listener (SIP over TLS on 5061), and again after every renewal.
+  certs:
+    image: alpine:3
+    network_mode: none
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN must be set in deploy/.env}
+    volumes:
+      - caddy-data:/caddy:ro
+      - simu-data:/out
+    command:
+      - sh
+      - -c
+      - |
+        while :; do
+          d=$$(find /caddy/caddy/certificates -type d -name "$$DOMAIN" 2>/dev/null | head -n 1)
+          if [ -n "$$d" ] && [ -f "$$d/$$DOMAIN.crt" ] && ! cmp -s "$$d/$$DOMAIN.crt" /out/tls/cert.pem; then
+            mkdir -p /out/tls
+            cp "$$d/$$DOMAIN.key" /out/tls/key.pem.new && cp "$$d/$$DOMAIN.crt" /out/tls/cert.pem.new
+            chown 1000:1000 /out/tls /out/tls/*.new && chmod 600 /out/tls/key.pem.new
+            mv /out/tls/key.pem.new /out/tls/key.pem && mv /out/tls/cert.pem.new /out/tls/cert.pem
+            echo "certificate for $$DOMAIN copied"
+          fi
+          sleep 600
+        done
+    restart: unless-stopped
+    depends_on: [caddy]
+
   # ── Optional: self-hosted voice brain on this server's GPU ─────────────────────────────
   # docker compose --profile voice-gpu up -d && ./voice-local/pull-models.sh
   # Then Connections → Voice brain → Self-hosted, address ws://127.0.0.1:8765 (docs/13-voice-brains.md).

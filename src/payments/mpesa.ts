@@ -75,6 +75,8 @@ export interface StkCallback {
   receipt?: string;
   amount?: number;
   phone?: string;
+  /** Which service collected it, for the receipt line ("M-Pesa", "MTN MoMo"…). Defaults to M-Pesa. */
+  via?: string;
 }
 
 export function parseStkCallback(payload: any): StkCallback | null {

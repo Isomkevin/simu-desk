@@ -29,6 +29,11 @@ export class RtpSession {
   dtmfPt?: number;
   onAudio: (pcm8k: Int16Array) => void = () => {};
   onDtmf: (digit: string) => void = () => {};
+  /** SRTP (WhatsApp calls): encrypt each outgoing packet / authenticate and decrypt each incoming one. */
+  protect?: (rtp: Uint8Array) => Uint8Array;
+  unprotect?: (srtp: Uint8Array) => Uint8Array | null;
+  /** Packets dropped because they failed SRTP authentication. */
+  rejected = 0;
   packetsIn = 0;
   packetsOut = 0;
 
@@ -121,6 +126,16 @@ export class RtpSession {
       return;
     }
     if (buf.length < 12 || buf[0]! >> 6 !== 2) return;
+    // RTCP multiplexed on the RTP port (payload types 200–204 sit at 72–76 with the marker bit): not audio.
+    if ((buf[1]! & 0x7f) >= 72 && (buf[1]! & 0x7f) <= 76) return;
+    if (this.unprotect) {
+      const plain = this.unprotect(buf);
+      if (!plain) {
+        this.rejected++;
+        return;
+      }
+      buf = Buffer.from(plain);
+    }
     // Symmetric RTP: answer to wherever the media actually comes from (NAT-friendly).
     if (!this.latched && (this.remote?.ip !== raddr || this.remote?.port !== rport)) {
       log.info(`rtp: latching media to ${raddr}:${rport}`);
@@ -214,7 +229,7 @@ export class RtpSession {
     pkt.set(payload, 12);
     this.seq = (this.seq + 1) & 0xffff;
     this.ts = (this.ts + FRAME) >>> 0;
-    this.sock.send(pkt, this.remote.port, this.remote.ip);
+    this.sock.send(this.protect ? this.protect(pkt) : pkt, this.remote.port, this.remote.ip);
     this.packetsOut++;
   }
 

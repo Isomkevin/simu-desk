@@ -7,6 +7,9 @@ import { closedUnits, expireStaleHolds } from "../booking";
 import { addDays, eachNight, today } from "../lib/util";
 import { config } from "../config";
 import { calendarFeeds, conflicts } from "../integrations/calendar";
+import { connections } from "../connections";
+import { connectedMoney, MONEY_NAME } from "../payments/mobilemoney";
+import { lodgeMarket } from "../lang/settings";
 import { callbackRepo } from "../callbacks";
 import { sipStatus } from "../voice/sip/ua";
 
@@ -106,7 +109,7 @@ export const messagesForPhone = (propertyId: number, phone: string, limit = 20) 
 
 export const allMessages = (propertyId: number, limit = 300) =>
   db
-    .query<{ id: number; to_phone: string; body: string; kind: string; status: string; provider_ref: string; created_at: string }, [number, number]>(
+    .query<{ id: number; to_phone: string; body: string; kind: string; status: string; provider_ref: string; channel?: string; created_at: string }, [number, number]>(
       "SELECT * FROM messages WHERE property_id = ? ORDER BY id DESC LIMIT ?",
     )
     .all(propertyId, limit);
@@ -188,7 +191,32 @@ export function goLiveChecks(p: Property): Check[] {
     { key: "ai", done: !!config.ai.geminiApiKey, title: "Gemini AI key", detail: config.ai.geminiApiKey ? "The receptionist's voice and understanding are switched on." : "Add GEMINI_API_KEY to the server settings so the receptionist can understand callers.", href: "/dashboard/integrations", action: "See how" },
     { key: "callback", done: realCalls > 0, title: "Point your number at Simu Desk", detail: realCalls ? `${realCalls} call${realCalls === 1 ? "" : "s"} received so far. The voice link is working.` : "Paste the voice link into Africa's Talking, then call your number once to test it.", href: "/dashboard/settings#links", action: "Get the links" },
     { key: "try", done: consoleChats > 0 || realCalls > 0, title: "Try a conversation", detail: "Chat with the receptionist the way a guest would before you share the number.", href: "/dashboard/console", action: "Open the test chat" },
-    { key: "mpesa", done: config.mpesa.mode === "daraja" && !!config.mpesa.consumerKey, title: "M-Pesa deposits", detail: config.mpesa.mode === "daraja" && config.mpesa.consumerKey ? `Live Daraja (${config.mpesa.environment}). Deposits go to your till or paybill.` : "Running in demo mode: deposits are simulated. Add Daraja keys to collect real money.", href: "/dashboard/integrations", action: "See how", optional: true },
+    ...(lodgeMarket(p).autoDeposit === "mpesa"
+      ? [{ key: "mpesa", done: config.mpesa.mode === "daraja" && !!config.mpesa.consumerKey, title: "M-Pesa deposits", detail: config.mpesa.mode === "daraja" && config.mpesa.consumerKey ? `Live Daraja (${config.mpesa.environment}). Deposits go to your till or paybill.` : "Running in demo mode: deposits are simulated. Add Daraja keys to collect real money.", href: "/dashboard/integrations", action: "See how", optional: true }]
+      : lodgeMarket(p).connectable.length
+        ? [
+            {
+              key: "mpesa",
+              done: connectedMoney(p).length > 0,
+              title: "Mobile-money deposits",
+              detail: connectedMoney(p).length
+                ? `${connectedMoney(p).map((k) => MONEY_NAME[k]).join(" and ")} connected. Guests on that network get a payment request on their phone.`
+                : `Optional. Connect your ${lodgeMarket(p).connectable.map((k) => MONEY_NAME[k]).join(" or ")} merchant account so deposits are requested automatically.`,
+              href: "/dashboard/integrations#lodge-connections",
+              action: "Connect",
+              optional: true,
+            },
+          ]
+        : []),
+    {
+      key: "whatsapp",
+      done: connections.get(p.id, "whatsapp")?.status === "ok",
+      title: "WhatsApp calls",
+      detail: connections.get(p.id, "whatsapp")?.status === "ok" ? "Guests can call the receptionist from your WhatsApp chat." : "Optional. Let guests call the receptionist from WhatsApp, for free.",
+      href: "/dashboard/integrations#lodge-connections",
+      action: "Set up",
+      optional: true,
+    },
     { key: "voice", done: !!sip?.registered, title: "Realtime voice", detail: sip?.registered ? `Natural back-and-forth conversation through ${sip.address}.` : "Optional. With the Africa's Talking SIP login the receptionist talks naturally instead of turn by turn.", href: "/dashboard/receptionist", action: "Learn more", optional: true },
     { key: "missed", done: !!p.forwarding_enabled, title: "Catch missed calls on your own phone", detail: p.forwarding_enabled ? "Calls you don't answer go to the receptionist." : "Optional. Forward calls you can't answer to Simu Desk with a few dial codes.", href: "/dashboard/receptionist#missed", action: "Set it up", optional: true },
     { key: "channels", done: calendarFeeds.forProperty(p.id).length > 0, title: "Sync Booking.com or Airbnb", detail: "Optional. Keeps every channel in step so no night is sold twice.", href: "/dashboard/integrations", action: "Connect a calendar", optional: true },

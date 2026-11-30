@@ -6,7 +6,7 @@
 # Callback links for Africa's Talking: dashboard → Settings → Links for your phone provider
 # (or on the server: sudo cat /opt/simu-desk/deploy/CALLBACKS.txt). Install log: /var/log/simu-desk-install.log
 #
-# Open these ports in the provider's firewall if it has one: 80/tcp, 443/tcp, 5062/udp, 40000-40100/udp.
+# Open these ports in the provider's firewall if it has one: 80/tcp, 443/tcp, 5061/tcp (WhatsApp calls), 5062/udp, 40000-40100/udp.
 
 write_files:
   - path: /root/simu-desk.env

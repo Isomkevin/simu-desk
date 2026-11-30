@@ -13,13 +13,14 @@ import {
 } from "../booking";
 import type { Booking, Property } from "../db";
 import { calls, roomTypes } from "../repo";
-import { depositMethod, describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit } from "../flows";
+import { depositAppName, depositMethod, isAutoDeposit, describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit } from "../flows";
 import { lodgeMarket } from "../lang/settings";
 
 /** What to tell the guest about the deposit after confirming (tools and the keypad flow). */
 export function depositNote(b: Booking, p: Property): string {
   const m = depositMethod(b, p);
-  if (m === "mpesa") return `An M-Pesa request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}. An SMS confirmation is on its way.`;
+  if (isAutoDeposit(m))
+    return `A ${depositAppName(m, p)} payment request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}; they approve it with their PIN. An SMS confirmation is on its way.`;
   if (m === "manual") return `An SMS confirmation is on its way with how to pay the ${money(b.deposit, p.currency)} deposit by ${lodgeMarket(p).mobileMoney}. There is no automatic payment prompt.`;
   return "An SMS confirmation is on its way.";
 }
@@ -115,7 +116,7 @@ export const toolDeclarations = (channel: Channel): FunctionDeclaration[] => {
     },
     {
       name: "resend_payment_request",
-      description: "Send the M-Pesa deposit request again for a confirmed booking whose deposit is unpaid.",
+      description: "Send the mobile-money deposit request (M-Pesa, MTN MoMo or Airtel Money) again for a confirmed booking whose deposit is unpaid.",
       parameters: { type: "OBJECT", properties: { reference: S("Booking reference") }, required: ["reference"] },
     },
     {
@@ -191,7 +192,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
           : { available: false, message: "Fully booked for those dates. Offer to check other dates." };
       }
       case "hold_booking": {
-        const phone = normalizePhone(args.guest_phone) || ctx.callerPhone;
+        const phone = normalizePhone(args.guest_phone, lodgeMarket(p).dial) || ctx.callerPhone;
         const call = calls.bySession(ctx.sessionId);
         const b = createHold({
           propertyId: p.id,
@@ -256,8 +257,11 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
       case "resend_payment_request": {
         const b = findBooking(ctx, args.reference);
         if (b.payment_status === "paid" || b.payment_status === "demo_paid") return { already_paid: true };
+        const how = depositMethod(b, p);
+        if (!isAutoDeposit(how))
+          return { sent: false, note: `This lodge can't send a payment request to ${b.guest_phone}. Tell the guest the owner will text them how to pay by ${depositAppName(how, p)}.` };
         await requestDeposit(b);
-        return { sent: true, amount: money(b.deposit, p.currency), phone: b.guest_phone };
+        return { sent: true, amount: money(b.deposit, p.currency), phone: b.guest_phone, app: depositAppName(how, p) };
       }
       case "transfer_to_owner": {
         ctx.action = { type: "transfer", reason: String(args.reason ?? "") };

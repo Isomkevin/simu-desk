@@ -271,7 +271,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
         session.ctx.pendingBookingId = undefined;
         const deposit = depositNote(b, property);
         return respondWithTurn(ev.provider, session, {
-          systemNote: `Guest pressed 1. Booking ${b.ref} is CONFIRMED. ${deposit} Tell them the reference (spell it)${deposit.includes("M-Pesa request") ? ", ask them to enter their M-Pesa PIN" : ""}, and ask if there is anything else.`,
+          systemNote: `Guest pressed 1. Booking ${b.ref} is CONFIRMED. ${deposit} Tell them the reference (spell it)${deposit.includes("payment request") ? ", ask them to approve the payment request with their PIN" : ""}, and ask if there is anything else.`,
         });
       } catch (err) {
         return respondWithTurn(ev.provider, session, {

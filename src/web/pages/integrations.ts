@@ -7,10 +7,12 @@ import { sipStatus } from "../../voice/sip/ua";
 import { calendarFeeds, conflicts, exportUrl, importedNights, rotateCalendarToken, syncAllFeeds, syncFeed } from "../../integrations/calendar";
 import { current, go, hidden } from "../ctx";
 import { toolApiPanel, voiceBrainPanel, voiceBrainSheets } from "./voice";
+import { lodgeConnectionsPanel, lodgeConnectionsSheets, registerLodgeConnections } from "./connections";
 import { shownUrl } from "../../lib/origin";
 import { ago, badge, confirmForm, copyField, dateLabel, empty, field, href, icon, input, layout, pageHead, panel, plural, sheet } from "../ui";
 
 export function registerIntegrations(r: Hono) {
+  registerLodgeConnections(r);
   r.get("/dashboard/integrations", async (c) => {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
@@ -103,6 +105,7 @@ ${nights.length ? `<p class="muted small" style="margin-top:12px">Taken elsewher
 <div class="stack">
 ${clashPanel}
 ${await voiceBrainPanel(p)}
+${await lodgeConnectionsPanel(p, c)}
 ${panel(
   "Booking.com, Airbnb and other channels",
   rooms.length
@@ -125,7 +128,7 @@ ${field("Name", input("name", "", 'placeholder="Booking.com"'), "Optional. Shown
 <div class="form-foot"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button class="btn">Connect and sync</button></div></form>`,
         ),
       )
-      .join("") + voiceBrainSheets(p);
+      .join("") + voiceBrainSheets(p) + (await lodgeConnectionsSheets(p));
     return c.html(layout({ title: "Connections", p, active: "integrations", body, after }));
   });
 

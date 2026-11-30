@@ -51,7 +51,16 @@ export function chooseCodec(offer: SdpOffer): { pt: number; codec: Codec } | nul
   return null;
 }
 
-export function buildAnswer(opts: { ip: string; port: number; pt: number; codec: Codec; telephoneEvent?: number }): string {
+export function buildAnswer(opts: {
+  ip: string;
+  port: number;
+  pt: number;
+  codec: Codec;
+  telephoneEvent?: number;
+  /** SDES-SRTP (WhatsApp): answer RTP/SAVP with our key under the tag of the offer line we accepted. */
+  crypto?: { tag: number; suite: string; inline: string };
+  rtcpMux?: boolean;
+}): string {
   const sessId = Date.now();
   const pts = [opts.pt, ...(opts.telephoneEvent !== undefined ? [opts.telephoneEvent] : [])];
   const lines = [
@@ -60,9 +69,11 @@ export function buildAnswer(opts: { ip: string; port: number; pt: number; codec:
     "s=Simu Desk",
     `c=IN IP4 ${opts.ip}`,
     "t=0 0",
-    `m=audio ${opts.port} RTP/AVP ${pts.join(" ")}`,
+    `m=audio ${opts.port} ${opts.crypto ? "RTP/SAVP" : "RTP/AVP"} ${pts.join(" ")}`,
     `a=rtpmap:${opts.pt} ${opts.codec}/8000`,
     ...(opts.telephoneEvent !== undefined ? [`a=rtpmap:${opts.telephoneEvent} telephone-event/8000`, `a=fmtp:${opts.telephoneEvent} 0-16`] : []),
+    ...(opts.crypto ? [`a=crypto:${opts.crypto.tag} ${opts.crypto.suite} ${opts.crypto.inline}`] : []),
+    ...(opts.rtcpMux ? ["a=rtcp-mux"] : []),
     "a=ptime:20",
     "a=sendrecv",
   ];

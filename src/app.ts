@@ -10,7 +10,9 @@ import { handleVoice } from "./voice/callflow";
 import { streamActions, verifySautikitSignature, wantsStream } from "./voice/sautikit";
 import { handleUssd } from "./channels/ussd";
 import { parseStkCallback } from "./payments/mpesa";
-import { handlePaymentResult } from "./flows";
+import { checkDeposit, handlePaymentResult } from "./flows";
+import { getBookingByRef } from "./booking";
+import { kindOfCheckout } from "./payments/mobilemoney";
 import { mediaPath } from "./ai/tts";
 import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties, roomTypes } from "./repo";
@@ -122,6 +124,23 @@ app.post("/payments/mpesa/callback", requireWebhookKey, async (c) => {
   const cb = parseStkCallback(payload);
   if (cb) await handlePaymentResult(cb);
   return c.json({ ResultCode: 0, ResultDesc: "Accepted" });
+});
+
+// ── MTN MoMo / Airtel Money callbacks. Never trusted: they only make Simu Desk ask the operator itself. ──
+const momoCallback = async (c: any) => {
+  const body = await c.req.json().catch(() => ({}));
+  const b = body?.externalId ? getBookingByRef(String(body.externalId)) : null;
+  if (b?.mpesa_checkout_id && kindOfCheckout(b.mpesa_checkout_id) === "mtn_momo")
+    checkDeposit(b.mpesa_checkout_id).catch((e) => log.warn(`MoMo callback check: ${(e as Error).message}`));
+  return c.body(null, 200);
+};
+app.put("/payments/momo/callback", requireWebhookKey, momoCallback);
+app.post("/payments/momo/callback", requireWebhookKey, momoCallback);
+app.post("/payments/airtel/callback", requireWebhookKey, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const id = String(body?.transaction?.id ?? "");
+  if (/^[\w-]{1,64}$/.test(id)) checkDeposit(`airtel:${id}`).catch((e) => log.warn(`Airtel callback check: ${(e as Error).message}`));
+  return c.json({ status: "ok" });
 });
 
 // ── Generated speech for <Play> ──

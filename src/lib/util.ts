@@ -1,14 +1,17 @@
 import { config } from "../config";
 
 /** Normalises Kenyan numbers to +2547XXXXXXXX / +2541XXXXXXXX. Leaves other international numbers as +<digits>. */
-export function normalizePhone(raw: string | undefined | null): string {
+/** E.164 form. Local numbers ("0788 123 456") take the lodge's country code, Kenya's (254) by default. */
+export function normalizePhone(raw: string | undefined | null, dial = "254"): string {
   if (!raw) return "";
   let d = String(raw).replace(/[^\d+]/g, "");
   if (d.startsWith("+")) return "+" + d.slice(1).replace(/\D/g, "");
   d = d.replace(/\D/g, "");
-  if (d.startsWith("254")) return "+" + d;
-  if (d.startsWith("0") && d.length === 10) return "+254" + d.slice(1);
-  if ((d.startsWith("7") || d.startsWith("1")) && d.length === 9) return "+254" + d;
+  if (d.startsWith("00")) return "+" + d.slice(2);
+  if (d.startsWith(dial) && d.length > 9) return "+" + d;
+  if (d.startsWith("254") && d.length === 12) return "+" + d;
+  if (d.startsWith("0") && d.length === 10) return "+" + dial + d.slice(1);
+  if ((d.startsWith("7") || d.startsWith("1")) && d.length === 9) return "+" + dial + d;
   return d ? "+" + d : "";
 }
 

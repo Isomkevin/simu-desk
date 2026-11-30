@@ -73,7 +73,7 @@ export function registerToday(r: Hono) {
       items.push({
         tone: "bad",
         icon: "wallet",
-        title: `${h(b.guest_name)}'s M-Pesa deposit didn't go through`,
+        title: `${h(b.guest_name)}'s ${b.mpesa_checkout_id?.startsWith("momo:") ? "MTN MoMo" : b.mpesa_checkout_id?.startsWith("airtel:") ? "Airtel Money" : "M-Pesa"} deposit didn't go through`,
         text: `${kes(p, b.deposit)} for ${h(b.ref)}, arriving ${dateLabel(b.check_in)}. The booking is still confirmed.`,
         actions: `${dialLink(b.guest_phone, `Call ${h(b.guest_name.split(" ")[0]!)}`)}<a class="btn btn-quiet btn-sm" href="${q(`/dashboard/bookings/${b.id}`)}">View booking</a>`,
       });

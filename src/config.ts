@@ -121,6 +121,21 @@ export const config = {
     };
   })(),
 
+  /**
+   * WhatsApp Business calling (Meta Cloud API over SIP). Each lodge connects its own WhatsApp number under
+   * Connections; this is the one SIP-over-TLS listener Meta calls for all of them.
+   */
+  whatsapp: {
+    /** TCP port for SIP over TLS. Meta's default is 5061. 0 turns WhatsApp calling off. */
+    sipPort: num("WHATSAPP_SIP_PORT", 5061),
+    /** Host name Meta dials; it must match the TLS certificate. Defaults to the PUBLIC_BASE_URL host. */
+    sipHost: env("WHATSAPP_SIP_HOST"),
+    /** Certificate chain and key (PEM) for sipHost. Defaults to <data folder>/tls/{cert,key}.pem (see deploy/). */
+    tlsCert: env("WHATSAPP_TLS_CERT"),
+    tlsKey: env("WHATSAPP_TLS_KEY"),
+    graphBase: env("WHATSAPP_GRAPH_BASE", "https://graph.facebook.com/v24.0").replace(/\/+$/, ""),
+  },
+
   sautikit: {
     enabled: flag("SAUTIKIT_ENABLED"),
     apiKey: env("SAUTIKIT_API_KEY"),

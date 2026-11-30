@@ -14,6 +14,8 @@ import { bookingBadge, dialLink, duration, empty, filterBar, href, icon, layout,
 const voiceLabel = (c: CallRecord) =>
   c.provider === "web-console"
     ? "Test chat in the browser"
+    : c.provider === "whatsapp"
+      ? "WhatsApp call"
     : c.mode === "realtime-sip" || c.mode === "realtime"
       ? "Realtime voice"
       : c.mode === "turn"
@@ -94,7 +96,7 @@ ${all.length ? filterBar("clist", "Search number or what was said", chips.filter
       .all(p.id, call.caller, call.id);
     const canCall = !!call.caller && call.provider !== "web-console";
     const ac = canCall ? agentCallButton(p, { phone: call.caller, sessionId: call.session_id, bookingId: b?.id ?? null, back: `/dashboard/calls/${call.id}`, cls: "btn btn-quiet" }) : null;
-    const title = call.provider === "web-console" ? "Test chat" : call.origin === "callback" ? `Ring-back to ${phone(call.caller)}` : `Call from ${phone(call.caller)}`;
+    const title = call.provider === "web-console" ? "Test chat" : call.origin === "callback" ? `Ring-back to ${phone(call.caller)}` : call.provider === "whatsapp" ? `WhatsApp call from ${phone(call.caller)}` : `Call from ${phone(call.caller)}`;
     const body = `<a class="back" href="${href("/dashboard/calls", p, { scope: call.provider === "web-console" ? "tests" : undefined })}">${icon("left", 16)}Calls</a>
 <div class="ph"><div><h1>${h(title)}</h1><p class="ph-sub">${when(call.started_at)}${call.duration_seconds ? `, ${duration(call.duration_seconds)}` : ""}${(() => {
       const cost = callCost(call.session_id);
@@ -119,7 +121,7 @@ ${all.length ? filterBar("clist", "Search number or what was said", chips.filter
     "Details",
     `<dl class="kv"><dt>Number</dt><dd>${h(phone(call.caller))}</dd><dt>Started</dt><dd>${when(call.started_at)}</dd>${call.duration_seconds ? `<dt>Length</dt><dd>${duration(call.duration_seconds)}</dd>` : ""}<dt>Voice</dt><dd>${h(voiceLabel(call))}</dd>${
       lang ? `<dt>Language</dt><dd>${lang}</dd>` : ""
-    }<dt>Type</dt><dd>${call.origin === "callback" ? "Ring-back after a missed call" : call.provider === "web-console" ? "Test chat" : "Incoming call"}</dd>${call.cost ? `<dt>Call cost</dt><dd>${h(call.cost)}</dd>` : ""}<dt>Line</dt><dd>${h(call.provider === "sautikit" ? "SautiKit" : call.provider === "web-console" ? "Browser" : "Africa's Talking")}</dd></dl>`,
+    }<dt>Type</dt><dd>${call.origin === "callback" ? "Ring-back after a missed call" : call.provider === "web-console" ? "Test chat" : "Incoming call"}</dd>${call.cost ? `<dt>Call cost</dt><dd>${h(call.cost)}</dd>` : ""}<dt>Line</dt><dd>${h(call.provider === "sautikit" ? "SautiKit" : call.provider === "web-console" ? "Browser" : call.provider === "whatsapp" ? "WhatsApp" : "Africa's Talking")}</dd></dl>`,
   )}
   ${
     others.length

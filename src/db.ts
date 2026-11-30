@@ -358,6 +358,8 @@ export interface MessageRecord {
   kind: string;
   status: string;
   provider_ref: string;
+  /** "sms" or "whatsapp". */
+  channel?: string;
   created_at: string;
 }
 
@@ -402,6 +404,8 @@ function migrate(db: Database) {
   addColumn("properties", "languages", "TEXT NOT NULL DEFAULT ''");
   addColumn("calls", "languages", "TEXT NOT NULL DEFAULT ''");
   addColumn("bookings", "language", "TEXT NOT NULL DEFAULT ''");
+  // Guest messages can go by WhatsApp as well as SMS.
+  addColumn("messages", "channel", "TEXT NOT NULL DEFAULT 'sms'");
   db.exec(`
 CREATE TABLE IF NOT EXISTS language_evidence (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -437,6 +441,18 @@ CREATE TABLE IF NOT EXISTS language_reviews (
   reviewer TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   UNIQUE(token, reviewer, item_kind, item_key)
+);
+CREATE TABLE IF NOT EXISTS lodge_connections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  settings TEXT NOT NULL DEFAULT '{}',
+  secrets TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'saved',
+  last_error TEXT NOT NULL DEFAULT '',
+  checked_at TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE(property_id, kind)
 );
 CREATE TABLE IF NOT EXISTS language_samples (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

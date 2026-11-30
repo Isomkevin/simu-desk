@@ -2,6 +2,7 @@
 // the lodge's own greetings and pronunciation notes, the country (currency and deposits), and a place to try
 // a language before guests hear it. Plain words for owners; the technical detail lives in /admin/languages.
 import type { Hono } from "hono";
+import { connectedMoney, MONEY_NAME } from "../../payments/mobilemoney";
 import { properties } from "../../repo";
 import { db } from "../../db";
 import { escapeHtml as h, log } from "../../lib/util";
@@ -108,7 +109,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-hear]');if
     )}<p class="prose small">Prices in <b>${h(p.currency)}</b>. ${
       m.autoDeposit === "mpesa"
         ? "Deposits: guests with a Kenyan number get an M-Pesa prompt while still on the call."
-        : `Deposits: guests get a text with the amount, and you collect it by ${h(m.mobileMoney)}. Simu Desk can't send a payment prompt here yet.`
+        : connectedMoney(p).length
+          ? `Deposits: guests on ${h(connectedMoney(p).map((k) => MONEY_NAME[k]).join(" or "))} get a payment request while still on the call; anyone else gets a text and you collect it by ${h(m.mobileMoney)}.`
+          : m.connectable.length
+            ? `Deposits: guests get a text with the amount, and you collect it by ${h(m.mobileMoney)}. <a href="${href("/dashboard/integrations", p)}#lodge-connections">Connect ${h(m.connectable.map((k) => MONEY_NAME[k]).join(" or "))}</a> to request deposits automatically.`
+            : `Deposits: guests get a text with the amount, and you collect it by ${h(m.mobileMoney)}. Simu Desk can't send a payment prompt here yet.`
     }</p><noscript><button class="btn btn-quiet btn-sm">Save</button></noscript></form>`;
 
     const body = `${pageHead("Languages", "Which languages your receptionist answers in, and how it greets callers.")}

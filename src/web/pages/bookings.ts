@@ -1,4 +1,12 @@
 // Bookings: searchable list, booking detail with actions, manual bookings and date/room changes.
+import { lodgeMarket } from "../../lang/settings";
+import { kindOfCheckout, MONEY_NAME } from "../../payments/mobilemoney";
+
+/** Which app took (or was asked for) this booking's deposit. */
+const payApp = (b: { mpesa_checkout_id: string | null }) => {
+  const k = kindOfCheckout(b.mpesa_checkout_id);
+  return k ? MONEY_NAME[k] : "M-Pesa";
+};
 import type { Hono } from "hono";
 import { BookingError, cancelBooking, changeBooking, confirmBooking, createHold, getBooking, setClosedUnits } from "../../booking";
 import { finalizeBooking, notifyChange } from "../../flows";
@@ -103,10 +111,10 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
  ${panel(
    "Payment",
    `<dl class="kv"><dt>Total</dt><dd class="num">${kes(p, b.total)}</dd><dt>Rate</dt><dd class="num">${kes(p, room?.price_per_night ?? Math.round(b.total / Math.max(1, b.nights * b.units)))} a night</dd><dt>Deposit</dt><dd class="num">${b.deposit ? kes(p, b.deposit) : "None"}</dd>${
-     b.mpesa_receipt ? `<dt>M-Pesa code</dt><dd>${h(b.mpesa_receipt)}</dd>` : ""
+     b.mpesa_receipt ? `<dt>${h(payApp(b))} code</dt><dd>${h(b.mpesa_receipt)}</dd>` : ""
    }<dt>Due on arrival</dt><dd class="num"><b>${kes(p, balance)}</b></dd></dl>${
-     b.payment_status === "failed" ? `<p class="note warn" style="margin-top:14px">${icon("alert", 16)}<span>The M-Pesa prompt failed or was declined. Call the guest to arrange payment.</span></p>` : ""
-   }${b.payment_status === "pending" ? `<p class="note" style="margin-top:14px">${icon("clock", 16)}<span>Waiting for the guest to approve the M-Pesa prompt on their phone.</span></p>` : ""}`,
+     b.payment_status === "failed" ? `<p class="note warn" style="margin-top:14px">${icon("alert", 16)}<span>The ${h(payApp(b))} request failed or was declined. Call the guest to arrange payment.</span></p>` : ""
+   }${b.payment_status === "pending" ? `<p class="note" style="margin-top:14px">${icon("clock", 16)}<span>Waiting for the guest to approve the ${h(payApp(b))} request on their phone.</span></p>` : ""}`,
  )}
  ${
    active
@@ -146,7 +154,7 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
         propertyId: p.id,
         roomTypeId: Number(f.room),
         guestName: String(f.guest_name ?? "").trim(),
-        guestPhone: normalizePhone(String(f.guest_phone ?? "")),
+        guestPhone: normalizePhone(String(f.guest_phone ?? ""), lodgeMarket(p).dial),
         checkIn: String(f.check_in ?? ""),
         checkOut: String(f.check_out ?? ""),
         guests: Number(f.guests ?? 1),

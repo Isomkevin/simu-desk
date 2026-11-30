@@ -176,8 +176,8 @@ info "settings saved to $ENV_FILE (only root can read it)"
 
 # ── Firewall ────────────────────────────────────────────────────────────────
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-  info "opening firewall: 22, 80, 443/tcp, $SIP_PORT_LOCAL/udp, $RTP_MIN-$RTP_MAX/udp"
-  ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  info "opening firewall: 22, 80, 443/tcp, 5061/tcp (WhatsApp calls), $SIP_PORT_LOCAL/udp, $RTP_MIN-$RTP_MAX/udp"
+  ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 5061/tcp >/dev/null
   ufw allow "$SIP_PORT_LOCAL/udp" >/dev/null; ufw allow "$RTP_MIN:$RTP_MAX/udp" >/dev/null
 fi
 

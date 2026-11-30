@@ -2,7 +2,8 @@
 // Pure database logic so the voice agent, USSD menu, dashboard and tests all share one source of truth.
 import { config } from "./config";
 import { db, nowIso, type Booking, type PaymentStatus, type RoomType } from "./db";
-import { roomTypes } from "./repo";
+import { properties, roomTypes } from "./repo";
+import { market } from "./lang/languages";
 import { bookingRef, eachNight, isIsoDate, nightsBetween, normalizePhone, today } from "./lib/util";
 
 export class BookingError extends Error {
@@ -122,7 +123,8 @@ export function createHold(input: HoldInput): Booking {
   const guests = Math.max(1, Math.floor(input.guests ?? 1));
   if (guests > room.capacity * units)
     throw new BookingError("over_capacity", `${room.name} sleeps ${room.capacity} per room; ${guests} guests need more rooms.`);
-  const phone = normalizePhone(input.guestPhone);
+  // Local numbers ("0788…") take the lodge's country code.
+  const phone = normalizePhone(input.guestPhone, market(properties.byId(input.propertyId)?.country).dial);
   if (!phone) throw new BookingError("no_phone", "A phone number is needed for the booking.");
   if (!input.guestName?.trim()) throw new BookingError("no_name", "A guest name is needed for the booking.");
 

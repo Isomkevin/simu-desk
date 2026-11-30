@@ -343,8 +343,12 @@ export interface Market {
   currency: string;
   /** Spoken name of the currency, by language. */
   currencyWords: Record<string, string>;
-  /** Mobile-money deposit Simu Desk can request automatically. */
+  /** International dialling code, without the plus. */
+  dial: string;
+  /** Mobile-money deposit Simu Desk can request automatically without a lodge connection. */
   autoDeposit: "mpesa" | null;
+  /** Mobile-money accounts a lodge here can connect under Connections for automatic deposits. */
+  connectable: ("mtn_momo" | "airtel_money")[];
   /** Mobile money guests use there, for the prompt and SMS. */
   mobileMoney: string;
   timezone: string;
@@ -355,6 +359,8 @@ export interface Market {
 export const MARKETS: Market[] = [
   {
     code: "KE",
+    dial: "254",
+    connectable: [],
     name: "Kenya",
     currency: "KES",
     currencyWords: { en: "Kenyan shillings", sw: "shilingi", fr: "shillings kényans", rw: "amashilingi ya Kenya" },
@@ -365,6 +371,8 @@ export const MARKETS: Market[] = [
   },
   {
     code: "RW",
+    dial: "250",
+    connectable: ["mtn_momo", "airtel_money"],
     name: "Rwanda",
     currency: "RWF",
     currencyWords: { en: "Rwandan francs", fr: "francs rwandais", rw: "amafaranga y'u Rwanda", sw: "faranga za Rwanda" },
@@ -375,6 +383,8 @@ export const MARKETS: Market[] = [
   },
   {
     code: "UG",
+    dial: "256",
+    connectable: ["mtn_momo", "airtel_money"],
     name: "Uganda",
     currency: "UGX",
     currencyWords: { en: "Ugandan shillings", sw: "shilingi za Uganda", fr: "shillings ougandais", rw: "amashilingi ya Uganda" },
@@ -385,6 +395,8 @@ export const MARKETS: Market[] = [
   },
   {
     code: "TZ",
+    dial: "255",
+    connectable: ["airtel_money"],
     name: "Tanzania",
     currency: "TZS",
     currencyWords: { en: "Tanzanian shillings", sw: "shilingi", fr: "shillings tanzaniens", rw: "amashilingi ya Tanzaniya" },
@@ -395,6 +407,8 @@ export const MARKETS: Market[] = [
   },
   {
     code: "BI",
+    dial: "257",
+    connectable: [],
     name: "Burundi",
     currency: "BIF",
     currencyWords: { en: "Burundian francs", fr: "francs burundais", rw: "amafaranga y'u Burundi", sw: "faranga za Burundi" },

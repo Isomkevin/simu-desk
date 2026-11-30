@@ -86,6 +86,11 @@ export const calls = {
     db
       .query<CallRecord, [number, number]>("SELECT * FROM calls WHERE property_id = ? ORDER BY id DESC LIMIT ?")
       .all(propertyId, limit),
+  /** The most recent call from this number to this lodge. */
+  lastFrom: (propertyId: number, phone: string) =>
+    db
+      .query<CallRecord, [number, string]>("SELECT * FROM calls WHERE property_id = ? AND caller = ? ORDER BY started_at DESC, id DESC LIMIT 1")
+      .get(propertyId, normalizePhone(phone)) ?? null,
   start(sessionId: string, propertyId: number, caller: string, provider: string, mode: string, origin = "inbound"): CallRecord {
     const existing = calls.bySession(sessionId);
     if (existing) return existing;

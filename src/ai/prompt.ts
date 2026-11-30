@@ -6,6 +6,7 @@ import type { Channel } from "./tools";
 import { langSettings, lodgeMarket, orderedLanguages } from "../lang/settings";
 import { languageName } from "../lang/languages";
 import { phrase } from "../lang/phrases";
+import { connectedMoney, MONEY_NAME } from "../payments/mobilemoney";
 
 function dateContext(): string {
   const t = today();
@@ -32,6 +33,7 @@ export function systemPrompt(property: Property, channel: Channel, callerPhone: 
     .join("\n");
 
   const m = lodgeMarket(property);
+  const mm = connectedMoney(property);
   const ls = langSettings(property);
   const langs = orderedLanguages(ls);
   const voiceRules =
@@ -58,7 +60,9 @@ WHAT YOU DO:
 4. ${
     m.autoDeposit === "mpesa"
       ? `Deposits are ${property.deposit_percent}% and paid by M-Pesa; the system sends the M-Pesa prompt to the guest's phone automatically once they confirm.`
-      : `Deposits are ${property.deposit_percent}% and paid by ${m.mobileMoney}; once the guest confirms, the system texts them how to pay. Never promise an automatic payment prompt.`
+      : mm.length
+        ? `Deposits are ${property.deposit_percent}% and paid by mobile money. Guests with an ${mm.map((k) => MONEY_NAME[k]).join(" or ")} number get a payment request on their phone automatically once they confirm, and approve it with their PIN; anyone else is texted how to pay by ${m.mobileMoney}. Promise the automatic request only when confirm_booking's deposit_note says it was sent.`
+        : `Deposits are ${property.deposit_percent}% and paid by ${m.mobileMoney}; once the guest confirms, the system texts them how to pay. Never promise an automatic payment prompt.`
   }
 5. Hand over to the owner for complaints, groups larger than 8, events, discounts or emergencies.
 

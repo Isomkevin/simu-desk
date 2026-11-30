@@ -22,6 +22,7 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 14 | [Cost controls](14-cost-controls.md) | Budgets, per-call and per-caller limits, alerts, kill switch, the Usage page | 6 min |
 | 15 | [Operator console](15-operator-console.md) | One sign-in for every install: health, spend, policy, kill switch | 8 min |
 | 16 | [Languages](16-languages.md) | Kinyarwanda, French, Swahili, English: routing, statuses, evaluation, native review, adding a language | 15 min |
+| 17 | [WhatsApp calls and mobile money](17-whatsapp-and-mobile-money.md) | Guests call from WhatsApp; MTN MoMo and Airtel Money deposits, set up per lodge under Connections | 10 min |
 
 ## The road to the finish line
 

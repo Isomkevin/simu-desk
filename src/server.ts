@@ -7,6 +7,8 @@ import { prewarmVoice } from "./voice/callflow";
 import { realtimeHandlers, type RealtimeData } from "./voice/realtime";
 import { expireStaleHolds } from "./booking";
 import { startSipPhone } from "./voice/sip/ua";
+import { startWhatsappSipWhenReady } from "./voice/whatsapp/server";
+import { resumeDepositWatch } from "./flows";
 import { startCallbackWorker } from "./callbacks";
 import { startCalendarSync } from "./integrations/calendar";
 import { log } from "./lib/util";
@@ -43,6 +45,9 @@ startCallbackWorker();
 startConsoleLink();
 startCalendarSync();
 prewarmVoice().catch(() => {});
+startWhatsappSipWhenReady();
+const watched = resumeDepositWatch();
+if (watched) log.info(`Watching ${watched} mobile-money deposit request(s) left pending before the restart`);
 startSipPhone().then((ua) => {
   if (!ua) log.info("SIP phone not configured (SIP_USERNAME/SIP_PASSWORD) — calls use the turn-based voice flow.");
 });
