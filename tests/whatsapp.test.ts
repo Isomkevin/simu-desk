@@ -132,6 +132,16 @@ describe("SRTP (RFC 3711)", () => {
 });
 
 describe("connecting a lodge's WhatsApp number", () => {
+  test("a laptop behind a web tunnel says plainly that WhatsApp calls need the production server", async () => {
+    const { startWhatsappSip } = await import("../src/voice/whatsapp/server");
+    const { whatsappSipStatus } = await import("../src/voice/whatsapp/state");
+    const before = whatsappSipStatus();
+    expect(startWhatsappSip("quiet-lake-1234.trycloudflare.com")).toBeNull();
+    expect(whatsappSipStatus().lastError).toContain("production server");
+    expect(whatsappSipStatus().lastError).toContain("MoMo and Airtel deposits, works here");
+    updateWhatsappSipStatus(before);
+  });
+
   test("a wrong token is reported in plain words", async () => {
     updateWhatsappSipStatus({ listening: true });
     await connections.save(lodgeId, "whatsapp", { number: "+250788100200", phoneNumberId: "1098765432" }, { accessToken: "EAAG-wrong" });

@@ -467,6 +467,14 @@ export function startWhatsappSip(hostOverride?: string): WhatsappSipServer | nul
     updateWhatsappSipStatus({ listening: false, lastError: "WhatsApp calling is switched off on this server (WHATSAPP_SIP_PORT=0)." });
     return null;
   }
+  // A laptop behind a web tunnel can't take WhatsApp calls: Meta needs TCP 5061 with a certificate for a fixed name.
+  if (!host || /(^|\.)(localhost|trycloudflare\.com|ngrok(-free)?\.(app|dev|io)|ngrok\.io|loca\.lt)$/i.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    updateWhatsappSipStatus({
+      listening: false,
+      lastError: `WhatsApp calls need the production server: a fixed domain name with TCP port 5061 open. ${host ? `${host} is a temporary or local address, so` : "Without one,"} they can't reach this copy. Everything else, including MoMo and Airtel deposits, works here.`,
+    });
+    return null;
+  }
   const files = certFiles();
   if (!existsSync(files.cert) || !existsSync(files.key)) {
     updateWhatsappSipStatus({

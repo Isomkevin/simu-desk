@@ -138,6 +138,41 @@ test("an install enrols, reports totals (no personal data), and receives policy"
   expect(detail).toContain("Open its admin panel");
 });
 
+test("optional connections: none is healthy; connected ones show; a failing one warns; no keys or numbers sent", async () => {
+  const { connections } = await import("../src/connections");
+  const p = properties.all()[0]!;
+  const id = link.installId();
+  const snap = () => JSON.parse(cdb.db.query<any, [string]>("SELECT snapshot FROM installs WHERE id = ?").get(id).snapshot);
+  expect(await link.syncOnce()).toBe(true);
+  expect(snap().lodges[0].connections).toEqual({ whatsapp: null, mtn_momo: null, airtel_money: null });
+  let overview = await (await req("/")).text();
+  expect(overview).not.toContain("A connection is failing"); // nothing set up is normal
+  let detail = await (await req(`/installs/${id}`)).text();
+  expect(detail).toContain("WhatsApp calls (optional): not set up");
+
+  await connections.save(p.id, "whatsapp", { number: "+254700123456", phoneNumberId: "998877" }, { accessToken: "EAAG-secret-token" });
+  connections.setStatus(p.id, "whatsapp", "ok");
+  calls.start("wa-c1", p.id, "+254712000333", "whatsapp", "realtime-whatsapp");
+  await connections.save(p.id, "airtel_money", { clientId: "cid" }, { clientSecret: "airtel-secret" });
+  connections.setStatus(p.id, "airtel_money", "error", "bad key");
+  expect(await link.syncOnce()).toBe(true);
+  const raw = cdb.db.query<any, [string]>("SELECT snapshot FROM installs WHERE id = ?").get(id).snapshot as string;
+  for (const secret of ["EAAG-secret-token", "airtel-secret", "254700123456", "998877", "254712000333"]) expect(raw).not.toContain(secret);
+  expect(snap().lodges[0].connections).toEqual({ whatsapp: "ok", mtn_momo: null, airtel_money: "error" });
+  expect(snap().lodges[0].whatsappCalls).toBe(1);
+  detail = await (await req(`/installs/${id}`)).text();
+  expect(detail).toContain("Airtel: failing");
+  expect(detail).toContain("1 WhatsApp call");
+  overview = await (await req("/")).text();
+  // (A more serious state, like being over budget, takes the badge first.)
+  expect(overview).toMatch(/A connection is failing|Over budget|AI off|SIP down/);
+  expect(overview).not.toContain(">Healthy<");
+
+  connections.remove(p.id, "airtel_money");
+  connections.remove(p.id, "whatsapp");
+  expect(await link.syncOnce()).toBe(true);
+});
+
 test("a revoked install is refused, keeps its settings, and the console logs it all", async () => {
   const id = link.installId();
   await req(`/installs/${id}/revoke`, { method: "POST" });

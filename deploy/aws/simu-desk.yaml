@@ -164,6 +164,7 @@ Resources:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS dashboard and callbacks }
         - { IpProtocol: udp, FromPort: 5062, ToPort: 5062, CidrIp: 0.0.0.0/0, Description: SIP signalling }
         - { IpProtocol: udp, FromPort: 40000, ToPort: 40100, CidrIp: 0.0.0.0/0, Description: Call audio (RTP) }
+        - { IpProtocol: tcp, FromPort: 5061, ToPort: 5061, CidrIp: 0.0.0.0/0, Description: WhatsApp calls (SIP over TLS from Meta) - optional }
         - !If
           - HasSsh
           - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshCidr, Description: SSH }

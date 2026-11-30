@@ -7,6 +7,8 @@
 // What is sent: version, health, and per lodge its name, spend by type, calls, bookings and budget status.
 // Never transcripts, guest names, phone numbers or recordings. If the console can't be reached the install
 // keeps its last policy and goes on answering calls.
+import { connections } from "./connections";
+import { whatsappSipStatus } from "./voice/whatsapp/state";
 import { config } from "./config";
 import { db } from "./db";
 import { properties } from "./repo";
@@ -70,6 +72,13 @@ export async function snapshot() {
       booked: c.booked ?? 0,
       minutes: Math.round(c.mins ?? 0),
       alerts,
+      // Optional per-lodge connections: their state only, never numbers or keys.
+      connections: Object.fromEntries(
+        (["whatsapp", "mtn_momo", "airtel_money"] as const).map((k) => [k, connections.get(p.id, k)?.status ?? null]),
+      ),
+      whatsappCalls: db
+        .query<{ n: number }, [number, string]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND started_at >= ? AND provider = 'whatsapp'")
+        .get(p.id, month)!.n,
     });
   }
   const sip = sipStatus();
@@ -86,6 +95,7 @@ export async function snapshot() {
       atConfigured: !!config.at.apiKey,
       geminiConfigured: !!config.ai.geminiApiKey,
       killSwitch: server.killSwitch(),
+      whatsappListener: whatsappSipStatus().listening,
     },
     lodges,
   };

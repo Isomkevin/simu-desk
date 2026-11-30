@@ -41,6 +41,9 @@ interface LodgeSnap {
   booked: number;
   minutes: number;
   alerts: number;
+  /** Optional connections (v0.4+): "ok", "saved", "error", or null when not set up. */
+  connections?: { whatsapp?: string | null; mtn_momo?: string | null; airtel_money?: string | null };
+  whatsappCalls?: number;
 }
 interface Snapshot {
   installId: string;
@@ -49,7 +52,7 @@ interface Snapshot {
   baseUrl: string;
   sentAt: string;
   uptimeSec: number;
-  health: { sipRegistered: boolean; sipConfigured: boolean; atConfigured: boolean; geminiConfigured: boolean; killSwitch: boolean };
+  health: { sipRegistered: boolean; sipConfigured: boolean; atConfigured: boolean; geminiConfigured: boolean; killSwitch: boolean; whatsappListener?: boolean };
   lodges: LodgeSnap[];
 }
 interface InstallRow {
@@ -123,6 +126,9 @@ function health(r: InstallRow, s: Snapshot | null): string {
   if (s.health.killSwitch) return badge("bad", "AI off");
   if (s.lodges.some((l) => l.overBudget)) return badge("warn", "Over budget");
   if (s.health.sipConfigured && !s.health.sipRegistered) return badge("warn", "SIP down");
+  // Optional connections only count against health once a lodge set one up and it broke.
+  if (s.lodges.some((l) => Object.values(l.connections ?? {}).includes("error"))) return badge("warn", "A connection is failing");
+  if (s.health.whatsappListener === false && s.lodges.some((l) => l.connections?.whatsapp === "ok")) return badge("warn", "WhatsApp not listening");
   return badge("ok", "Healthy");
 }
 
@@ -395,6 +401,23 @@ ${g.killSwitch ? `<div class="banner bad">The AI is switched off on every instal
   return c.html(page("Installs", body, { active: "/", admin: c.get("admin") }));
 });
 
+/** Optional connections a lodge has set up. Nothing set up is normal, not a problem. */
+function connectionChips(l: LodgeSnap): string {
+  const names: [keyof NonNullable<LodgeSnap["connections"]>, string][] = [
+    ["whatsapp", "WhatsApp"],
+    ["mtn_momo", "MTN MoMo"],
+    ["airtel_money", "Airtel"],
+  ];
+  const chips = names
+    .filter(([k]) => l.connections?.[k])
+    .map(([k, label]) => {
+      const st = l.connections![k];
+      return st === "ok" ? badge("ok", label) : st === "error" ? badge("bad", `${label}: failing`) : badge("muted", `${label}: not connected`);
+    });
+  const calls = l.whatsappCalls ? ` <span class="muted">${l.whatsappCalls} WhatsApp call${l.whatsappCalls === 1 ? "" : "s"}</span>` : "";
+  return chips.length ? chips.join(" ") + calls : `<span class="muted">–</span>`;
+}
+
 consoleApp.get("/installs/:id", (c) => {
   const r = install(c.req.param("id"));
   if (!r) return go(c, "/", { err: "No such install." });
@@ -403,16 +426,20 @@ consoleApp.get("/installs/:id", (c) => {
   const days = db.query<{ day: string; month_kes: number }, [string]>("SELECT day, month_kes FROM install_days WHERE install_id = ? ORDER BY day DESC LIMIT 31").all(r.id).reverse();
   const lodges = s?.lodges ?? [];
   const lodgeRows = lodges.length
-    ? `<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Lodge</th><th>Brains</th><th class="num">This month</th><th class="num">Today</th><th class="num">Calls</th><th class="num">Booked</th><th class="num">Minutes</th><th>When over</th><th>Status</th></tr></thead><tbody>${lodges
+    ? `<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Lodge</th><th>Brains</th><th class="num">This month</th><th class="num">Today</th><th class="num">Calls</th><th class="num">Booked</th><th class="num">Minutes</th><th>Connections</th><th>When over</th><th>Status</th></tr></thead><tbody>${lodges
         .map(
           (l) =>
-            `<tr><td>${h(l.name)}${l.aiEnabled ? "" : ` ${badge("muted", "AI off")}`}</td><td>${h(l.brains.join(", ") || "–")}</td><td class="num">${kes(l.monthKes)}${l.monthBudgetKes ? ` / ${kes(l.monthBudgetKes)}` : ""}</td><td class="num">${kes(l.dayKes)}${l.dayBudgetKes ? ` / ${kes(l.dayBudgetKes)}` : ""}</td><td class="num">${l.calls}</td><td class="num">${l.booked}</td><td class="num">${l.minutes}</td><td>${h(l.whenOver)}</td><td>${l.overBudget ? badge("bad", "Over budget") : l.monthBudgetKes && l.monthKes >= 0.8 * l.monthBudgetKes ? badge("warn", "Near budget") : badge("ok", "OK")}</td></tr>`,
+            `<tr><td>${h(l.name)}${l.aiEnabled ? "" : ` ${badge("muted", "AI off")}`}</td><td>${h(l.brains.join(", ") || "–")}</td><td class="num">${kes(l.monthKes)}${l.monthBudgetKes ? ` / ${kes(l.monthBudgetKes)}` : ""}</td><td class="num">${kes(l.dayKes)}${l.dayBudgetKes ? ` / ${kes(l.dayBudgetKes)}` : ""}</td><td class="num">${l.calls}</td><td class="num">${l.booked}</td><td class="num">${l.minutes}</td><td>${connectionChips(l)}</td><td>${h(l.whenOver)}</td><td>${l.overBudget ? badge("bad", "Over budget") : l.monthBudgetKes && l.monthKes >= 0.8 * l.monthBudgetKes ? badge("warn", "Near budget") : badge("ok", "OK")}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : `<div class="panel-b"><p class="muted">No report yet.</p></div>`;
   const hl = s?.health;
   const healthList = hl
-    ? `<ul class="plain small"><li>Phone line (SIP): ${hl.sipConfigured ? (hl.sipRegistered ? "registered" : "<b>not registered</b>") : "not used"}</li><li>Africa's Talking key: ${hl.atConfigured ? "set" : "<b>missing</b>"}</li><li>Gemini key: ${hl.geminiConfigured ? "set" : "missing"}</li><li>AI: ${hl.killSwitch ? "<b>switched off</b>" : "on"}</li><li>Up for ${Math.round((s!.uptimeSec || 0) / 3600)} h, version ${h(s!.version)}</li></ul>`
+    ? `<ul class="plain small"><li>Phone line (SIP): ${hl.sipConfigured ? (hl.sipRegistered ? "registered" : "<b>not registered</b>") : "not used"}</li><li>Africa's Talking key: ${hl.atConfigured ? "set" : "<b>missing</b>"}</li><li>Gemini key: ${hl.geminiConfigured ? "set" : "missing"}</li><li>AI: ${hl.killSwitch ? "<b>switched off</b>" : "on"}</li>${
+        hl.whatsappListener === undefined
+          ? ""
+          : `<li>WhatsApp calls (optional): ${hl.whatsappListener ? "listening on 5061" : lodges.some((l) => l.connections?.whatsapp) ? "<b>not listening</b>" : "not set up"}</li>`
+      }<li>Up for ${Math.round((s!.uptimeSec || 0) / 3600)} h, version ${h(s!.version)}</li></ul>`
     : `<p class="muted small">No report yet.</p>`;
   const num = (name: string, v: unknown, ph = "Use the global setting") => `<input name="${name}" type="number" min="0" step="any" value="${v ?? ""}" placeholder="${ph}">`;
   const lodgeBudgets = lodges

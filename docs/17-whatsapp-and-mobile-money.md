@@ -80,6 +80,23 @@ checked against Meta's signature (`X-Hub-Signature-256`); unsigned ones are refu
 
 The Connections page says whether the listener is ready and why not. `WHATSAPP_SIP_PORT=0` switches it off.
 
+The AWS and Azure templates open TCP 5061 for you; on other clouds add an inbound TCP 5061 rule yourself.
+
+**On a laptop (showcase, ngrok or Cloudflare tunnels)** WhatsApp calls can't work: a web tunnel only carries
+HTTPS, and Meta needs TCP 5061 with a certificate for a fixed name. The card says so, and everything else,
+including MoMo and Airtel deposits in their test accounts, works locally.
+
+**Updating a production server:** push to `main` (CI builds the image), then on the server
+`sudo bash /opt/simu-desk/deploy/install.sh --update`. That pulls the new image, starts the `certs` service and
+opens 5061 in ufw. Lodges that don't connect WhatsApp or mobile money see no difference.
+
+### In the operator console
+
+Each install's lodges show which optional connections they use (WhatsApp, MTN MoMo, Airtel) and how many
+WhatsApp calls came in this month. Nothing set up is normal. An install is flagged only when a connection a lodge
+set up starts failing, or WhatsApp is connected but the server isn't listening. Only states are reported, never
+numbers or keys.
+
 ### What the owner needs from Meta
 
 1. The WhatsApp number on the **Cloud API** (WhatsApp Manager), not the WhatsApp Business app.

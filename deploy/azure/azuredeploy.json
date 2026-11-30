@@ -228,6 +228,20 @@
           "destinationPortRange": "40000-40100",
           "description": "Call audio (RTP)"
         }
+      },
+      {
+        "name": "whatsapp-sip",
+        "properties": {
+          "priority": 140,
+          "direction": "Inbound",
+          "access": "Allow",
+          "protocol": "Tcp",
+          "sourceAddressPrefix": "*",
+          "sourcePortRange": "*",
+          "destinationAddressPrefix": "*",
+          "destinationPortRange": "5061",
+          "description": "WhatsApp calls (SIP over TLS from Meta), optional"
+        }
       }
     ],
     "sshRule": {
