@@ -34,6 +34,7 @@ main{padding:var(--s6) clamp(16px,4vw,48px) 96px;max-width:1320px;outline:none}
 .side{position:sticky;top:0;height:100vh;z-index:25;border-right:1px solid var(--line);background:linear-gradient(180deg,#F8FBF9 0%,var(--paper) 60%)}
 .side-in{height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:20px 14px 14px;display:flex;flex-direction:column;gap:16px;scrollbar-width:none}
 .side-in::-webkit-scrollbar{display:none}
+.side-in>*{flex-shrink:0}
 .brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font-family:var(--display);font-weight:680;font-size:18px;letter-spacing:-.01em;padding:0 9px;white-space:nowrap}
 .brand svg{border-radius:9px;flex:none;box-shadow:0 2px 8px -2px rgba(14,90,67,.45);transition:transform .3s var(--ease)}
 .brand:hover svg{transform:rotate(-6deg) scale(1.06)}
@@ -68,11 +69,12 @@ main{padding:var(--s6) clamp(16px,4vw,48px) 96px;max-width:1320px;outline:none}
  html.side-min .side-toggle .i{transform:rotate(180deg)}
  html.side-min .brand span,html.side-min .nav-a span,html.side-min .status>span:last-child,html.side-min .lodge-name,html.side-min .side-foot{opacity:0;pointer-events:none}
  html.side-min .lodge-switch{opacity:0;visibility:hidden;transition:opacity .15s,visibility 0s linear .3s}
+ html.side-min .side .status{min-height:44px;justify-content:center}
  html.side-min .nav-gl{color:transparent}html.side-min .nav-gl:after{opacity:1}
 }
 @media (max-width:900px){.side-toggle,.side-tip{display:none}}
 .status{display:flex;gap:11px;align-items:center;padding:10px 18px;border-radius:var(--r-m);text-decoration:none;color:var(--ink);border:1px solid var(--line);background:var(--surface);white-space:nowrap}
-.side .status{overflow:hidden}
+.side .status{overflow:hidden;min-height:56px}
 .status>span:last-child{display:flex;flex-direction:column;line-height:1.25;min-width:0;transition:opacity .2s var(--ease)}.status b{font-weight:620;font-size:14px}.status small{font-size:12px;color:var(--ink3)}
 .status .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .status.on .dot{background:#2BAE73;box-shadow:0 0 0 4px rgba(43,174,115,.18);animation:pulse 2.4s var(--ease) infinite}
