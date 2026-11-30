@@ -246,9 +246,14 @@ function receptionistChip(p: Property): string {
   const sip = sipStatus();
   const voice = sip?.registered ? "Realtime voice" : "Step-by-step voice";
   return p.ai_enabled
-    ? `<a class="status on" href="${href("/dashboard/receptionist", p)}" title="${voice}"><span class="dot"></span><span><b>Answering calls</b><small>${voice}</small></span></a>`
-    : `<a class="status off" href="${href("/dashboard/receptionist", p)}"><span class="dot"></span><span><b>Receptionist paused</b><small>Calls go to ${h(p.owner_name || "you")}</small></span></a>`;
+    ? `<a class="status on" href="${href("/dashboard/receptionist", p)}" title="${voice}" data-tip="Answering calls"><span class="dot"></span><span><b>Answering calls</b><small>${voice}</small></span></a>`
+    : `<a class="status off" href="${href("/dashboard/receptionist", p)}" data-tip="Receptionist paused"><span class="dot"></span><span><b>Receptionist paused</b><small>Calls go to ${h(p.owner_name || "you")}</small></span></a>`;
 }
+
+// Collapsible sidebar: the saved choice is applied before first paint so the page never flashes the wrong width.
+const SIDE_BOOT = `<script>try{if(localStorage.getItem('simu.side')==='min')document.documentElement.classList.add('side-min')}catch(e){}</script>`;
+const SIDE_TOGGLE = `<button type="button" class="side-toggle" id="side-toggle" aria-controls="side" aria-expanded="true" aria-label="Collapse sidebar" data-tip="Collapse sidebar" data-tip-key="[" data-tip-always>${icon("left", 15)}</button>`;
+const SIDE_FOOT = `<p class="side-foot"><kbd>[</kbd><span>Collapse the menu</span></p>`;
 
 export interface LayoutOpts {
   title: string;
@@ -264,7 +269,7 @@ export function layout(o: LayoutOpts): string {
   const { p } = o;
   const all = properties.all();
   const navLink = (it: NavItem, cls = "nav-a") =>
-    `<a class="${cls}${it.key === o.active ? " on" : ""}" href="${href(it.href, p)}"${it.key === o.active ? ' aria-current="page"' : ""}>${icon(it.icon, 19)}<span>${it.label}</span></a>`;
+    `<a class="${cls}${it.key === o.active ? " on" : ""}" href="${href(it.href, p)}"${it.key === o.active ? ' aria-current="page"' : ""} data-tip="${h(it.label)}">${icon(it.icon, 19)}<span>${it.label}</span></a>`;
   const side = NAV.map((g) => `<div class="nav-g"><p class="nav-gl">${g.group}</p>${g.items.map((it) => navLink(it)).join("")}</div>`).join("");
   const flat = NAV.flatMap((g) => g.items);
   const tabs = MOBILE_TABS.map((k) => navLink(flat.find((x) => x.key === k)!, "tab")).join("");
@@ -275,25 +280,31 @@ export function layout(o: LayoutOpts): string {
     `<nav class="more-nav">${NAV.map((g) => `<p class="nav-gl">${g.group}</p>${g.items.filter((it) => !MOBILE_TABS.includes(it.key)).map((it) => navLink(it)).join("")}`).join("")}</nav>`,
   );
   const lodge = p
-    ? all.length > 1
-      ? `<label class="lodge-switch"><span class="sr">Lodge</span><select onchange="location.href=location.pathname+'?p='+this.value">${all
-          .map((x) => `<option value="${h(x.slug)}"${x.id === p.id ? " selected" : ""}>${h(x.name)}</option>`)
-          .join("")}</select></label>`
-      : `<p class="lodge-name">${h(p.name)}</p>`
+    ? `<div class="lodge" data-tip="${h(p.name)}"><span class="lodge-av" aria-hidden="true">${h(initials(p.name))}</span>${
+        all.length > 1
+          ? `<label class="lodge-switch"><span class="sr">Lodge</span><select onchange="location.href=location.pathname+'?p='+this.value">${all
+              .map((x) => `<option value="${h(x.slug)}"${x.id === p.id ? " selected" : ""}>${h(x.name)}</option>`)
+              .join("")}</select></label>`
+          : `<p class="lodge-name">${h(p.name)}</p>`
+      }</div>`
     : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E5A43"><title>${h(o.title)} · Simu Desk</title><link rel="icon" href="/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Simu Desk"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin><style>${CSS}</style></head>
+<link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin>${SIDE_BOOT}<style>${CSS}</style></head>
 <body${o.live ? ` data-live="${h(`/api/state${qs(p)}`)}"` : ""}${p ? ` data-phone="${h(`/dashboard/softphone/token${qs(p)}`)}"` : ""}>
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
-<aside class="side" aria-label="Main navigation">
- <a class="brand" href="${href("/dashboard", p)}">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></a>
- ${lodge}
- ${p ? receptionistChip(p) : ""}
- <nav>${side}</nav>
+<aside class="side" id="side" aria-label="Main navigation">
+ <div class="side-in">
+  <a class="brand" href="${href("/dashboard", p)}" data-tip="Simu Desk">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></a>
+  ${lodge}
+  ${p ? receptionistChip(p) : ""}
+  <nav>${side}</nav>
+  ${SIDE_FOOT}
+ </div>
+ ${SIDE_TOGGLE}
 </aside>
 <div class="col">
  <header class="top">
@@ -310,6 +321,7 @@ ${moreSheet}
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 ${p ? PHONE_UI(p) : ""}
 <div id="after">${o.after ?? ""}</div>
+<div class="side-tip" id="side-tip" role="presentation"></div>
 <script>${SCRIPT}</script>
 </body></html>`;
 }
@@ -323,24 +335,29 @@ const ADMIN_NAV = [
 ];
 export function adminLayout(o: { title: string; active: string; body: string }): string {
   const nav = ADMIN_NAV.map(
-    (it) => `<a class="nav-a${it.key === o.active ? " on" : ""}" href="${it.href}"${it.key === o.active ? ' aria-current="page"' : ""}>${icon(it.icon, 19)}<span>${it.label}</span></a>`,
+    (it) => `<a class="nav-a${it.key === o.active ? " on" : ""}" href="${it.href}"${it.key === o.active ? ' aria-current="page"' : ""} data-tip="${h(it.label)}">${icon(it.icon, 19)}<span>${it.label}</span></a>`,
   ).join("");
   const tabs = ADMIN_NAV.map((it) => `<a class="tab${it.key === o.active ? " on" : ""}" href="${it.href}">${icon(it.icon, 19)}<span>${it.label.split(" ")[0]}</span></a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E5A43"><meta name="robots" content="noindex"><title>${h(o.title)} · Simu Desk admin</title><link rel="icon" href="/logo.svg">
-<link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin><style>${CSS}</style></head>
+<link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin>${SIDE_BOOT}<style>${CSS}</style></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <div class="app">
-<aside class="side" aria-label="Admin navigation">
- <a class="brand" href="/admin">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></a>
- <p class="lodge-name">Operator admin</p>
- <nav><div class="nav-g">${nav}</div><div class="nav-g"><p class="nav-gl">Lodges</p><a class="nav-a" href="/dashboard">${icon("door", 19)}<span>Lodge dashboard</span></a></div></nav>
+<aside class="side" id="side" aria-label="Admin navigation">
+ <div class="side-in">
+  <a class="brand" href="/admin" data-tip="Simu Desk">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></a>
+  <div class="lodge" data-tip="Operator admin"><span class="lodge-av" aria-hidden="true">${icon("lock", 15)}</span><p class="lodge-name">Operator admin</p></div>
+  <nav><div class="nav-g">${nav}</div><div class="nav-g"><p class="nav-gl">Lodges</p><a class="nav-a" href="/dashboard" data-tip="Lodge dashboard">${icon("door", 19)}<span>Lodge dashboard</span></a></div></nav>
+  ${SIDE_FOOT}
+ </div>
+ ${SIDE_TOGGLE}
 </aside>
 <div class="col">
  <header class="top"><a class="brand" href="/admin">${LOGO_SVG.replace("<svg", '<svg width="28" height="28"')}<span>Admin</span></a></header>
  <main id="main" tabindex="-1">${o.body}</main>
 </div></div>
 <nav class="tabs admin-tabs" aria-label="Admin">${tabs}</nav>
+<div class="side-tip" id="side-tip" role="presentation"></div>
 <dialog class="confirm" id="confirm-dlg" aria-labelledby="confirm-t"><form method="dialog"><h2 id="confirm-t"></h2><p id="confirm-m"></p>
 <div class="confirm-a"><button class="btn btn-quiet" value="no">Keep it</button><button class="btn btn-danger-solid" value="yes" id="confirm-yes">Yes</button></div></form></dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
@@ -424,6 +441,24 @@ const ICON_OK='<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="n
 const ICON_ERR='<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>';
 function toast(text,err){const t=document.createElement('div');t.className='toast'+(err?' err':'');t.innerHTML=(err?ICON_ERR:ICON_OK)+'<span></span>';t.lastChild.textContent=text;$('#toasts').appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300)},err?7000:4200)}
 window.simuToast=toast;
+(()=>{
+ const root=document.documentElement,tg=$('#side-toggle'),tip=$('#side-tip'),side=$('#side');if(!tg||!side)return;
+ const isMin=()=>root.classList.contains('side-min');
+ function hideTip(){if(tip)tip.classList.remove('show')}
+ function showTip(el){if(!tip||!matchMedia('(min-width:901px)').matches)return;if(!isMin()&&el.dataset.tipAlways===undefined)return;
+  tip.textContent=el.dataset.tip||'';if(el.dataset.tipKey){const k=document.createElement('kbd');k.textContent=el.dataset.tipKey;tip.appendChild(k)}
+  const r=el.getBoundingClientRect();tip.style.left=(r.right+12)+'px';tip.style.top=Math.round(r.top+r.height/2-tip.offsetHeight/2)+'px';tip.classList.add('show')}
+ function sync(){const min=isMin();tg.setAttribute('aria-expanded',String(!min));const t=min?'Expand sidebar':'Collapse sidebar';tg.setAttribute('aria-label',t);tg.dataset.tip=t}
+ function set(min){root.classList.toggle('side-min',min);try{localStorage.setItem('simu.side',min?'min':'open')}catch(e){}sync();hideTip()}
+ sync();
+ tg.addEventListener('click',()=>{set(!isMin())});
+ side.addEventListener('mouseover',e=>{const el=e.target.closest('[data-tip]');if(el)showTip(el)});
+ side.addEventListener('mouseout',e=>{if(e.target.closest('[data-tip]'))hideTip()});
+ side.addEventListener('focusin',e=>{const el=e.target.closest('[data-tip]');if(el&&el.matches(':focus-visible'))showTip(el)});
+ side.addEventListener('focusout',hideTip);
+ side.addEventListener('scroll',hideTip,true);
+ document.addEventListener('keydown',e=>{if(e.key==='['&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&matchMedia('(min-width:901px)').matches){e.preventDefault();set(!isMin())}});
+})();
 let deferredInstall=null;
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function syncInstall(root){
