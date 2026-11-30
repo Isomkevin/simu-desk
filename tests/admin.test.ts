@@ -28,8 +28,10 @@ test("login: off without ADMIN_PASSWORD; owner password doesn't open it", async 
   config.adminPassword = "";
   expect((await app.request("/admin")).status).toBe(404);
   config.adminPassword = "admin-secret";
-  expect((await app.request("/admin")).status).toBe(401);
-  expect((await app.request("/admin", { headers: { Authorization: "Basic " + btoa(`owner:${config.dashboardPassword}`) } })).status).toBe(401);
+  // Not signed in: sent to the sign-in page (the owner's password doesn't count).
+  expect((await app.request("/admin")).status).toBe(302);
+  expect((await app.request("/admin", { headers: { Authorization: "Basic " + btoa(`owner:${config.dashboardPassword}`) } })).headers.get("location")).toStartWith("/admin/login");
+  expect((await app.request("/admin/settings", { method: "POST" })).status).toBe(401);
   expect((await app.request("/admin", { headers: admin })).status).toBe(200);
 });
 

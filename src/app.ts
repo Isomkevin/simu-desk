@@ -1,4 +1,7 @@
 // HTTP routes. Exported separately from server.ts so tests can call app.fetch() directly.
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { adminLoginPage } from "./web/ui";
 import { reviewRoutes } from "./web/pages/review";
 import { Hono } from "hono";
 import { fromInternet, isLocalUrl, requestOrigin } from "./lib/origin";
@@ -224,15 +227,61 @@ app.use("/dashboard/*", auth);
 app.use("/dashboard", auth);
 app.use("/api/*", auth);
 
-// ── Operator admin panel: separate login ("admin" / ADMIN_PASSWORD), off when no password is set ──
-const adminBasic = basicAuth({
-  realm: "Simu Desk admin",
-  verifyUser: (user, pass) => !!config.adminPassword && user === "admin" && pass === config.adminPassword,
+// ── Operator admin panel: its own sign-in page ("admin" / ADMIN_PASSWORD), off when no password is set ──
+// A signed cookie keeps the operator signed in for 12 hours; HTTP Basic ("admin" + password) still works for scripts.
+const ADMIN_COOKIE = "sd_admin";
+const adminSig = (exp: number) => createHmac("sha256", `${config.adminPassword}|simu-desk-admin`).update(String(exp)).digest("hex");
+const adminCookieOk = (v: string | undefined) => {
+  const [exp, sig] = (v ?? "").split(".");
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const want = Buffer.from(adminSig(Number(exp)));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+};
+const basicOk = (hdr: string | undefined) => {
+  if (!hdr?.startsWith("Basic ")) return false;
+  const [u, ...rest] = Buffer.from(hdr.slice(6), "base64").toString().split(":");
+  const pass = Buffer.from(rest.join(":"));
+  const want = Buffer.from(config.adminPassword);
+  return u === "admin" && pass.length === want.length && timingSafeEqual(pass, want);
+};
+const safeNext = (n: unknown) => (typeof n === "string" && n.startsWith("/admin") && !n.startsWith("/admin/login") ? n : "/admin");
+app.get("/admin/login", (c) =>
+  c.html(adminLoginPage({ next: safeNext(c.req.query("next")), off: !config.adminPassword }), config.adminPassword ? 200 : 404),
+);
+app.post("/admin/login", async (c) => {
+  const f = await c.req.parseBody();
+  const next = safeNext(f.next);
+  if (!config.adminPassword) return c.html(adminLoginPage({ next, off: true }), 404);
+  const pass = Buffer.from(String(f.password ?? ""));
+  const want = Buffer.from(config.adminPassword);
+  if (pass.length !== want.length || !timingSafeEqual(pass, want)) {
+    log.warn("admin: wrong password at the sign-in page");
+    await Bun.sleep(600);
+    return c.html(adminLoginPage({ next, error: "That password isn't right." }), 401);
+  }
+  const exp = Date.now() + 12 * 3600_000;
+  setCookie(c, ADMIN_COOKIE, `${exp}.${adminSig(exp)}`, {
+    path: "/admin",
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https",
+    maxAge: 12 * 3600,
+  });
+  return c.redirect(next);
 });
-const adminGate = async (c: any, next: () => Promise<void>) =>
-  config.adminPassword ? adminBasic(c, next) : c.text("The admin panel is off. Set ADMIN_PASSWORD on the server to use it.", 404);
+app.post("/admin/logout", (c) => {
+  deleteCookie(c, ADMIN_COOKIE, { path: "/admin" });
+  return c.redirect("/admin/login");
+});
+const adminGate = async (c: any, next: () => Promise<void>) => {
+  if (!config.adminPassword) return c.html(adminLoginPage({ next: "/admin", off: true }), 404);
+  if (adminCookieOk(getCookie(c, ADMIN_COOKIE)) || basicOk(c.req.header("authorization"))) return next();
+  if (c.req.method !== "GET") return c.text("Sign in to the admin panel first.", 401);
+  return c.redirect(`/admin/login?next=${encodeURIComponent(new URL(c.req.url).pathname)}`);
+};
 app.use("/admin", adminGate);
-app.use("/admin/*", adminGate);
+app.use("/admin/*", async (c, next) => (c.req.path === "/admin/login" ? next() : adminGate(c, next)));
 app.route("/", adminRoutes);
 
 app.post("/api/console", async (c) => {

@@ -365,3 +365,46 @@ async function runCall(sessionId: string) {
   const row = dbm.db.query<any, [string]>("SELECT * FROM calls WHERE session_id = ?").get(sessionId);
   return { hungUp, events, transcript: JSON.parse(row?.transcript ?? "[]") as { role: string; text: string }[] };
 }
+
+describe("signing in to the admin panel", () => {
+  test("a sign-in page instead of the browser's pop-up; wrong password refused; cookie works; sign out", async () => {
+    const r1 = await app.fetch(new Request("http://localhost/admin/keys"));
+    expect(r1.status).toBe(302);
+    expect(r1.headers.get("location")).toBe("/admin/login?next=%2Fadmin%2Fkeys");
+    const page = await (await app.fetch(new Request("http://localhost/admin/login?next=/admin/keys"))).text();
+    expect(page).toContain("Operator admin");
+    expect(page).toContain('type="password"');
+    const bad = new FormData();
+    bad.set("password", "nope");
+    bad.set("next", "/admin/keys");
+    expect((await app.fetch(new Request("http://localhost/admin/login", { method: "POST", body: bad }))).status).toBe(401);
+    const good = new FormData();
+    good.set("password", config.adminPassword);
+    good.set("next", "/admin/keys");
+    const ok = await app.fetch(new Request("http://localhost/admin/login", { method: "POST", body: good }));
+    expect(ok.status).toBe(302);
+    expect(ok.headers.get("location")).toBe("/admin/keys");
+    const cookie = ok.headers.get("set-cookie")!.split(";")[0]!;
+    expect(cookie).toStartWith("sd_admin=");
+    const keysPage = await app.fetch(new Request("http://localhost/admin/keys", { headers: { cookie } }));
+    expect(keysPage.status).toBe(200);
+    expect(await keysPage.text()).toContain("Keys and balances");
+    // A forged or expired cookie doesn't get in; an outside "next" is ignored.
+    expect((await app.fetch(new Request("http://localhost/admin", { headers: { cookie: "sd_admin=9999999999999.deadbeef" } }))).status).toBe(302);
+    const evil = new FormData();
+    evil.set("password", config.adminPassword);
+    evil.set("next", "https://evil.example/");
+    expect((await app.fetch(new Request("http://localhost/admin/login", { method: "POST", body: evil }))).headers.get("location")).toBe("/admin");
+    const out = await app.fetch(new Request("http://localhost/admin/logout", { method: "POST", headers: { cookie } }));
+    expect(out.headers.get("location")).toBe("/admin/login");
+  });
+
+  test("with no ADMIN_PASSWORD the page says how to switch it on", async () => {
+    const prev = config.adminPassword;
+    config.adminPassword = "";
+    const r = await app.fetch(new Request("http://localhost/admin"));
+    expect(r.status).toBe(404);
+    expect(await r.text()).toContain("Set <code>ADMIN_PASSWORD</code>");
+    config.adminPassword = prev;
+  });
+});

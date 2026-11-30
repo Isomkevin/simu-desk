@@ -350,7 +350,7 @@ export function adminLayout(o: { title: string; active: string; body: string }):
  <div class="side-in">
   <a class="brand" href="/admin" data-tip="Simu Desk">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></a>
   <div class="lodge" data-tip="Operator admin"><span class="lodge-av" aria-hidden="true">${icon("lock", 15)}</span><p class="lodge-name">Operator admin</p></div>
-  <nav><div class="nav-g">${nav}</div><div class="nav-g"><p class="nav-gl">Lodges</p><a class="nav-a" href="/dashboard" data-tip="Lodge dashboard">${icon("door", 19)}<span>Lodge dashboard</span></a></div></nav>
+  <nav><div class="nav-g">${nav}</div><div class="nav-g"><p class="nav-gl">Lodges</p><a class="nav-a" href="/dashboard" data-tip="Lodge dashboard">${icon("door", 19)}<span>Lodge dashboard</span></a><form method="post" action="/admin/logout"><button class="nav-a nav-btn" data-tip="Sign out">${icon("lock", 19)}<span>Sign out</span></button></form></div></nav>
   ${SIDE_FOOT}
  </div>
  ${SIDE_TOGGLE}
@@ -512,3 +512,19 @@ const live=document.body.dataset.live;
 if(live){let last=null;setInterval(async()=>{if(document.hidden)return;try{const t=await (await fetch(live,{cache:'no-store'})).text();if(last!==null&&t!==last){const busy=$$('dialog').some(d=>d.open)||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);if(!busy){const html=await (await fetch(location.href,{cache:'no-store'})).text();const doc=new DOMParser().parseFromString(html,'text/html');const m=doc.getElementById('main'),a=doc.getElementById('after');if(m){$('#main').innerHTML=m.innerHTML;if(a)$('#after').innerHTML=a.innerHTML;init($('#main'));init($('#after'));$('#main').classList.remove('flash-sync');void $('#main').offsetWidth;$('#main').classList.add('flash-sync')}}else return}last=t}catch(e){}},4000)}
 })();
 `;
+
+/** The operator admin sign-in page (a real form, so it works in every browser, app pane and tunnel). */
+export function adminLoginPage(o: { next: string; error?: string; off?: boolean }): string {
+  const body = o.off
+    ? `<h1>Admin panel is off</h1><p class="muted">Set <code>ADMIN_PASSWORD</code> in the server's <code>.env</code> file (different from the dashboard password), then restart Simu Desk.</p>`
+    : `<h1>Operator admin</h1><p class="muted">Sign in with the admin password (<code>ADMIN_PASSWORD</code> in the server's <code>.env</code>).</p>
+<form method="post" action="/admin/login" class="form" style="margin-top:18px">
+<input type="hidden" name="next" value="${h(o.next)}">
+${o.error ? `<p class="small" role="alert" style="color:var(--clay)">${h(o.error)}</p>` : ""}
+<label class="field"><span class="field-l">Password</span><input type="password" name="password" autocomplete="current-password" required autofocus></label>
+<div class="form-foot"><button class="btn">Sign in</button></div></form>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Sign in · Simu Desk admin</title><link rel="icon" href="/logo.svg"><style>${CSS}</style></head>
+<body><main id="main" class="login-wrap"><div class="panel login-card"><div class="panel-b">
+<p class="brand" style="margin-bottom:16px">${LOGO_SVG.replace("<svg", '<svg width="30" height="30"')}<span>Simu Desk</span></p>${body}</div></div></main></body></html>`;
+}
