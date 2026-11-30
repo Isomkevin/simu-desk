@@ -1,4 +1,5 @@
 // Gemini text-to-speech → 8 kHz telephone WAV files served from /media, cached by text.
+import { hasGeminiKey } from "./keys";
 import { meterTts } from "../governance";
 import { mkdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -40,7 +41,7 @@ export async function synthesizePcm(text: string, lang = ""): Promise<{ pcm: Int
       log.warn(`TTS server for ${lang} failed, trying Gemini`, String(err));
     }
   }
-  if (!config.ai.geminiApiKey) return null;
+  if (!hasGeminiKey()) return null;
   const res = await generateWithFallback(
     "tts",
     {
@@ -82,7 +83,7 @@ async function viaOpenAICompatible(text: string, lang: string): Promise<{ pcm: I
 /** Returns the media file id (e.g. "ab12….wav") or null if TTS is unavailable. */
 export async function synthesize(text: string, lang = ""): Promise<string | null> {
   if (config.voice.tts !== "gemini") return null;
-  if (!override && !config.ai.geminiApiKey && !(lang && speechServer.ttsUrl(lang))) return null;
+  if (!override && !hasGeminiKey() && !(lang && speechServer.ttsUrl(lang))) return null;
   const id = `${keyFor(text, lang)}.wav`;
   const path = join(mediaDir, id);
   if (existsSync(path) && !override) return id; // tests (override set) always go through the provider

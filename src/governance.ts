@@ -13,6 +13,12 @@ import { db, nowIso, type Property } from "./db";
 import { config } from "./config";
 import { log } from "./lib/util";
 
+/** Is any AI key usable for this lodge? Set by voice/brains.ts (kept as a hook to avoid an import cycle). */
+let aiKeysAvailable: (propertyId: number) => boolean = () => true;
+export const setAiKeysCheck = (fn: (propertyId: number) => boolean) => {
+  aiKeysAvailable = fn;
+};
+
 // ── Prices ─────────────────────────────────────────────────────────────────────────
 export interface PriceBook {
   usdToKes: number;
@@ -402,6 +408,8 @@ export function admitCall(p: Property, caller: string, opts: { ringBack?: boolea
   if (!opts.ringBack && l.maxCallsPerCaller > 0 && callsToday(p.id, caller) >= l.maxCallsPerCaller)
     return { decision: "message", reason: `more than ${l.maxCallsPerCaller} calls from this number today` };
   if (l.maxConcurrent > 0 && activeAiCalls(p.id) >= l.maxConcurrent) return fallback(`${l.maxConcurrent} AI calls already in progress`);
+  // Every AI key used up (or waiting for the owner/operator to approve a switch): don't put the guest on a dead line.
+  if (!aiKeysAvailable(p.id)) return fallback("every AI key is used up or waiting for approval to switch");
   const b = budgetState(p);
   if (b.serverOver || b.lodgeOver) {
     const why = b.serverOver ? "the server's monthly AI budget is used up" : b.dayBudget && b.day >= b.dayBudget ? "today's AI budget is used up" : "this month's AI budget is used up";

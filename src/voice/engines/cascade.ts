@@ -9,6 +9,7 @@
 // Used when a language's route says "cascade" (src/lang/routing.ts): languages a speech-to-speech model
 // doesn't cover, or where a dedicated speech server measured better. The VoiceSession runs tools, transcript,
 // owner SMS and hang-up exactly as for any other brain.
+import { hasGeminiKey } from "../../ai/keys";
 import { config } from "../../config";
 import { bytesToB64, int16ToBytes, pcm16ToWav, resample } from "../../lib/audio";
 import { log } from "../../lib/util";
@@ -66,7 +67,7 @@ export class CascadeEngine implements VoiceEngine {
   start(setup: EngineSetup, handlers: EngineHandlers) {
     this.setup = setup;
     this.h = handlers;
-    if (!config.ai.geminiApiKey && !this.opts.model) {
+    if (!hasGeminiKey() && !this.opts.model) {
       handlers.onClosed("no Gemini API key", true);
       return;
     }

@@ -1,5 +1,6 @@
 // Simu Desk design system: tokens, icons, components and the app shell for the owner dashboard.
 // Server-rendered HTML with a small progressive-enhancement script — no client framework, works on slow phones.
+import { keySwitchDialog } from "./keyswitch";
 import type { Property } from "../db";
 import { properties } from "../repo";
 import { config } from "../config";
@@ -50,6 +51,7 @@ const ICONS: Record<string, string> = {
   power: '<path d="M12 3.5v8"/><path d="M7 6.5a7.5 7.5 0 1 0 10 0"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 19 4M16 7l2.5 2.5M14 9l2 2"/>',
   keypad: '<circle cx="7" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="17" cy="6" r="1.2"/><circle cx="7" cy="11" r="1.2"/><circle cx="12" cy="11" r="1.2"/><circle cx="17" cy="11" r="1.2"/><circle cx="7" cy="16" r="1.2"/><circle cx="12" cy="16" r="1.2"/><circle cx="17" cy="16" r="1.2"/><circle cx="12" cy="21" r="1.2"/>',
   outcall: '<path d="M6.6 3.5h2.6l1.4 4-1.9 1.3a12 12 0 0 0 5.5 5.5l1.3-1.9 4 1.4v2.6a2 2 0 0 1-2.2 2A16 16 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/><path d="M14.5 4h5.5v5.5M20 4l-6 6"/>',
   spend: '<circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.2c-.5-.9-1.5-1.4-2.6-1.4-1.5 0-2.6.8-2.6 2s1.1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.2-.6-2.7-1.5M12 6.3v1.5m0 8.4v1.5"/>',
@@ -320,7 +322,7 @@ ${moreSheet}
 <div class="confirm-a"><button class="btn btn-quiet" value="no">Keep it</button><button class="btn btn-danger-solid" value="yes" id="confirm-yes">Yes</button></div></form></dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 ${p ? PHONE_UI(p) : ""}
-<div id="after">${o.after ?? ""}</div>
+<div id="after">${o.after ?? ""}${p ? keySwitchDialog("lodge", p.id, (id, a) => href(`/dashboard/keys/switch/${id}/${a}`, p)) : ""}</div>
 <div class="side-tip" id="side-tip" role="presentation"></div>
 <script>${SCRIPT}</script>
 </body></html>`;
@@ -331,6 +333,7 @@ const ADMIN_NAV = [
   { key: "overview", href: "/admin", label: "Overview", icon: "today" },
   { key: "usage", href: "/admin/usage", label: "Usage log", icon: "calls" },
   { key: "languages", href: "/admin/languages", label: "Languages", icon: "globe" },
+  { key: "keys", href: "/admin/keys", label: "Keys and balances", icon: "key" },
   { key: "settings", href: "/admin/settings", label: "Server settings", icon: "settings" },
 ];
 export function adminLayout(o: { title: string; active: string; body: string }): string {
@@ -361,6 +364,7 @@ export function adminLayout(o: { title: string; active: string; body: string }):
 <dialog class="confirm" id="confirm-dlg" aria-labelledby="confirm-t"><form method="dialog"><h2 id="confirm-t"></h2><p id="confirm-m"></p>
 <div class="confirm-a"><button class="btn btn-quiet" value="no">Keep it</button><button class="btn btn-danger-solid" value="yes" id="confirm-yes">Yes</button></div></form></dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+${keySwitchDialog("server", null, (id, a) => `/admin/keys/switch/${id}/${a}`)}
 <script>${SCRIPT}</script>
 </body></html>`;
 }
@@ -490,6 +494,7 @@ function init(root){
  $$('[data-goto]',root).forEach(r=>r.addEventListener('click',e=>{if(e.target.closest('a,button,form,input,select'))return;location.href=r.dataset.goto}));
  $$('[data-fill]',root).forEach(b=>b.addEventListener('click',()=>{const t=document.getElementById(b.dataset.target);if(!t)return;for(const [k,v] of Object.entries(JSON.parse(b.dataset.fill))){const el=t.querySelector('[name="'+k+'"]');if(el){if(el.type==='checkbox')el.checked=!!v;else el.value=v}}if(b.dataset.action)t.action=b.dataset.action;const h=t.closest('dialog');if(h)openDlg(h.id)}));
  $$('[data-autoscroll]',root).forEach(el=>el.scrollTop=el.scrollHeight);
+ $$('dialog[data-autoshow]',root).forEach(d=>{if(!d.open)try{d.showModal()}catch(e){}});
  syncInstall(root);
 }
 function applyFilter(id){const list=document.getElementById(id);if(!list)return;const q=(($('input[data-filter="'+id+'"]')||{}).value||'').trim().toLowerCase();const chip=$('[data-chip="'+id+'"].on');const want=chip?chip.dataset.value:'';let shown=0;

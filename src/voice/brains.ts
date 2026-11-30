@@ -17,6 +17,8 @@ import { OpenAIRealtimeEngine } from "./engines/openai";
 import type { EngineSetup, VoiceEngine } from "./engines/types";
 import { toJsonSchema } from "./engines/types";
 import { toolDeclarations } from "../ai/tools";
+import { hasGeminiKey, pickKeys, serverGeminiKeys, type KeyProvider, type KeyRef } from "../ai/keys";
+import { setAiKeysCheck } from "../governance";
 
 export type BrainKind = "gemini" | "openai" | "elevenlabs" | "local" | "vapi";
 export const BRAIN_KINDS: BrainKind[] = ["gemini", "openai", "elevenlabs", "local", "vapi"];
@@ -172,6 +174,13 @@ export interface Brain {
   settings: Record<string, string>;
   apiKey: string;
   source: "lodge" | "server";
+  /** Which key this brain uses, for tracking used-up keys ("conn:12", "env:gemini:0", "srv:3", "env:openai"). */
+  keyRef?: string;
+}
+
+/** The brain as a key for the key-health tracker and the switching policy. */
+export function brainKey(b: Brain): KeyRef & { brain: Brain } {
+  return { ref: b.keyRef ?? b.id, provider: b.kind, label: b.label, propertyId: b.source === "lodge" ? (voiceConnections.byId(b.connectionId ?? 0)?.property_id ?? null) : null, brain: b };
 }
 
 /** Brains configured by environment variables (the server's defaults). */
@@ -182,6 +191,21 @@ export function serverBrains(): Brain[] {
     .filter((s): s is BrainKind => (BRAIN_KINDS as string[]).includes(s));
   const out: Brain[] = [];
   for (const kind of order) {
+    // Every server Gemini key is its own brain, so a used-up key hands over to the next one.
+    if (kind === "gemini") {
+      serverGeminiKeys().forEach((k, i) =>
+        out.push({
+          id: i === 0 ? "env:gemini" : `env:gemini:${k.ref}`,
+          kind: "gemini",
+          label: serverGeminiKeys().length > 1 ? `${KIND_SPECS.gemini.name} (${k.label})` : KIND_SPECS.gemini.name,
+          settings: { model: config.ai.liveModel, voice: config.ai.liveVoice },
+          apiKey: k.key,
+          source: "server",
+          keyRef: k.ref,
+        }),
+      );
+      continue;
+    }
     const b = envBrain(kind);
     if (b) out.push(b);
   }
@@ -193,7 +217,7 @@ function envBrain(kind: BrainKind): Brain | null {
   const mk = (settings: Record<string, string>, apiKey: string): Brain => ({ id: `env:${kind}`, kind, label: KIND_SPECS[kind].name, settings, apiKey, source: "server" });
   switch (kind) {
     case "gemini":
-      return config.ai.geminiApiKey ? mk({ model: config.ai.liveModel, voice: config.ai.liveVoice }, config.ai.geminiApiKey) : null;
+      return hasGeminiKey() ? mk({ model: config.ai.liveModel, voice: config.ai.liveVoice }, serverGeminiKeys()[0]!.key) : null;
     case "openai":
       return e("OPENAI_API_KEY") ? mk({ model: e("OPENAI_REALTIME_MODEL"), voice: e("OPENAI_REALTIME_VOICE") }, e("OPENAI_API_KEY")) : null;
     case "elevenlabs":
@@ -213,8 +237,38 @@ export async function resolveBrains(propertyId: number): Promise<Brain[]> {
   if (!rows.length) return serverBrains();
   const out: Brain[] = [];
   for (const r of rows)
-    out.push({ id: `conn:${r.id}`, connectionId: r.id, kind: r.kind, label: r.label || KIND_SPECS[r.kind].name, settings: voiceConnections.settings(r), apiKey: await decryptSecret(r.secret), source: "lodge" });
+    out.push({ id: `conn:${r.id}`, connectionId: r.id, kind: r.kind, label: r.label || KIND_SPECS[r.kind].name, settings: voiceConnections.settings(r), apiKey: await decryptSecret(r.secret), source: "lodge", keyRef: `conn:${r.id}` });
   return out;
+}
+
+/**
+ * The brains calls may use right now, best first: used-up keys are skipped, and moving off the lodge's (or
+ * server's) main key follows the switching policy (automatic with a notice, or only once approved).
+ */
+export async function routedBrains(propertyId: number): Promise<Brain[]> {
+  const all = await resolveBrains(propertyId);
+  const lodge = all.some((b) => b.source === "lodge");
+  return pickKeys(lodge ? "lodge" : "server", lodge ? propertyId : null, all.map(brainKey)).map((k) => k.brain);
+}
+
+// Before a call is taken: is any key left? A voice brain, or the server's Gemini keys for the turn-by-turn flow.
+// Only a lodge with something configured can run out; one with nothing set up keeps today's behaviour.
+setAiKeysCheck((propertyId) => {
+  const configured = voiceConnections.forProperty(propertyId).some((r) => r.enabled) || serverBrains().length > 0 || hasGeminiKey();
+  if (!configured) return true;
+  return hasUsableBrain(propertyId) || pickKeys("server", null, serverGeminiKeys(), { record: false }).length > 0;
+});
+
+/** Synchronous check used before taking a call: is there a brain whose key isn't used up (or waiting for approval)? */
+export function hasUsableBrain(propertyId: number): boolean {
+  const rows = voiceConnections.forProperty(propertyId).filter((r) => r.enabled);
+  if (rows.length) {
+    const keys = rows.map((r) => ({ ref: `conn:${r.id}`, provider: r.kind as KeyProvider, label: r.label || KIND_SPECS[r.kind].name, propertyId }));
+    return pickKeys("lodge", propertyId, keys).length > 0;
+  }
+  const server = serverBrains();
+  if (!server.length) return false;
+  return pickKeys("server", null, server.map(brainKey)).length > 0;
 }
 
 /** Cheap synchronous check: can this lodge take realtime calls at all? */

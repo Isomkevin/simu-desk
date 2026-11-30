@@ -1,4 +1,5 @@
 // Receptionist: is it answering, on which number, how it greets callers, when it hands over, and missed-call pickup.
+import { hasGeminiKey } from "../../ai/keys";
 import type { Hono } from "hono";
 import { config } from "../../config";
 import { escapeHtml as h } from "../../lib/util";
@@ -48,7 +49,7 @@ ${p.auto_callback ? greet("Ring-backs", greeting(p, "callback"), "When it calls 
       sip?.registered
         ? `${badge("ok", "Realtime")} Talks naturally, and guests can interrupt.`
         : `${badge("muted", "Step by step")} Listens, then replies. Guests press 1 on the keypad to confirm a booking.`
-    }</dd><dt>Voice line</dt><dd>${sip ? (sip.registered ? h(sip.address) : `${h(sip.address)}, not connected${sip.lastError ? `: ${h(sip.lastError)}` : ""}`) : "Africa's Talking voice callbacks"}</dd><dt>Understanding</dt><dd>${config.ai.geminiApiKey ? "Google Gemini" : `<span style="color:var(--clay)">No Gemini key. Calls can't be understood yet.</span>`}</dd></dl>${
+    }</dd><dt>Voice line</dt><dd>${sip ? (sip.registered ? h(sip.address) : `${h(sip.address)}, not connected${sip.lastError ? `: ${h(sip.lastError)}` : ""}`) : "Africa's Talking voice callbacks"}</dd><dt>Understanding</dt><dd>${hasGeminiKey() ? "Google Gemini" : `<span style="color:var(--clay)">No Gemini key. Calls can't be understood yet.</span>`}</dd></dl>${
       sip?.registered ? "" : `<p class="prose small" style="margin-top:12px">For natural conversation, ask Africa's Talking for a SIP login on your number and add it to the server settings. Calls fall back to step-by-step automatically if it ever drops.</p>`
     }`;
 

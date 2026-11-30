@@ -5,6 +5,7 @@
 // The session owns the call (transcript, booking tools, owner SMS, hang-up, metrics). A VoiceEngine
 // (./engines) moves audio to and from one provider. Brains are tried in order: if one can't start within
 // VOICE_CONNECT_TIMEOUT_MS (bad key, outage, model retired), the next one takes the call.
+import { hasGeminiKey } from "../ai/keys";
 import type { Property } from "../db";
 import { calls } from "../repo";
 import { summarizeCall } from "../ai/agent";
@@ -14,7 +15,8 @@ import { sendOwnerCallSummary } from "../flows";
 import { sendSms } from "../channels/sms";
 import { handleCallEnded } from "../callbacks";
 import { log } from "../lib/util";
-import { createEngine, resolveBrains, type Brain } from "./brains";
+import { brainKey, createEngine, routedBrains, type Brain } from "./brains";
+import { reportKeyFailure, reportKeyOk } from "../ai/keys";
 import { CallGuard, limitsFor, meterVoiceMinutes, withUsage } from "../governance";
 import type { EngineHandlers, EngineSetup, ToolCall, VoiceEngine } from "./engines/types";
 import { CascadeEngine } from "./engines/cascade";
@@ -81,6 +83,10 @@ export class LiveSession {
   private toolErrors = 0;
   private engineLabel = "";
   private failures: string[] = [];
+  /** The brain behind this.engine (null for the cascade). */
+  private brain: Brain | null = null;
+  /** Brains already tried on this call. */
+  private tried = new Set<string>();
   private readyAt = 0;
   private guard: CallGuard;
   /** The guest's language, and the one the receptionist answers in. */
@@ -117,7 +123,7 @@ export class LiveSession {
     this.startedAt = Date.now();
     this.guard.start();
     log.info(`🎙️ realtime ${this.opts.mode} call ${this.opts.sessionId} from ${this.opts.callerPhone} → ${this.opts.property.name}`);
-    (this.opts.brains ? Promise.resolve(this.opts.brains) : resolveBrains(this.opts.property.id))
+    (this.opts.brains ? Promise.resolve(this.opts.brains) : routedBrains(this.opts.property.id))
       .then((brains) => {
         this.brains = brains.filter((b) => b.kind !== "vapi");
         // Languages routed to the cascade (no speech-to-speech model, or a dedicated speech server) start there;
@@ -125,8 +131,8 @@ export class LiveSession {
         if (this.wantCascade(this.lang.current))
           this.brains.unshift({ id: CASCADE_ID, kind: "gemini", label: "Simu Desk cascade", settings: {}, apiKey: config.ai.geminiApiKey, source: "server" });
         if (!this.brains.length) {
-          log.error(`realtime: no voice brain configured for ${this.opts.property.name} (add one under Connections, or set GEMINI_API_KEY)`);
-          this.emit("failed", "No voice brain is connected.");
+          log.error(`realtime: no voice brain available for ${this.opts.property.name} (none connected, or every key is used up or waiting for approval)`);
+          this.emit("failed", "No voice brain is available.");
           this.opts.sink.hangup();
           return;
         }
@@ -161,9 +167,11 @@ export class LiveSession {
       this.close();
       return;
     }
+    this.tried.add(brain.id);
     const engine = brain.id === CASCADE_ID ? this.cascadeEngine() : createEngine(brain);
     if (!engine) return this.nextBrain();
     this.engine = engine;
+    this.brain = brain.id === CASCADE_ID ? null : brain;
     this.emit("brain", engine.label);
     log.info(`realtime: ${this.opts.sessionId} → ${engine.label}${this.brainIndex ? " (backup)" : ""}`);
     if (this.connectTimer) clearTimeout(this.connectTimer);
@@ -177,7 +185,7 @@ export class LiveSession {
   private wantCascade(lang: string): boolean {
     if (this.opts.cascade !== undefined) return this.opts.cascade;
     if (this.opts.brains) return false; // explicit brains (dashboard test, comparison harness)
-    return routeFor(lang).pipeline === "cascade" && !!config.ai.geminiApiKey;
+    return routeFor(lang).pipeline === "cascade" && hasGeminiKey();
   }
 
   private cascadeEngine(): VoiceEngine {
@@ -217,7 +225,52 @@ export class LiveSession {
     log.warn(`realtime: ${reason} — trying the next brain`);
     engine.close();
     this.engine = null;
+    if (this.noteKeyProblem(reason)) return void this.reroute().then(() => this.nextBrain());
     this.nextBrain();
+  }
+
+  /** If the brain failed because its key is used up or refused, record it. True when it was a key problem. */
+  private noteKeyProblem(reason: string): boolean {
+    const b = this.brain;
+    if (!b || this.opts.test) return false;
+    return reportKeyFailure(brainKey(b), reason) !== "other";
+  }
+
+  /** After a key ran out, ask the switching policy again which brains are left (it may record a switch notice). */
+  private async reroute() {
+    if (this.opts.brains) return;
+    const fresh = (await routedBrains(this.opts.property.id)).filter((b) => !this.tried.has(b.id));
+    this.brains = [...this.brains.slice(0, this.brainIndex + 1), ...fresh];
+  }
+
+  /** The brain's key ran out mid-call: carry on with the next allowed brain, telling it what was said so far. */
+  private async continueOnNextBrain(reason: string): Promise<boolean> {
+    // What the guest just said belongs in the context the next brain gets.
+    this.flushTranscript();
+    await this.reroute();
+    const next = this.brains[this.brainIndex + 1];
+    if (!next || this.closed) return false;
+    this.brainIndex++;
+    this.tried.add(next.id);
+    const engine = next.id === CASCADE_ID ? this.cascadeEngine() : createEngine(next);
+    if (!engine) return false;
+    const said = calls
+      .transcript(calls.bySession(this.ctx.sessionId)!)
+      .filter((l) => l.role !== "system")
+      .slice(-12)
+      .map((l) => `${l.role === "guest" ? "Guest" : "You"}: ${l.text}`)
+      .join("\n");
+    log.warn(`realtime: ${this.ctx.sessionId} → ${engine.label} mid-call (${reason})`);
+    calls.appendLine(this.ctx.sessionId, "system", `Switched to ${engine.label}: ${reason}.`);
+    this.engine = engine;
+    this.brain = next.id === CASCADE_ID ? null : next;
+    this.ready = false;
+    const setup = this.setup();
+    engine.start(
+      { ...setup, prompt: `${setup.prompt}\n\nCONVERSATION SO FAR (continue it; don't greet again; say sorry for the short pause):\n${said}`, firstMessage: "" },
+      this.handlers(engine),
+    );
+    return true;
   }
 
   private handlers(engine: VoiceEngine): EngineHandlers {
@@ -228,6 +281,7 @@ export class LiveSession {
         if (this.connectTimer) clearTimeout(this.connectTimer);
         this.ready = true;
         this.readyAt = Date.now();
+        if (this.brain && !this.opts.test) reportKeyOk(brainKey(this.brain));
         this.engineLabel = engine.label;
         if (this.brainIndex > 0) calls.appendLine(this.ctx.sessionId, "system", `Answered by backup brain ${engine.label} (${this.failures.join("; ")})`);
         this.emit("ready", engine.label);
@@ -260,6 +314,22 @@ export class LiveSession {
       onClosed: (reason, beforeReady) => {
         if (this.engine !== engine || this.closed) return;
         if (!this.ready && beforeReady) return this.failBrain(engine, reason);
+        // The key ran out in the middle of the call: move to the next brain the policy allows, or end politely.
+        if (this.noteKeyProblem(reason)) {
+          this.engine = null;
+          this.ready = false;
+          void this.continueOnNextBrain(reason).then((moved) => {
+            if (moved) return;
+            log.warn(`realtime: ${this.ctx.sessionId}: ${reason}; no other brain may take over`);
+            calls.appendLine(this.ctx.sessionId, "system", `The AI key ran out mid-call (${reason}). The owner was asked to call back.`);
+            const p = this.ctx.property;
+            if (p.owner_phone && !this.opts.test)
+              void sendSms(p.owner_phone, `Simu Desk: a call from ${this.ctx.callerPhone} was cut off because the AI key ran out. Please call them back.`, p.id, "owner-alert");
+            this.opts.sink.hangup();
+            this.close();
+          });
+          return;
+        }
         log.info(`realtime: ${reason}`);
         this.opts.sink.hangup();
         this.close();

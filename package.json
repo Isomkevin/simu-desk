@@ -1,6 +1,6 @@
 {
   "name": "simu-desk",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "AI phone-booking desk for small lodges and guesthouses, built on Africa's Talking Voice, SMS, USSD and M-Pesa.",
   "type": "module",
   "private": true,

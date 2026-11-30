@@ -23,6 +23,7 @@ import {
 } from "../../governance";
 import { status as consoleStatus } from "../../consolelink";
 import { registerAdminLanguages } from "./adminlang";
+import { registerAdminKeys } from "./adminkeys";
 import { adminLayout, ago, badge, confirmForm, field, input, pageHead, panel } from "../ui";
 
 export const CATEGORY: Record<Category, string> = {
@@ -65,6 +66,7 @@ const statusOf = (b: ReturnType<typeof budgetState>) => {
 
 export const adminRoutes = new Hono();
 registerAdminLanguages(adminRoutes);
+registerAdminKeys(adminRoutes);
 
 // ── Overview ───────────────────────────────────────────────────────────────────────
 adminRoutes.get("/admin", (c) => {

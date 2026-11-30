@@ -1,10 +1,11 @@
 // Owner dashboard: routes for every page. Pages live in ./pages, the design system in ./ui.ts.
+import { registerKeySwitchRoutes } from "./keyswitch";
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "../db";
 import { LOGO_SVG } from "./brand";
-import { current } from "./ctx";
+import { current, go } from "./ctx";
 import { requestSoftphoneToken } from "../voice/softphone";
 import { registerToday } from "./pages/today";
 import { registerBookings } from "./pages/bookings";
@@ -44,7 +45,8 @@ dashboardRoutes.get("/api/state", (c) => {
               (SELECT count(*)||max(id) FROM messages WHERE property_id = $p) AS m,
               (SELECT group_concat(id||status) FROM callbacks WHERE property_id = $p) AS r,
               (SELECT group_concat(room_type_id||date||units_closed) FROM inventory_blocks WHERE room_type_id IN (SELECT id FROM room_types WHERE property_id = $p)) AS x,
-              (SELECT ai_enabled FROM properties WHERE id = $p) AS a`,
+              (SELECT ai_enabled FROM properties WHERE id = $p) AS a,
+              (SELECT group_concat(id||state||seen) FROM key_switches WHERE scope = 'lodge' AND property_id = $p) AS k`,
     )
     .get({ p: p.id });
   return c.json(sig);
@@ -62,6 +64,21 @@ dashboardRoutes.get("/dashboard/softphone/token", async (c) => {
 });
 
 registerForms(dashboardRoutes);
+// Key-switch pop-up buttons (the lodge's own keys only).
+registerKeySwitchRoutes(
+  dashboardRoutes,
+  "/dashboard/keys/switch",
+  (c, s) => s.scope === "lodge" && s.property_id === current(c)?.id,
+  (c, msg) => {
+    const p = current(c);
+    let back = "/dashboard";
+    try {
+      const ref = new URL(c.req.header("referer") ?? "");
+      if (ref.pathname.startsWith("/dashboard")) back = ref.pathname;
+    } catch {}
+    return go(c, p, back, msg ? { msg } : {});
+  },
+);
 registerToday(dashboardRoutes);
 registerBookings(dashboardRoutes);
 registerCalendar(dashboardRoutes);

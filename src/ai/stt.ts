@@ -6,6 +6,7 @@
 //   elevenlabs         Scribe v2 (ELEVENLABS_STT_KEY) — 90+ languages (not Kinyarwanda).
 //   openai-compatible  Your own server at STT_URL_<LANG>, e.g. Meta Omnilingual ASR (Apache 2.0, CER 4.4% on
 //                      Kinyarwanda read speech) behind POST /v1/audio/transcriptions.
+import { hasGeminiKey } from "./keys";
 import { config } from "../config";
 import { log } from "../lib/util";
 import { meterSttSeconds } from "../governance";
@@ -58,7 +59,7 @@ export async function transcribeAudio(audio: Audio, opts: SttOptions): Promise<S
   } catch (err) {
     log.warn(`stt ${provider} failed (${opts.lang})`, String(err));
     // A dedicated server being down shouldn't drop the turn: Gemini listens instead.
-    if (provider !== "gemini" && config.ai.geminiApiKey) {
+    if (provider !== "gemini" && hasGeminiKey()) {
       const r = await viaGemini(audio, opts).catch(() => null);
       return r ? { ...r, provider: "gemini", ms: Date.now() - t0 } : null;
     }
@@ -69,7 +70,7 @@ export async function transcribeAudio(audio: Audio, opts: SttOptions): Promise<S
 const names = (codes: string[]) => codes.map((c) => `${language(c)?.name ?? c} (${c})`).join(", ");
 
 async function viaGemini(audio: Audio, opts: SttOptions) {
-  if (!config.ai.geminiApiKey) return null;
+  if (!hasGeminiKey()) return null;
   const vocab = opts.vocabulary?.filter(Boolean).slice(0, 40).join(", ");
   const raw = await quickText(
     `Transcribe this phone audio exactly as spoken, in the language(s) spoken. The caller probably speaks one of: ${names(opts.candidates)}; they may mix languages.` +

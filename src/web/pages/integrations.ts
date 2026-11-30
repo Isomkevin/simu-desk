@@ -1,4 +1,5 @@
 // Connections: the services Simu Desk runs on, and calendar sync with Booking.com, Airbnb and others.
+import { hasGeminiKey } from "../../ai/keys";
 import type { Hono } from "hono";
 import { config } from "../../config";
 import { roomTypes } from "../../repo";
@@ -41,8 +42,8 @@ export function registerIntegrations(r: Hono) {
         "G",
         "Google Gemini",
         "Turn-by-turn calls, call summaries, and the default voice brain.",
-        config.ai.geminiApiKey ? badge("ok", "Connected") : badge("bad", "Missing key"),
-        config.ai.geminiApiKey ? "" : `<p>Create a key at Google AI Studio and add it as ${env("GEMINI_API_KEY")}.</p>`,
+        hasGeminiKey() ? badge("ok", "Connected") : badge("bad", "Missing key"),
+        hasGeminiKey() ? "" : `<p>Create a key at Google AI Studio and add it as ${env("GEMINI_API_KEY")}.</p>`,
       ),
       svc(
         "M",

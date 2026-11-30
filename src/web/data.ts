@@ -1,4 +1,5 @@
 // Read-only queries the dashboard needs beyond the booking engine. Nothing here changes data.
+import { hasGeminiKey } from "../ai/keys";
 import { detectLanguage } from "../lang/detect";
 import { languageName } from "../lang/languages";
 import { db, nowIso, type Booking, type CallRecord, type Property, type RoomType } from "../db";
@@ -188,7 +189,7 @@ export function goLiveChecks(p: Property): Check[] {
     { key: "owner", done: !!p.owner_phone, title: "Your phone number", detail: p.owner_phone ? `Booking alerts, call summaries and the USSD menu go to ${p.owner_phone}.` : "Needed for booking alerts, call summaries and the USSD menu.", href: "/dashboard/settings", action: "Add your number" },
     { key: "number", done: !!p.at_number, title: "Simu Desk phone number", detail: p.at_number ? `Guests call ${p.at_number}.` : "The Africa's Talking number guests will call.", href: "/dashboard/receptionist", action: "Add the number" },
     { key: "at", done: !!config.at.apiKey, title: "Africa's Talking account", detail: config.at.apiKey ? `Connected as ${config.at.username}. Calls, SMS and USSD are live.` : "Add AT_USERNAME and AT_API_KEY to the server settings. Until then, text messages are only logged here.", href: "/dashboard/integrations", action: "See how" },
-    { key: "ai", done: !!config.ai.geminiApiKey, title: "Gemini AI key", detail: config.ai.geminiApiKey ? "The receptionist's voice and understanding are switched on." : "Add GEMINI_API_KEY to the server settings so the receptionist can understand callers.", href: "/dashboard/integrations", action: "See how" },
+    { key: "ai", done: hasGeminiKey(), title: "Gemini AI key", detail: hasGeminiKey() ? "The receptionist's voice and understanding are switched on." : "Add GEMINI_API_KEY to the server settings so the receptionist can understand callers.", href: "/dashboard/integrations", action: "See how" },
     { key: "callback", done: realCalls > 0, title: "Point your number at Simu Desk", detail: realCalls ? `${realCalls} call${realCalls === 1 ? "" : "s"} received so far. The voice link is working.` : "Paste the voice link into Africa's Talking, then call your number once to test it.", href: "/dashboard/settings#links", action: "Get the links" },
     { key: "try", done: consoleChats > 0 || realCalls > 0, title: "Try a conversation", detail: "Chat with the receptionist the way a guest would before you share the number.", href: "/dashboard/console", action: "Open the test chat" },
     ...(lodgeMarket(p).autoDeposit === "mpesa"

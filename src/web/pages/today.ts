@@ -1,4 +1,5 @@
 // Today: what needs the owner, who is arriving, which rooms are free tonight, what the receptionist did.
+import { describeState, keyHealth, keyUsable } from "../../ai/keys";
 import type { Hono } from "hono";
 import { config } from "../../config";
 import { calls } from "../../repo";
@@ -110,6 +111,18 @@ export function registerToday(r: Hono) {
         actions: `${dialLink(call.caller, "Call")}${agentBtn({ phone: call.caller, sessionId: call.session_id, purpose: "answer_question", back: "/dashboard" })}<a class="btn btn-quiet btn-sm" href="${q(`/dashboard/calls/${call.id}`)}">Read the call</a>`,
       });
     for (const x of pendingAgentCalls(p)) items.push({ tone: "info", icon: "calls", ...x });
+    // The lodge's own AI keys that are used up, refused or running low.
+    for (const k of keyHealth.forProperty(p.id)) {
+      const out = !keyUsable(k.ref) && k.state !== "busy";
+      if (!out && k.state !== "low") continue;
+      items.push({
+        tone: out ? "bad" : "warn",
+        icon: "key",
+        title: out ? `${h(k.label)}: ${k.state === "invalid" ? "key refused" : "used up"}` : `${h(k.label)} is running low`,
+        text: `${h(describeState(k))}.${out ? " Calls use the next key in your list meanwhile, or come to you if none is allowed." : " Top it up or add another key so calls aren't interrupted."}`,
+        actions: `<a class="btn btn-quiet btn-sm" href="${q("/dashboard/integrations")}#voice">See your keys</a>`,
+      });
+    }
     const setup = goLiveChecks(p).filter((x) => !x.done && !x.optional);
     if (setup.length)
       items.push({

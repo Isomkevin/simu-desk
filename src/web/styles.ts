@@ -393,6 +393,13 @@ form:not(:has(input[name=when][value=at]:checked)) .ac-at{display:none}
 .spend-limits .g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:720px){.spend-limits .g-3,.spend-limits .g-2{grid-template-columns:1fr}}
 .tbl-wrap{overflow-x:auto;margin-top:10px}
+.keys-tbl td,.keys-tbl th{vertical-align:top}.keys-tbl td:first-child,.keys-tbl th:first-child{padding-left:20px}.keys-tbl td:last-child,.keys-tbl th:last-child{padding-right:20px}
+.keys-tbl tr.grp th{background:var(--sunk);color:var(--ink);font-weight:620;padding-top:8px;padding-bottom:8px;vertical-align:middle}
+.inline-select select{min-height:32px;font-size:13px;padding:4px 8px;width:auto}
+.keyswitch{width:min(460px,calc(100% - 32px))}
+.keyswitch .ks-box{background:var(--surface);border-radius:var(--r-l);padding:22px;box-shadow:var(--shadow)}
+.confirm.keyswitch form{background:none;padding:0;box-shadow:none;border-radius:0;display:inline}
+.keyswitch p{color:var(--ink2);margin-top:8px}.keyswitch .ks-kicker{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--clay)}
 .tbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .tbl th{text-align:left;font-weight:550;color:var(--ink2);padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
 .tbl td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}

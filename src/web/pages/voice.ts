@@ -22,6 +22,8 @@ import { sipStatus } from "../../voice/sip/ua";
 import { brainScores } from "../../voice/braintest";
 import { join } from "node:path";
 import { current, go, hidden } from "../ctx";
+import { describeState, keyHealth, keyUsable, reportKeyFailure } from "../../ai/keys";
+import { brainKey } from "../../voice/brains";
 import { ago, badge, confirmForm, copyField, field, href, icon, input, layout, pageHead, panel, sheet } from "../ui";
 
 const ENGINE_PREFIX: Record<BrainKind, string> = { gemini: "Gemini%", openai: "OpenAI%", elevenlabs: "ElevenLabs%", local: "Self-hosted%", vapi: "vapi" };
@@ -71,8 +73,8 @@ export async function voiceBrainPanel(p: Property): Promise<string> {
       .join(" ");
     const canTalk = spec.way === "brain" && row.enabled;
     list += `<div class="int brain-row"><span class="int-logo">${h(spec.name.slice(0, 2))}</span>
-<div><div class="row-t">${h(row.label || spec.name)} ${statusBadge(row)} <span class="muted small">${role}</span></div>
-<p class="muted small">${detail}</p><p class="muted small">${statsLine(p.id, row.kind)}</p></div>
+<div><div class="row-t">${h(row.label || spec.name)} ${statusBadge(row)} ${keyBadge(`conn:${row.id}`)} <span class="muted small">${role}</span></div>
+<p class="muted small">${detail}</p>${keyNote(`conn:${row.id}`)}<p class="muted small">${statsLine(p.id, row.kind)}</p></div>
 <div class="brain-a">
 ${canTalk ? `<button class="btn btn-sm" type="button" data-talk="conn:${row.id}" data-name="${h(row.label || spec.name)}">${icon("mic", 14)}Talk to it</button>` : ""}
 ${row.kind === "vapi" ? `<form method="post" action="${act(row.id, "setup")}"><button class="btn btn-sm${s.sipUri ? " btn-quiet" : ""}">${s.sipUri ? "Set up again" : "Set up"}</button></form>` : ""}
@@ -228,6 +230,9 @@ export function registerVoice(r: Hono) {
     if (!b) return { ok: false, detail: "Switched off" };
     const r = await testBrain(b);
     voiceConnections.setStatus(row.id, r.ok ? "ok" : "error", r.detail);
+    // A passing test means the key works again; a quota or key error is recorded like on a call.
+    if (r.ok) keyHealth.reset(`conn:${row.id}`);
+    else reportKeyFailure(brainKey(b), r.detail);
     return r;
   };
 
@@ -310,4 +315,17 @@ export function registerVoice(r: Hono) {
     if (!(await findBrain(p.id, brainId))) return c.json({ error: "That voice brain isn't connected or is switched off." }, 404);
     return c.json({ token: issueVoiceTestToken(p.id, brainId) });
   });
+}
+
+/** "Used up" / "Running low" next to a brain whose key has a problem (nothing when it's fine). */
+function keyBadge(ref: string): string {
+  const k = keyHealth.get(ref);
+  if (!k || k.state === "ok") return "";
+  if (!keyUsable(ref)) return badge(k.state === "invalid" ? "bad" : k.state === "busy" ? "warn" : "bad", k.state === "invalid" ? "Key refused" : k.state === "busy" ? "Busy" : "Used up");
+  return k.state === "low" ? badge("warn", "Running low") : "";
+}
+function keyNote(ref: string): string {
+  const k = keyHealth.get(ref);
+  if (!k || k.state === "ok" || (keyUsable(ref) && k.state !== "low")) return "";
+  return `<p class="small" style="color:${k.state === "low" ? "var(--acacia-ink)" : "var(--clay)"}">${h(describeState(k))}. ${k.state === "low" ? "Top it up or add another key." : "Calls use the next key in this list meanwhile (you'll be asked first if switching is set to ask)."}</p>`;
 }

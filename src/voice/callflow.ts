@@ -6,6 +6,7 @@
 //
 // While Gemini thinks, the caller hears a short filler and AT follows a <Redirect> that waits for the answer,
 // so there is no dead air.
+import { hasGeminiKey } from "../ai/keys";
 import { hasBrain } from "./brains";
 import { config, webhookUrl } from "../config";
 import { cancelBooking, getBooking } from "../booking";
@@ -310,7 +311,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     }
 
     const work = buildTurnResponse(ev.provider, session, { audio });
-    if (config.voice.tts === "gemini" && config.ai.geminiApiKey) {
+    if (config.voice.tts === "gemini" && hasGeminiKey()) {
       // Filler now, real answer on the redirect — hides model latency from the caller.
       s.pending = work;
       work.catch(() => {});

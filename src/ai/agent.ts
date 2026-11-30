@@ -1,6 +1,7 @@
 // The receptionist "brain": one conversation per call session, Gemini function calling over the booking tools.
 // Turn-based voice sends the caller's recorded audio straight in (the model listens and answers in one step);
 // the web console sends text. Realtime calls use the same tools through ./live.ts.
+import { hasGeminiKey } from "./keys";
 import { config } from "../config";
 import type { Property } from "../db";
 import { calls } from "../repo";
@@ -213,7 +214,7 @@ export async function summarizeCall(sessionId: string): Promise<string> {
   if (!lines.length) return "Caller hung up before speaking.";
   const convo = lines.map((l) => `${l.role === "guest" ? "Guest" : "Desk"}: ${l.text}`).join("\n");
   try {
-    if (!config.ai.geminiApiKey) throw new Error("no key");
+    if (!hasGeminiKey()) throw new Error("no key");
     return await quickText(
       `Summarise this lodge phone call for the owner in English, max 240 characters, as one SMS-ready line. Include what the guest wanted, outcome (booked / changed / cancelled / question answered / needs callback) and any follow-up the owner must do. If the guest did not speak English, say which language they used (e.g. "(in Kinyarwanda)").\n\n${convo}`,
     );

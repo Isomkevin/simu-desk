@@ -442,6 +442,52 @@ CREATE TABLE IF NOT EXISTS language_reviews (
   created_at TEXT NOT NULL,
   UNIQUE(token, reviewer, item_kind, item_key)
 );
+-- Spare AI keys the operator adds in the admin panel (on top of GEMINI_API_KEY / GEMINI_API_KEYS).
+CREATE TABLE IF NOT EXISTS ai_keys (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  secret TEXT NOT NULL,
+  priority INTEGER NOT NULL DEFAULT 0,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  daily_limit INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+-- What Simu Desk has learnt about each key: working, running low, used up (until when) or refused.
+CREATE TABLE IF NOT EXISTS key_health (
+  ref TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  property_id INTEGER,
+  state TEXT NOT NULL DEFAULT 'ok',
+  detail TEXT NOT NULL DEFAULT '',
+  until TEXT,
+  used_day TEXT NOT NULL DEFAULT '',
+  used_today INTEGER NOT NULL DEFAULT 0,
+  balance REAL,
+  balance_limit REAL,
+  balance_unit TEXT NOT NULL DEFAULT '',
+  last_ok_at TEXT,
+  last_error_at TEXT,
+  notified_at TEXT,
+  updated_at TEXT NOT NULL
+);
+-- Each time calls move off a used-up key: done automatically, or waiting for someone to approve it.
+CREATE TABLE IF NOT EXISTS key_switches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL,
+  property_id INTEGER,
+  from_ref TEXT NOT NULL,
+  from_label TEXT NOT NULL,
+  to_ref TEXT NOT NULL,
+  to_label TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS key_switches_open ON key_switches (scope, property_id, state);
 CREATE TABLE IF NOT EXISTS lodge_connections (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   property_id INTEGER NOT NULL,

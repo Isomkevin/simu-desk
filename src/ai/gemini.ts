@@ -1,6 +1,7 @@
 // Minimal Gemini REST client (no SDK, so the Docker image stays small).
 import { meterTextTokens } from "../governance";
 import { config } from "../config";
+import { classifyFailure, pickKeys, reportKeyFailure, reportKeyOk, serverGeminiKeys, type ServerKey } from "./keys";
 
 export interface GeminiPart {
   text?: string;
@@ -48,28 +49,54 @@ export const isModelUnavailable = (err: unknown) =>
   (err.status === 404 || /not found|not supported|is not available|deprecated|shut ?down|retired|unknown model/i.test(err.message));
 
 export async function generateContent(model: string, body: GenerateRequest, opts: { timeoutMs?: number; retries?: number } = {}) {
-  if (!config.ai.geminiApiKey) throw new GeminiError("GEMINI_API_KEY is not set.");
+  const all = serverGeminiKeys();
+  if (!all.length) throw new GeminiError("GEMINI_API_KEY is not set.");
+  const tried = new Set<string>();
+  let lastErr: unknown;
+  // Use the keys in order; when one is used up or refused, move to the next one the switching policy allows.
+  for (;;) {
+    const key = pickKeys("server", null, all).find((k) => !tried.has(k.ref));
+    if (!key) {
+      if (lastErr) throw lastErr;
+      throw new GeminiError("Every Gemini key is used up or waiting for approval to switch.", 429);
+    }
+    tried.add(key.ref);
+    try {
+      return await generateWithKey(key, model, body, opts);
+    } catch (err) {
+      lastErr = err;
+      if (!(err instanceof GeminiError)) throw err;
+      const kind = reportKeyFailure(key, err.message, err.status);
+      if (kind === "other") throw err;
+    }
+  }
+}
+
+async function generateWithKey(key: ServerKey, model: string, body: GenerateRequest, opts: { timeoutMs?: number; retries?: number }) {
   const retries = opts.retries ?? 1;
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(`${config.ai.apiBase}/models/${model}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": config.ai.geminiApiKey },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key.key },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
       });
       const json = (await res.json()) as GenerateResponse;
       if (!res.ok) {
         const msg = json.error?.message ?? `HTTP ${res.status}`;
+        // A daily quota or a refused key won't come back in a second: hand it to the caller to switch keys.
+        const kind = classifyFailure("gemini", msg, res.status).kind;
         // Retry only on overload / transient errors.
-        if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        if ((res.status === 429 || res.status >= 500) && attempt < retries && kind !== "exhausted" && kind !== "invalid") {
           lastErr = new GeminiError(msg, res.status);
           await Bun.sleep(400 * (attempt + 1));
           continue;
         }
         throw new GeminiError(msg, res.status);
       }
+      reportKeyOk(key, 1, key.dailyLimit);
       // Text requests are metered by tokens; speech (TTS) by characters, in tts.ts.
       const u = json.usageMetadata;
       if (u && !(body as any).generationConfig?.responseModalities?.includes("AUDIO"))

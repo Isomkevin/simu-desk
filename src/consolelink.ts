@@ -7,7 +7,9 @@
 // What is sent: version, health, and per lodge its name, spend by type, calls, bookings and budget status.
 // Never transcripts, guest names, phone numbers or recordings. If the console can't be reached the install
 // keeps its last policy and goes on answering calls.
+import { hasGeminiKey } from "./ai/keys";
 import { connections } from "./connections";
+import { keyHealth, keyUsable } from "./ai/keys";
 import { whatsappSipStatus } from "./voice/whatsapp/state";
 import { config } from "./config";
 import { db } from "./db";
@@ -93,10 +95,26 @@ export async function snapshot() {
       sipRegistered: !!sip?.registered,
       sipConfigured: !!config.sip.username,
       atConfigured: !!config.at.apiKey,
-      geminiConfigured: !!config.ai.geminiApiKey,
+      geminiConfigured: hasGeminiKey(),
       killSwitch: server.killSwitch(),
       whatsappListener: whatsappSipStatus().listening,
     },
+    // Keys and balances that are used up, refused or running low: labels and states only, never the keys.
+    keys: keyHealth
+      .all()
+      .filter((k) => k.state !== "ok" && (k.state === "low" || !keyUsable(k.ref)) && k.state !== "busy")
+      .map((k) => ({
+        label: k.label,
+        provider: k.provider,
+        state: k.state,
+        until: k.until,
+        lodge: k.property_id ? (properties.byId(k.property_id)?.name ?? null) : null,
+        balance: k.provider === "africastalking" && k.balance !== null ? `${k.balance_unit} ${Math.round(k.balance)}` : null,
+      })),
+    atBalance: (() => {
+      const at = keyHealth.get("at:account");
+      return at?.balance !== null && at?.balance !== undefined ? { amount: at.balance, currency: at.balance_unit, low: at.state !== "ok" } : null;
+    })(),
     lodges,
   };
 }

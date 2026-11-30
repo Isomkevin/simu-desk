@@ -54,6 +54,9 @@ interface Snapshot {
   uptimeSec: number;
   health: { sipRegistered: boolean; sipConfigured: boolean; atConfigured: boolean; geminiConfigured: boolean; killSwitch: boolean; whatsappListener?: boolean };
   lodges: LodgeSnap[];
+  /** Keys and balances used up, refused or running low (v0.5+). Labels and states only. */
+  keys?: { label: string; provider: string; state: string; until: string | null; lodge: string | null; balance: string | null }[];
+  atBalance?: { amount: number; currency: string; low: boolean } | null;
 }
 interface InstallRow {
   id: string;
@@ -126,6 +129,8 @@ function health(r: InstallRow, s: Snapshot | null): string {
   if (s.health.killSwitch) return badge("bad", "AI off");
   if (s.lodges.some((l) => l.overBudget)) return badge("warn", "Over budget");
   if (s.health.sipConfigured && !s.health.sipRegistered) return badge("warn", "SIP down");
+  if (s.keys?.some((k) => k.state === "exhausted" || k.state === "invalid")) return badge("bad", s.keys.some((k) => k.provider === "africastalking" && k.state === "exhausted") ? "AT credit empty" : "Key used up");
+  if (s.keys?.some((k) => k.state === "low")) return badge("warn", s.keys.some((k) => k.provider === "africastalking" && k.state === "low") ? "AT credit low" : "Key running low");
   // Optional connections only count against health once a lodge set one up and it broke.
   if (s.lodges.some((l) => Object.values(l.connections ?? {}).includes("error"))) return badge("warn", "A connection is failing");
   if (s.health.whatsappListener === false && s.lodges.some((l) => l.connections?.whatsapp === "ok")) return badge("warn", "WhatsApp not listening");
@@ -418,6 +423,20 @@ function connectionChips(l: LodgeSnap): string {
   return chips.length ? chips.join(" ") + calls : `<span class="muted">–</span>`;
 }
 
+const KEY_STATE: Record<string, string> = { exhausted: "used up", invalid: "refused", low: "running low" };
+/** Keys and balances this install reported as used up, refused or low. */
+function keysList(s: Snapshot | null): string {
+  const at = s?.atBalance ? `<p class="small" style="margin-top:10px">Africa's Talking credit: <b>${h(s.atBalance.currency)} ${Math.round(s.atBalance.amount).toLocaleString("en-KE")}</b>${s.atBalance.low ? ` ${badge("warn", "Low")}` : ""}</p>` : "";
+  const keys = s?.keys ?? [];
+  if (!keys.length) return at + (s && "keys" in s ? `<p class="muted small" style="margin-top:6px">Every AI key is working.</p>` : "");
+  return `${at}<p class="small" style="margin-top:10px;font-weight:600">Keys that need attention</p><ul class="plain small">${keys
+    .map(
+      (k) =>
+        `<li>${h(k.lodge ? `${k.lodge}: ` : "")}${h(k.label)}: <b>${KEY_STATE[k.state] ?? h(k.state)}</b>${k.until && k.state === "exhausted" ? ` until ${h(new Date(k.until).toISOString().slice(0, 16).replace("T", " "))} UTC` : ""}${k.balance ? ` (${h(k.balance)})` : ""}</li>`,
+    )
+    .join("")}</ul><p class="muted small">Details and spare keys: the install's admin panel → Keys and balances.</p>`;
+}
+
 consoleApp.get("/installs/:id", (c) => {
   const r = install(c.req.param("id"));
   if (!r) return go(c, "/", { err: "No such install." });
@@ -452,7 +471,7 @@ consoleApp.get("/installs/:id", (c) => {
   const body = `<div class="ph"><div><h1>${h(r.name || r.id)}</h1><p class="ph-sub"><a href="/">All installs</a> · ${r.base_url ? `<a href="${h(r.base_url)}/admin" target="_blank" rel="noopener">Open its admin panel</a> · ` : ""}<code>${h(r.id)}</code></p></div><div>${health(r, s)}</div></div>${flash(c)}
 <div class="grid g-main">
 <section class="panel"><header class="panel-h"><div><h2>Spend this month</h2><p class="panel-sub">Month to date, by day</p></div></header><div class="panel-b"><div class="spark" style="display:flex;align-items:flex-end;gap:2px;height:80px">${days.map((d) => `<i style="flex:1;background:var(--forest);opacity:.8;border-radius:2px 2px 0 0;height:${Math.max(3, Math.round((d.month_kes / max) * 100))}%" title="${d.day}: ${kes(d.month_kes)}"></i>`).join("")}</div><p class="muted small">Last report ${ago(r.last_seen)}.</p></div></section>
-<section class="panel"><header class="panel-h"><div><h2>Health</h2></div></header><div class="panel-b">${healthList}</div></section>
+<section class="panel"><header class="panel-h"><div><h2>Health</h2></div></header><div class="panel-b">${healthList}${keysList(s)}</div></section>
 </div>
 <section class="panel" style="margin-top:16px"><header class="panel-h"><div><h2>Lodges</h2></div></header><div class="panel-flush">${lodgeRows}</div></section>
 <section class="panel" style="margin-top:16px"><header class="panel-h"><div><h2>Policy for this install</h2><p class="panel-sub">Sent with its next report (within 5 minutes). Empty fields use the global settings.</p></div></header><div class="panel-b">

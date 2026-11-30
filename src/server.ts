@@ -1,3 +1,6 @@
+import { loadServerKeys } from "./ai/keys";
+import { startBalanceChecks } from "./ai/balances";
+import { hasGeminiKey } from "./ai/keys";
 import { startConsoleLink } from "./consolelink";
 import { app } from "./app";
 import { config } from "./config";
@@ -46,6 +49,9 @@ startConsoleLink();
 startCalendarSync();
 prewarmVoice().catch(() => {});
 startWhatsappSipWhenReady();
+// AI keys added in the admin panel, and the balances we can read (Africa's Talking credit, ElevenLabs characters).
+await loadServerKeys();
+startBalanceChecks();
 const watched = resumeDepositWatch();
 if (watched) log.info(`Watching ${watched} mobile-money deposit request(s) left pending before the restart`);
 startSipPhone().then((ua) => {
@@ -55,5 +61,5 @@ startSipPhone().then((ua) => {
 log.info(`Simu Desk listening on :${server.port} — dashboard ${config.publicBaseUrl}/dashboard (user "owner")`);
 if (config.adminPassword && config.adminPassword === config.dashboardPassword)
   log.warn("ADMIN_PASSWORD is the same as DASHBOARD_PASSWORD: lodge owners could open the admin panel. Use a different one.");
-if (!config.ai.geminiApiKey) log.warn("GEMINI_API_KEY is not set — call summaries and the turn-by-turn voice flow need it; realtime calls use the voice brains under Connections.");
+if (!hasGeminiKey()) log.warn("GEMINI_API_KEY is not set — call summaries and the turn-by-turn voice flow need it; realtime calls use the voice brains under Connections.");
 if (!config.at.apiKey) log.warn("AT_API_KEY is not set — SMS will be logged but not sent.");

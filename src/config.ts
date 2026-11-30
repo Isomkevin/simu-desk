@@ -52,6 +52,13 @@ export const config = {
 
   ai: {
     geminiApiKey: env("GEMINI_API_KEY"),
+    /** More Gemini keys, comma-separated, used in order when one runs out (also addable in the admin panel). */
+    geminiApiKeys: env("GEMINI_API_KEYS")
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean),
+    /** Requests a day each env Gemini key is allowed (0 = unknown). Only used to warn "running low". */
+    geminiDailyLimit: Number(env("GEMINI_DAILY_LIMIT", "0")) || 0,
     /** REST base URL (override only for testing). */
     apiBase: env("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta"),
     /** Model that listens to the caller's recorded turn and decides what to say / which tool to call. */
