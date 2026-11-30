@@ -32,8 +32,11 @@ main{padding:var(--s6) clamp(16px,4vw,48px) 96px;max-width:1320px;outline:none}
 /* Sidebar */
 .app{transition:grid-template-columns .32s var(--ease)}
 .side{position:sticky;top:0;height:100vh;z-index:25;border-right:1px solid var(--line);background:linear-gradient(180deg,#F8FBF9 0%,var(--paper) 60%)}
-.side-in{height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:20px 14px 14px;display:flex;flex-direction:column;gap:16px;scrollbar-width:none}
-.side-in::-webkit-scrollbar{display:none}
+.side-in{height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:20px 14px 14px;display:flex;flex-direction:column;gap:16px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.side-in::-webkit-scrollbar{width:6px}
+.side-in::-webkit-scrollbar-track{background:transparent}
+.side-in::-webkit-scrollbar-thumb{background:var(--line2);border-radius:999px;border:1px solid transparent;background-clip:padding-box}
+.side-in::-webkit-scrollbar-thumb:hover{background:var(--ink3);background-clip:padding-box}
 .side-in>*{flex-shrink:0}
 .brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font-family:var(--display);font-weight:680;font-size:18px;letter-spacing:-.01em;padding:0 9px;white-space:nowrap}
 .brand svg{border-radius:9px;flex:none;box-shadow:0 2px 8px -2px rgba(14,90,67,.45);transition:transform .3s var(--ease)}
@@ -66,6 +69,8 @@ main{padding:var(--s6) clamp(16px,4vw,48px) 96px;max-width:1320px;outline:none}
 .side-tip kbd{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25);color:#E6F2EC}
 @media (min-width:901px){
  html.side-min{--side:76px}
+ html.side-min .side-in{scrollbar-width:none}
+ html.side-min .side-in::-webkit-scrollbar{display:none}
  html.side-min .side-toggle .i{transform:rotate(180deg)}
  html.side-min .brand span,html.side-min .nav-a span,html.side-min .status>span:last-child,html.side-min .lodge-name,html.side-min .side-foot{opacity:0;pointer-events:none}
  html.side-min .lodge-switch{opacity:0;visibility:hidden;transition:opacity .15s,visibility 0s linear .3s}
