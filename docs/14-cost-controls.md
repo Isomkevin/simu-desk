@@ -42,6 +42,10 @@ the install). It must be different from `DASHBOARD_PASSWORD`, which lodge owners
 - **Overview**: total spend this month (and against the server budget), calls, average cost per call, AI
   cost per booking, a row per lodge with its budget status, where the money goes, recent budget alerts and
   the kill switch.
+
+![Admin overview: spend this month, each lodge, and the kill switch](ScreenShots/admin-overview.png)
+
+*The admin overview. Open a lodge's name for its guardrails.*
 - **A lodge**: its spend by day and by cost type, its guardrails (form below), and its most expensive calls.
 - **Usage log**: every metered cost with filters, marked *billed* when the provider reported the amount;
   **Download CSV** for your accounts.
@@ -71,6 +75,10 @@ Plain words only, no rates or settings they can't act on:
   phone, take a message, keep going as normal).
 - **Blocked numbers**: add and unblock.
 - **Built-in limits**: the call length, silent-line and repeat-caller rules, explained in a sentence each.
+
+![Usage page: allowance, where the money went, and what happens when it runs out](ScreenShots/owner-usage.png)
+
+*What a lodge owner sees. They can change what happens when the allowance runs out, and block a number. They cannot raise the allowance.*
 
 Built in for every call:
 

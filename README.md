@@ -80,11 +80,13 @@ Built for a lodge owner on a phone as much as on a laptop: a sidebar on desktop,
 | **Today** | What needs the owner (unconfirmed holds, failed deposits, double bookings, sync errors, missed guests, follow-ups), tonight's rooms as a key board, guests arriving and leaving, latest calls, ring-backs |
 | **Bookings** | Search and filter every stay; booking detail with stay, payment, the call it came from and every SMS; add a walk-in booking, change dates or room (re-priced), text the guest, cancel |
 | **Calendar** | Two weeks of free rooms per room type; pick a night for arrivals, departures and who's in; close or reopen rooms; book a night |
-| **Calls** | Every call with its outcome (booked, needs you, answered, hung up early, ring-back) and language; the conversation as a chat with the AI's actions in plain words |
+| **Calls** | Every call with its outcome (booked, needs you, answered, hung up early, ring-back) and language; the conversation as a chat with the AI's actions in plain words. **Receptionist calls** lists the calls you asked the AI to make, with Change, Call now and Cancel |
 | **Messages** | Every SMS to guests and to the owner, with delivery status |
 | **Receptionist** | On/off, numbers, the exact greetings callers hear, what it does and when it hands over, voice mode, missed-call forwarding codes |
+| **Languages** | Which languages the receptionist answers in, which one greets first, the keypad language menu, the lodge's own greetings, names and pronunciation, and the country (currency and how deposits are collected) |
 | **What it knows** | Lodge facts and FAQ answers, a completeness check, and the exact briefing the AI reads before each call |
 | **Try it out** | Chat with the same AI as a guest would, with ready-made scenarios in English and Swahili |
+| **Usage** | This month's allowance in plain words, where the money went, what happens when it runs out, and numbers to block. Raising the allowance is on the operator admin panel (`/admin`), not here |
 | **Rooms & rates** | Room types, rates, capacity, how many of each, the deposit rule |
 | **Connections** | Booking.com / Airbnb calendar sync per room type, and the status of Africa's Talking, Gemini, M-Pesa, realtime voice and SautiKit |
 | **Settings** / **Go-live checklist** | Lodge details, provider links, more lodges; a step-by-step checklist from first setup to live calls |

@@ -112,7 +112,7 @@ No `✅ registered` line? Go to [Troubleshooting → SIP](08-troubleshooting.md#
 
 ## 3.5 Point Africa's Talking at Simu Desk
 
-1. Open **<http://localhost:3000/dashboard>**. Log in with user `owner` and your `DASHBOARD_PASSWORD`.
+1. Open **<http://localhost:3000/dashboard>**. Log in with user `owner` and your `DASHBOARD_PASSWORD`. On the public HTTPS address you can install the dashboard like an app: **Settings → Install the app** on Android, Chrome or Edge, or Safari → Share → **Add to Home Screen** on iPhone. It opens full screen. Bookings, calls and guest details are never stored for offline use.
 2. Open **Go-live checklist** (in the sidebar). It shows ✅ for each essential that is in place: public address, Africa's Talking key, Gemini and the realtime AI voice. The exact URLs to paste, with your webhook secret already included, are under **Settings → Links for your phone provider**.
 3. **Voice callback**: in the AT dashboard (live app `lesom_AT`), go to **Voice → Phone numbers**, find your number, then open **Actions → … → Callback URL**. Paste the **Voice callback URL** (`https://…/voice/africastalking?key=…`) and save.
 4. **Events URL** (optional, same place): paste the **Voice events URL**.
@@ -121,11 +121,12 @@ No `✅ registered` line? Go to [Troubleshooting → SIP](08-troubleshooting.md#
 
 ## 3.6 Make the lodge yours (optional, good for the pitch)
 
-Four dashboard pages control everything the AI knows and does:
+These dashboard pages control everything the AI knows and does:
 - **Settings → Lodge details**: name, location, the Simu Desk number and the owner phone (which gets SMS, USSD access and transfers). **Settings → Links for your phone provider** has the URLs to paste into Africa's Talking, each with a Copy button.
 - **Rooms & rates**: room types with name, description, sleeps, price per night and how many rooms, plus the deposit %.
 - **What it knows**: description, directions, check-in times and the answers to common guest questions (breakfast, parking, pets, activities…). The AI only answers from these, and the page shows how complete they are and the exact briefing the AI reads.
 - **Receptionist**: on/off, numbers, the greetings callers hear, and **Missed calls** (forwarding settings and codes, see [guide 5](05-first-calls.md#56-missed-calls-ai-picks-up-and-rings-back)).
+- **Languages**: which languages the receptionist answers in, which one greets first, and the country. Kenya starts on Swahili and English. See [guide 16](16-languages.md).
 
 ✅ **Done when:** the **Go-live checklist** shows every essential step ticked (the "Point your number at Simu Desk" step ticks after the first real call).
 

@@ -50,7 +50,7 @@ test("lang-eval: synthetic + tasks for Kinyarwanda against a fake Gemini", async
     },
   });
   const dbPath = join(dir, "simu.sqlite");
-  const proc = Bun.spawn(["bun", "scripts/lang-eval.ts", "rw", "--modes=synthetic,tasks"], {
+  const proc = Bun.spawn([process.execPath, "scripts/lang-eval.ts", "rw", "--modes=synthetic,tasks"], {
     env: { ...process.env, NODE_ENV: "production", GEMINI_API_KEY: "test", GEMINI_API_BASE: `http://localhost:${fake.port}`, DATABASE_PATH: dbPath, TRANSLATE_API_KEY: "", STT_URL_RW: "" },
     stdout: "pipe",
     stderr: "pipe",

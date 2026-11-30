@@ -66,6 +66,8 @@ It appears in the console within a minute.
 *Not reporting* after 15 minutes of silence), version, lodges, spend this month, calls, bookings, cost per
 booking and last report. The totals at the top cover all installs.
 
+![Operator console: every install, with spend, calls and status](ScreenShots/overview.png)
+
 **An install**: spend by day, health, every lodge's numbers, and its **policy**:
 
 - switch the AI off on this install,
@@ -76,6 +78,10 @@ Empty fields use the global settings. The install picks up changes with its next
 **Open its admin panel** goes to that install's `/admin`, which still asks for that install's admin password.
 **Revoke** stops an install reporting or receiving policy; it keeps its last settings and keeps answering
 calls. A revoked install can be deleted.
+
+![One install: health, lodge spend, and the policy sent back](ScreenShots/install.png)
+
+*Policy fields left empty keep that install's own settings. Save policy, and the install applies it on its next report.*
 
 **Settings**: the kill switch for every install, default limits, your real rates (sent to every install), and
 the enrol key.

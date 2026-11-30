@@ -79,7 +79,7 @@ To turn forwarding off after the hackathon, dial **`##002#`** on the owner phone
 1. From the guest phone, call the AT number and **hang up as soon as it answers**, without speaking.
 2. About 45 s later (`CALLBACK_DELAY_SECONDS`) the guest phone rings from the lodge number: *"…returning your call — sorry we missed you."*
 3. If the guest doesn't answer the ring-back, they get an SMS: *"sorry we missed your call! Call us back…"*
-4. Dashboard → **Missed calls & ring-backs** shows each one and the "recovered" count.
+4. Dashboard → **Today → Missed calls** lists each one. Answered ring-backs add to the **recovered** count.
 
 **C. Let the receptionist call**
 
@@ -89,6 +89,10 @@ details, something else), add a note if you like ("The Garden Cottage is free th
 check-out"), and choose now, in 30 minutes or tomorrow morning. The receptionist calls from your Simu Desk
 number, says who it is and checks it's a good time, then does the job with the guest's last call and booking in
 mind. It never offers prices or extras beyond your normal rates and your note.
+
+![Have the receptionist call: purpose, a note, and when](ScreenShots/agent-sheet.png)
+
+*Scheduling a receptionist call from a guest's call. The same sheet is on bookings and on Today.*
 
 - Only between 8 am and 8 pm (`CALL_HOURS`); a later request waits for the morning.
 - No answer: one more try 15 minutes later, then an SMS to the guest and a note to you.

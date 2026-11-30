@@ -53,6 +53,6 @@ cd C:\Users\Administrator\Desktop\project_N_Ideas\Simu_Desk
 bun install
 ```
 
-✅ **Done when:** `bun install` finishes with no errors, and `bun test` prints `24 pass, 0 fail`.
+✅ **Done when:** `bun install` finishes with no errors, and `bun test` prints `142 pass, 1 skip, 0 fail`. The skipped test is the self-hosted voice brain, which runs only when Python is installed. With Python and its packages, that line is `143 pass, 0 fail`.
 
 Next: [2. Accounts and keys →](02-accounts-and-keys.md)

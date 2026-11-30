@@ -80,7 +80,7 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 - Voice events (optional): `{PUBLIC_BASE_URL}/voice-events?key={WEBHOOK_SECRET}`
 - USSD callback: `{PUBLIC_BASE_URL}/ussd?key={WEBHOOK_SECRET}`
 - M-Pesa STK callback: `{PUBLIC_BASE_URL}/payments/mpesa/callback` (set automatically)
-- Calendar export for Booking.com/Airbnb: `{PUBLIC_BASE_URL}/calendar/{token}/{room}.ics` (private links on the dashboard **Integrations** page)
+- Calendar export for Booking.com/Airbnb: `{PUBLIC_BASE_URL}/calendar/{token}/{room}.ics` (private links on the dashboard **Connections** page)
 
 ## Pricing plans
 

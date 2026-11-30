@@ -10,8 +10,12 @@
 | `bun test` | Unit and integration tests |
 | `bun run e2e` | Full-system end-to-end run, no credentials needed |
 | `bun run brain-test` | Ring every voice brain with the same simulated booking calls and compare them ([guide 13](13-voice-brains.md)) |
+| `bun run lang-eval` | Score a language on synthetic calls and tasks ([guide 16](16-languages.md)) |
 | `bun run doctor` | Check your real setup (Gemini, AT, public URL, SIP, STUN, M-Pesa) |
 | `bun run doctor --call +2547…` | Also have AT ring that phone from your AT number |
+| `bun run showcase` | Live demo on a fresh database, with stand-ins for AT, the guest's phone and Gemini |
+| `bun run showcase --tunnel` | The same demo, plus a public HTTPS address |
+| `bun run tunnel` | Public HTTPS address for this laptop (cloudflared, ngrok, or a named Cloudflare tunnel) |
 | `bun run seed` | Create the demo lodge (only if it doesn't exist yet) |
 | `bun run typecheck` | TypeScript check |
 | `docker build -t simu-desk .` | Build the Marketplace image |
@@ -123,13 +127,13 @@
 
 Per-lodge settings live in the dashboard (**Receptionist → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
 
-**Integrations (calendar sync)**
+**Connections (calendar sync)**
 
 | Variable | Default | Description |
 |---|---|---|
 | `CALENDAR_SYNC_MINUTES` | `10` | Minutes between downloads of imported calendars (Booking.com, Airbnb…). `0` = only on **Sync** |
 
-Calendar links per room type are managed in the dashboard (**Integrations**).
+Calendar links per room type are managed in the dashboard (**Connections**).
 
 **M-Pesa**
 
@@ -168,9 +172,12 @@ Calendar links per room type are managed in the dashboard (**Integrations**).
 | GET | `/media/:id.wav` | Generated speech for `<Play>` |
 | GET | `/calendar/:token/:roomTypeId.ics` | Booking.com / Airbnb read a room type's sold-out nights (private link) |
 | WS | `/realtime/:provider` | Media streams (SautiKit Stream, FreeSWITCH) |
-| GET | `/dashboard` (Today), `/dashboard/bookings[/:id]`, `/dashboard/calendar`, `/dashboard/calls[/:id]`, `/dashboard/messages`, `/dashboard/receptionist`, `/dashboard/knowledge`, `/dashboard/console`, `/dashboard/rooms`, `/dashboard/integrations`, `/dashboard/settings`, `/dashboard/setup` | Owner (password) |
-| POST | `/dashboard/bookings`, `/dashboard/bookings/:id/{confirm,cancel,change,sms}`, `/dashboard/block`, `/dashboard/ai`, `/dashboard/settings/*`, `/dashboard/integrations/*` | Owner actions (password) |
+| GET | `/dashboard` (Today), `/dashboard/bookings[/:id]`, `/dashboard/calendar`, `/dashboard/calls[/:id]`, `/dashboard/calls?scope=outgoing` (Receptionist calls), `/dashboard/calls?scope=tests`, `/dashboard/messages`, `/dashboard/receptionist`, `/dashboard/languages`, `/dashboard/knowledge`, `/dashboard/console`, `/dashboard/spend` (Usage), `/dashboard/rooms`, `/dashboard/integrations`, `/dashboard/settings`, `/dashboard/setup` | Owner (password). `/dashboard/receptionist-calls` redirects to the Receptionist calls tab |
+| POST | `/dashboard/bookings`, `/dashboard/bookings/:id/{confirm,cancel,change,sms}`, `/dashboard/block`, `/dashboard/ai`, `/dashboard/settings/*`, `/dashboard/integrations/*`, `/dashboard/spend/when-full`, `/dashboard/agent-call`, `/dashboard/receptionist-calls/:id` | Owner actions (password) |
+| GET | `/admin`, `/admin/lodges/:id`, `/admin/usage`, `/admin/settings`, `/admin/languages` | Operator admin panel (user `admin`, `ADMIN_PASSWORD`). Off until that password is set |
+| GET/POST | `/review/:token` | Native-speaker review of a language's phrases and voice. No password; the link is the secret |
 | POST | `/api/console` | Try it out chat (password) |
+| GET | `/manifest.webmanifest`, `/sw.js`, `/offline` | Installable dashboard. The service worker caches the app shell only |
 | GET | `/assets/bricolage.woff2` | Dashboard font (Bricolage Grotesque, SIL Open Font License) |
 
 ## How a call flows
@@ -198,24 +205,34 @@ src/config.ts          all settings
 src/db.ts, repo.ts     SQLite schema + migrations, data access
 src/booking.ts         availability, holds, confirm/change/cancel, owner closures
 src/flows.ts           confirmation → STK push → SMS; payment results; owner summaries
-src/callbacks.ts       missed calls: forwarding codes, ring-back scheduling and placing
+src/callbacks.ts       missed-call ring-backs, and receptionist calls the owner asks for
+src/lang/              language manager, detector, routing, phrase packs, evaluation corpus
+src/governance.ts      cost metering, budgets, call admission, in-call limits
+src/consolelink.ts     reports totals to the operator console and applies its policy
 src/integrations/      calendar sync: iCal import from Booking.com/Airbnb/Google, export per room type
 src/ai/                Gemini client with model fallback, prompt, booking tools, agent loop, TTS
 src/voice/callflow.ts  turn-based AT call flow
-src/voice/live.ts      Gemini Live conversation behind an audio-sink interface
+src/voice/live.ts      realtime call session behind an audio-sink interface, with failover between brains
+src/voice/engines/     one adapter per voice brain: Gemini Live, OpenAI Realtime, ElevenLabs Agents
+src/voice/brains.ts    which brains a lodge uses, in order, with encrypted keys
+src/voice/handoff/     Vapi SIP hand-off, and the Tool API for other platforms
 src/voice/sip/         built-in SIP phone: messages, digest auth, SDP, RTP/G.711/DTMF/STUN, user agent
 src/voice/realtime.ts  WebSocket media streams → live.ts
 src/voice/xml.ts       AT voice XML builder
 src/channels/          SMS (AT), owner USSD menu
 src/payments/mpesa.ts  Daraja STK Push
-src/web/               dashboard + test console, logo
+src/web/               owner dashboard, Usage page, admin panel, PWA
+console/               operator console (separate app)
+deploy/voice-local/    self-hosted voice brain
 scripts/e2e.ts         full-system end-to-end run
 scripts/doctor.ts      real-credentials checker
+scripts/showcase.ts    live demo with stand-ins
 tests/                 bun tests
 marketplace/           listing copy, logo
+site/                  public marketing site
 .github/workflows/     CI: test → build → push to the AT registry
 ```
 
 ## Data model (SQLite)
 
-`properties` (lodges: number, owner, policies, forwarding/ring-back settings) · `room_types` · `inventory_blocks` (owner closures per night) · `bookings` (held/confirmed/cancelled/expired, deposit and M-Pesa status) · `faqs` · `calls` (transcript, summary, mode, origin) · `callbacks` (missed-call ring-backs) · `calendar_feeds` (imported calendar links per room type, last sync status) · `calendar_blocks` (nights taken on other channels) · `messages` (every SMS sent).
+`properties` (lodges: number, owner, policies, forwarding/ring-back settings, budgets and call limits) · `room_types` · `inventory_blocks` (owner closures per night) · `bookings` (held/confirmed/cancelled/expired, deposit and M-Pesa status) · `faqs` · `calls` (transcript, summary, mode, origin, which brain answered) · `callbacks` (`kind` `auto` for missed-call ring-backs, `agent` for receptionist calls the owner asks for, with purpose and note) · `calendar_feeds` (imported calendar links per room type, last sync status) · `calendar_blocks` (nights taken on other channels) · `voice_connections` and `brain_runs` (per-lodge voice brains and comparison scores) · `usage_events` (metered costs) · `server_settings` · `budget_alerts` · `messages` (every SMS sent).

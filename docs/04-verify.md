@@ -8,7 +8,13 @@ Three commands, from the fastest to the most real. Run them in a **third** Power
 bun test
 ```
 
-Expected: `24 pass, 0 fail`. These cover the booking engine, a full AT call, USSD, missed calls and ring-backs, the realtime WebSocket bridge, and the SIP phone against a fake AT SIP server.
+Expected without Python: `142 pass, 1 skip, 0 fail`. The skip is the self-hosted voice brain. With Python and its packages, expect `143 pass, 0 fail`. These cover the booking engine, a full AT call, USSD, missed calls and ring-backs, receptionist calls, languages, the realtime WebSocket bridge, the SIP phone against a fake AT SIP server, every voice brain, Vapi hand-off, cost controls, the admin panel, the operator console, the installable dashboard and the public site.
+
+If many voice tests fail with `forbidden`, Bun loaded `WEBHOOK_SECRET` from `.env` and those tests called the routes without it. Run the suite without your `.env`:
+
+```powershell
+bun --no-env-file test
+```
 
 ## 4.2 `bun run e2e`: the whole system, no credentials needed (60 s)
 
@@ -21,7 +27,7 @@ This starts the **real server process** on a spare port and plays the part of AT
 It covers:
 - **Turn-based call:** greeting, booking, press 1, M-Pesa, SMS, hang-up, owner summary
 - **Missed calls:** forwarded pickup, ring-back answered and unanswered
-- **Owner tools:** USSD and every dashboard page
+- **Owner tools:** USSD and the main dashboard pages
 - **Realtime call over SIP:** registration, INVITE, audio both ways, a booking lookup, hang-up, ring-back over SIP
 - **Model fallback:** the default Gemini voice and Live models are "retired" on purpose, so it checks that the backups take over
 

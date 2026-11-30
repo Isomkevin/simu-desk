@@ -55,7 +55,7 @@ If the phone network or venue Wi-Fi lets you down, run the showcase instead: dou
 
 **2:10 Missed calls (35 s)**
 - Call the **owner's own number** and don't answer → after 20 s the AI picks up: *"Wanjiku can't pick up right now, I'm the assistant…"*
-- *"And if a guest hangs up, Simu Desk rings them back."* Point at **Missed calls & ring-backs: recovered**.
+- *"And if a guest hangs up, Simu Desk rings them back."* Point at **Today → Missed calls** and the **recovered** badge.
 
 **2:45 Close (15 s)**
 > "Voice, SMS and USSD on Africa's Talking, M-Pesa deposits, Swahili and English, published on the AT Marketplace. Any lodge can deploy it today. One recovered booking a month pays for it."

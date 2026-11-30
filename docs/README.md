@@ -1,6 +1,6 @@
 # Simu Desk documentation
 
-Simu Desk is an AI phone desk for small lodges and guesthouses, built on Africa's Talking (AT). A guest calls the lodge and talks to the AI in Swahili or English. The AI books a room and collects an M-Pesa deposit, and the owner gets the details by SMS. If the owner misses a call on their own phone, Simu Desk picks it up.
+Simu Desk is an AI phone desk for small lodges and guesthouses, built on Africa's Talking (AT). A guest calls the lodge and talks to the AI in their own language: Swahili and English in Kenya, and English, French and (being tested) Kinyarwanda in Rwanda. The AI books a room and collects a deposit, and the owner gets the details by SMS. If the owner misses a call on their own phone, Simu Desk picks it up.
 
 These guides take you from "the code is on my laptop" to **a published AT Marketplace plugin and a production server**. Guides 1–9 are the original hackathon path; 10–12 put Simu Desk on your own server (any VPS, AWS or Azure). Every step says what you should see when it worked. Before submitting, go through [`marketplace/CHECKLIST.md`](../marketplace/CHECKLIST.md).
 
@@ -19,7 +19,7 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 11 | [Deploy on AWS](11-deploy-aws.md) | Launch Stack button or one CLI command (CloudFormation) | 7 min |
 | 12 | [Deploy on Azure](12-deploy-azure.md) | Deploy to Azure button or one CLI command (ARM) | 7 min |
 | 13 | [Voice brains](13-voice-brains.md) | Gemini, OpenAI, ElevenLabs, Vapi or self-hosted; backups, Talk to it, comparison | 10 min |
-| 14 | [Cost controls](14-cost-controls.md) | Budgets, per-call and per-caller limits, alerts, kill switch, the Spend page | 6 min |
+| 14 | [Cost controls](14-cost-controls.md) | Budgets, per-call and per-caller limits, alerts, kill switch, the Usage page | 6 min |
 | 15 | [Operator console](15-operator-console.md) | One sign-in for every install: health, spend, policy, kill switch | 8 min |
 | 16 | [Languages](16-languages.md) | Kinyarwanda, French, Swahili, English: routing, statuses, evaluation, native review, adding a language | 15 min |
 
@@ -46,7 +46,7 @@ Tick these off in order. The **bold** items block the next ones.
 
 ## What's already done for you
 
-- All features are built and tested: 32 unit/integration tests and 52 end-to-end checks against the real server process.
+- All features are built and tested: 143 unit and integration tests, and 52 end-to-end checks against the real server process.
 - **Dashboard phone:** the owner can call any guest back from the browser, from the lodge's own number (Africa's Talking WebRTC).
 - **Production deploys:** one command on any Ubuntu server, a Launch Stack template for AWS, and a Deploy to Azure template, all with automatic HTTPS, backups and updates.
 - **Realtime AI voice** runs over AT SIP with a SIP phone built into the app, so you don't need FreeSWITCH. If SIP isn't working, calls automatically switch to the turn-based mode.
@@ -56,5 +56,12 @@ Tick these off in order. The **bold** items block the next ones.
 - **Payments and SMS:** M-Pesa deposits (demo mode or Daraja) and SMS through AT.
 - **Gemini models** have automatic fallbacks, in case a model is retired.
 - **Marketplace pieces:** the Docker image, the GitHub Actions pipeline to the AT registry, the listing text, the logo and the pricing plans.
+- **Voice brains:** Gemini Live, OpenAI Realtime, ElevenLabs, a self-hosted brain, or Vapi, chosen per lodge, with a backup if the first can't answer ([guide 13](13-voice-brains.md)).
+- **The receptionist can call:** next to Call back, the owner can have the AI ring the guest from the lodge number. Those calls live on **Calls → Receptionist calls** ([guide 5](05-first-calls.md#56-missed-calls-ai-picks-up-and-rings-back)).
+- **Cost controls:** an operator admin panel (`/admin`) and a plain **Usage** page for each lodge owner ([guide 14](14-cost-controls.md)).
+- **Operator console:** one sign-in for every install, with health, spend and a kill switch ([guide 15](15-operator-console.md)).
+- **Installable dashboard:** the owner dashboard installs on a phone or computer and opens full screen. Bookings and calls are never cached offline.
+- **Marketing site:** the public pages in `site/` deploy on their own (Vercel). An installed copy of Simu Desk only serves the dashboard.
+- **Languages:** each lodge chooses its country and languages. The receptionist follows the caller, and texts go out in the language they booked in ([guide 16](16-languages.md)).
 
 The only things left need your accounts: keys, the AT dashboard settings, and the Marketplace form.

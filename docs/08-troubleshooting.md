@@ -60,7 +60,7 @@ New-NetFirewallRule -DisplayName "Simu Desk (Bun) UDP" -Direction Inbound -Progr
 |---|---|
 | Forwarding code shows an error on the phone | Try the international (`+254…`) and local (`07…`/`01…`) forms of the AT number; some networks only accept one. Or ask the network to set "call forwarding on no reply". |
 | Forwarded call rings forever | `**61*` sets *no reply* only; also dial `**67*` (busy) and `**62*` (off) |
-| No ring-back after a silent call | Ring-backs are skipped if the caller spoke, if they already got one in the last 2 h, for the owner's number, or if *Ring back guests* is unticked. Check **Missed calls & ring-backs**. |
+| No ring-back after a silent call | Ring-backs are skipped if the caller spoke, if they already got one in the last 2 h, for the owner's number, or if *Ring back guests* is unticked. Check **Today → Missed calls**. |
 | Ring-back says "failed · SMS sent" | AT voice API refused the call (balance, number format). Check the log line `callback to … failed: …` |
 | Turn forwarding off | Dial `##002#` on the owner phone |
 

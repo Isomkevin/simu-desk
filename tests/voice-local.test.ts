@@ -4,8 +4,13 @@
 import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
 
-const py = Bun.spawnSync(["python3", "-c", "import websockets, httpx"], { stderr: "ignore" });
-const available = py.exitCode === 0;
+let available = false;
+try {
+  const py = Bun.spawnSync(["python3", "-c", "import websockets, httpx"], { stderr: "ignore" });
+  available = py.exitCode === 0;
+} catch {
+  available = false;
+}
 
 const llmCalls: any[] = [];
 const stub = Bun.serve({
