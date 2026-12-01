@@ -35,11 +35,17 @@ describe("pricing matches the Marketplace listing", () => {
     expect(index).toContain('"price": "6900"');
     expect(index).toContain('"price": "12500"');
     expect(index).toContain('"price": "22000"');
-    for (const both of ["KES 15", "KES 9,900", "KES 6,500", "KES 8,500"]) {
+    expect(listing).toContain("| **Self-run** | KES | 3,900 |");
+    expect(listing).toContain("| **Self-run Pro** | KES | 7,900 |");
+    expect(index).toContain('"price": "3900"');
+    expect(index).toContain('"price": "7900"');
+    expect(index).toContain("KES 3,900");
+    expect(index).toContain("KES 7,900");
+    for (const both of ["KES 15", "KES 9,900", "KES 6,500", "KES 8,500", "KES 2,500", "KES 4,900"]) {
       expect(listing).toContain(both);
       expect(index).toContain(both);
     }
-    for (const gone of ["Lodge Plus", "Pay as you go", "KES 2,500", "KES 4,500"]) {
+    for (const gone of ["Lodge Plus", "Pay as you go", "KES 4,500"]) {
       expect(listing).not.toContain(gone);
       expect(index).not.toContain(gone);
     }
@@ -47,7 +53,7 @@ describe("pricing matches the Marketplace listing", () => {
 
   test("each plan button preselects a plan that the contact form offers", () => {
     const plans = [...index.matchAll(/href="\?plan=([a-z-]+)#contact"/g)].map((m) => m[1]);
-    expect(plans.length).toBe(3);
+    expect(plans.length).toBe(5);
     for (const plan of plans) expect(index).toContain(`<option value="${plan}"`);
   });
 });

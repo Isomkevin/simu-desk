@@ -84,7 +84,7 @@ Copy from `marketplace/LISTING.md`.
 | **Environment variables** | See the table below |
 | **AT products** | Voice, Bulk SMS, USSD |
 | **Industry** | **Other** (Hospitality & Tourism isn't in AT's list) |
-| **Pricing plans** | From `LISTING.md`: **Msingi** KES 6,900 / monthly, **Lodge** KES 12,500 / monthly (most popular), **Lodge Pro** KES 22,000 / monthly. Copy each plan's description from the table. If the form allows only one plan, enter **Lodge**. |
+| **Pricing plans** | Marketplace customers run Simu Desk on their own Africa's Talking account, so enter the **Self-run** plans from `LISTING.md`: **Self-run** KES 3,900 / monthly and **Self-run Pro** KES 7,900 / monthly, with each description from the table. If the form allows only one plan, enter **Self-run**. The Managed plans (KES 6,900 / 12,500 / 22,000) are sold directly by LESOM, not through the Marketplace. |
 | **Legal** | Accept the Terms of Service and Privacy Policy |
 
 Environment variables to declare (customers fill them in at deploy time):

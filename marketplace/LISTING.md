@@ -84,12 +84,25 @@ Copy these fields into marketplace.africastalking.dev. Logo: `marketplace/logo.p
 
 ## Pricing plans
 
+Simu Desk is sold two ways. Lodges that deploy it from this Marketplace run it on **their own Africa's Talking account**, so the Self-run plans apply. Enter these two in the Marketplace pricing form.
+
+### Self-run: on your own Africa's Talking account
+
+| Plan | Currency | Amount | Frequency | Description |
+|---|---|---|---|---|
+| **Self-run** | KES | 3,900 | Monthly | One lodge. Every Simu Desk feature, no minute limit. You pay Africa's Talking (number, calls, SMS) and Google Gemini directly from your own accounts. Updates and WhatsApp/email support included. |
+| **Self-run Pro** | KES | 7,900 | Monthly | Up to 3 lodges, extra lodges at KES 2,500 a month each, M-Pesa through your own Daraja shortcode, priority support. You pay Africa's Talking and Google Gemini directly. |
+
+A typical 10–15 room lodge pays Africa's Talking and Gemini about KES 4,000 a month on top (KES 2,320 of it is the AT number). Optional assisted setup: KES 4,900 one-off. A year costs the same as 10 months.
+
+### Managed: LESOM runs Simu Desk for you
+
 | Plan | Currency | Amount | Frequency | Description |
 |---|---|---|---|---|
 | **Msingi** | KES | 6,900 | Monthly | One lodge and its own phone number, 200 AI-answered minutes, unlimited bookings and M-Pesa deposits, owner SMS and USSD, calendar sync. Extra minutes KES 15. |
 | **Lodge** | KES | 12,500 | Monthly | Most popular. One lodge and its own phone number, 500 AI-answered minutes, missed-call pickup and ring-backs, everything in Msingi. Extra minutes KES 15. |
 | **Lodge Pro** | KES | 22,000 | Monthly | 1,500 AI-answered minutes, extra lodges at KES 6,500 a month each (200 minutes included), M-Pesa through your own Daraja shortcode, priority support. Extra minutes KES 15. |
 
-Every plan includes the lodge's phone number, the calls the AI answers and the SMS to guests and owners. One-off setup is KES 9,900, free with yearly billing; a year costs the same as 10 months. If Simu Desk doesn't take a booking in the first month, the next month is free. Founding offer: the first 10 lodges get the Lodge plan at KES 8,500 a month for 6 months.
+Every Managed plan includes the lodge's phone number, the calls the AI answers and the SMS to guests and owners. One-off setup is KES 9,900, free with yearly billing; a year costs the same as 10 months. If Simu Desk doesn't take a booking in the first month, the next month is free. Founding offer: the first 10 lodges get the Lodge plan at KES 8,500 a month for 6 months. Managed lodges need no Africa's Talking or Gemini account.
 
 > Why it pays: one recovered 2-night booking (≈ KES 12,000 at KES 6,000 a night) covers the Lodge plan, before counting the 10–25% Booking.com commission avoided. A single entry-level receptionist costs about KES 33,000 or more a month, and covering nights needs more than one.

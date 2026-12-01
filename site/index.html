@@ -49,7 +49,9 @@
       "offers": [
         { "@type": "Offer", "name": "Msingi", "price": "6900", "priceCurrency": "KES", "description": "One lodge and its own number, 200 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "6900", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
         { "@type": "Offer", "name": "Lodge", "price": "12500", "priceCurrency": "KES", "description": "One lodge and its own number, 500 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "12500", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
-        { "@type": "Offer", "name": "Lodge Pro", "price": "22000", "priceCurrency": "KES", "description": "Busy or multi-property lodges, 1,500 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "22000", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } }
+        { "@type": "Offer", "name": "Lodge Pro", "price": "22000", "priceCurrency": "KES", "description": "Busy or multi-property lodges, 1,500 AI-answered minutes a month", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "22000", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
+        { "@type": "Offer", "name": "Self-run", "price": "3900", "priceCurrency": "KES", "description": "One lodge on your own Africa's Talking account, no minute limit; provider usage paid directly", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "3900", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } },
+        { "@type": "Offer", "name": "Self-run Pro", "price": "7900", "priceCurrency": "KES", "description": "Up to 3 lodges on your own Africa's Talking account; provider usage paid directly", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "7900", "priceCurrency": "KES", "unitCode": "MON", "referenceQuantity": { "@type": "QuantitativeValue", "value": 1, "unitCode": "MON" } } }
       ]
     }
   ]
@@ -291,7 +293,7 @@
     <div class="sec-head">
       <p class="kicker">Pricing</p>
       <h2>Simple plans for small lodges.</h2>
-      <p>Pick the plan that fits your number of lodges and calls. Every plan includes the owner dashboard, SMS alerts and USSD access.</p>
+      <p>Let us run Simu Desk for you, with your phone number, calls and SMS included, or run it yourself on your own Africa's Talking account. Every plan includes the owner dashboard, SMS alerts and USSD access.</p>
     </div>
     <div class="price-grid">
       <article class="plan">
@@ -335,7 +337,37 @@
         <a class="btn btn-quiet" href="?plan=lodge-pro#contact">Choose Lodge Pro</a>
       </article>
     </div>
-    <p class="price-note">Prices are in Kenya shillings (KES). Every plan includes the lodge's phone number, the calls the AI answers and the SMS to guests and owners. Extra minutes are KES 15 each. One-off setup is KES 9,900, free when you pay yearly, and a year costs the same as 10 months. If Simu Desk doesn't take a booking for you in your first month, your next month is free. Founding offer: the first 10 lodges get the Lodge plan for KES 8,500 a month for their first 6 months. Questions about plans or billing? <a href="#contact">Contact us</a>.</p>
+    <p class="price-note">Prices are in Kenya shillings (KES). Managed plans include the lodge's phone number, the calls the AI answers and the SMS to guests and owners. Extra minutes are KES 15 each. One-off setup is KES 9,900, free when you pay yearly, and a year costs the same as 10 months. If Simu Desk doesn't take a booking for you in your first month, your next month is free. Founding offer: the first 10 lodges get the Lodge plan for KES 8,500 a month for their first 6 months. Questions about plans or billing? <a href="#contact">Contact us</a>.</p>
+    <div class="sec-head sec-head-sub">
+      <h3>Already on Africa's Talking? Run it yourself.</h3>
+      <p>Deploy Simu Desk from the Africa's Talking Marketplace on your own account. You pay Africa's Talking and Google Gemini directly, usually about KES 4,000 a month for a 10–15 room lodge, and us a flat licence with no minute limit. Optional assisted setup is KES 4,900, and a year costs the same as 10 months.</p>
+    </div>
+    <div class="price-grid price-grid-two">
+      <article class="plan">
+        <h3 class="plan-name">Self-run</h3>
+        <p class="plan-desc">One lodge on your own Africa's Talking account.</p>
+        <p class="plan-price"><strong>KES 3,900</strong><span>per month</span></p>
+        <ul>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Every Simu Desk feature</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No minute limit</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>You pay Africa's Talking and Gemini directly</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Updates and WhatsApp or email support</li>
+        </ul>
+        <a class="btn btn-quiet" href="?plan=self-run#contact">Choose Self-run</a>
+      </article>
+      <article class="plan">
+        <h3 class="plan-name">Self-run Pro</h3>
+        <p class="plan-desc">Several lodges on your own account.</p>
+        <p class="plan-price"><strong>KES 7,900</strong><span>per month</span></p>
+        <ul>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Up to 3 lodges, more at KES 2,500 a month each</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>M-Pesa through your own Daraja shortcode</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Priority support</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Everything in Self-run</li>
+        </ul>
+        <a class="btn btn-quiet" href="?plan=self-run-pro#contact">Choose Self-run Pro</a>
+      </article>
+    </div>
   </div>
 </section>
 
@@ -442,6 +474,8 @@
           <option value="msingi">Msingi (KES 6,900 a month)</option>
           <option value="lodge">Lodge (KES 12,500 a month)</option>
           <option value="lodge-pro">Lodge Pro (KES 22,000 a month)</option>
+          <option value="self-run">Self-run on my own AT account (KES 3,900 a month)</option>
+          <option value="self-run-pro">Self-run Pro, up to 3 lodges (KES 7,900 a month)</option>
         </select>
       </div>
       <div class="field">
