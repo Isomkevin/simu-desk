@@ -5,11 +5,12 @@ import { properties } from "../../repo";
 import { escapeHtml as h } from "../../lib/util";
 import { goLiveChecks } from "../data";
 import { current, hidden } from "../ctx";
+import { alertsPanelBody } from "./alerts";
 import { shownBaseUrl, shownUrl } from "../../lib/origin";
 import { copyField, field, href, icon, input, layout, pageHead, panel, sheet } from "../ui";
 
 export function registerSettings(r: Hono) {
-  r.get("/dashboard/settings", (c) => {
+  r.get("/dashboard/settings", async (c) => {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
     const all = properties.all();
@@ -67,6 +68,7 @@ ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sauti
    `<p class="prose small">Sign in as <b>owner</b> with the password set in the server settings (<code>DASHBOARD_PASSWORD</code>). Change it there to change your password.</p>`,
  )}
  ${panel("Install the app", install, { sub: "Open the dashboard from your home screen." })}
+ ${panel("Phone alerts", await alertsPanelBody(p), { id: "alerts", sub: "How Simu Desk tells you about bookings and calls." })}
  ${panel("More settings", `<div class="list">${[
    ["/dashboard/receptionist", "receptionist", "Receptionist", "On/off, numbers, missed calls"],
    ["/dashboard/knowledge", "knowledge", "What it knows", "Lodge facts and answers"],

@@ -20,7 +20,7 @@ import { langSettings, orderedLanguages } from "../lang/settings";
 import { depositNote } from "../ai/tools";
 import { finalizeBooking, sendOwnerCallSummary } from "../flows";
 import { callContextForCallback, handleCallEnded, markCallbackAnswered, markCallbackEnded } from "../callbacks";
-import { sendSms } from "../channels/sms";
+import { notifyOwner } from "../notify/owner";
 import type { GreetingKind } from "../ai/prompt";
 import { log } from "../lib/util";
 import type { VoiceEvent, VoiceProvider } from "./inbound";
@@ -185,7 +185,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       calls.setMode(sessionId, "message");
       // Tell the owner once per caller per day, so a repeat caller can't run up SMS charges either.
       if (property.owner_phone && !/calls from this number today/.test(admission.reason))
-        await sendSms(property.owner_phone, `Simu Desk: call from ${guestPhone || "unknown number"} not answered by the AI (${admission.reason}). Please call back.`, property.id, "owner-alert");
+        await notifyOwner(property, `Simu Desk: call from ${guestPhone || "unknown number"} not answered by the AI (${admission.reason}). Please call back.`, "owner-alert");
       return response(await speakLodge(property, "busy"));
     }
 
@@ -197,7 +197,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
         // The owner's phone forwards missed calls here — dialling it back would loop. Take a message instead.
         calls.setMode(sessionId, "message");
         if (property.owner_phone)
-          await sendSms(property.owner_phone, `Simu Desk: missed call from ${guestPhone || "unknown number"} (AI desk is off). Please call back.`, property.id, "owner-alert");
+          await notifyOwner(property, `Simu Desk: missed call from ${guestPhone || "unknown number"} (AI desk is off). Please call back.`, "owner-alert");
         return response(await speakLodge(property, "ai_off"));
       }
       calls.setMode(sessionId, "forwarded");
@@ -306,7 +306,7 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     const maxMs = limitsFor(property).maxCallMinutes * 60000;
     if (s.turns > 40 || Date.now() - Date.parse(call.started_at) > maxMs) {
       calls.appendLine(sessionId, "system", "Call length limit reached.");
-      if (property.owner_phone) await sendSms(property.owner_phone, `Simu Desk: a call from ${call.caller || "unknown number"} reached its length limit. Please follow up.`, property.id, "owner-alert");
+      if (property.owner_phone) await notifyOwner(property, `Simu Desk: a call from ${call.caller || "unknown number"} reached its length limit. Please follow up.`, "owner-alert");
       return response(await say(session, "length_limit"));
     }
 
@@ -355,7 +355,7 @@ async function buildTurnResponse(provider: VoiceProvider, session: ReturnType<ty
       }
       // Owner's phone forwards missed calls here, so dialling it could loop: pass the message by SMS instead.
       if (p.owner_phone)
-        await sendSms(p.owner_phone, `Simu Desk: please call back ${session.ctx.callerPhone || "the caller"} - ${result.action.reason}`, p.id, "owner-alert");
+        await notifyOwner(p, `Simu Desk: please call back ${session.ctx.callerPhone || "the caller"} - ${result.action.reason}`, "owner-alert");
       calls.appendLine(session.ctx.sessionId, "system", `Message for owner: ${result.action.reason}`);
       return response(...listen(provider, [said]));
     case "hangup":

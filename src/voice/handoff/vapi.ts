@@ -12,7 +12,7 @@ import { config } from "../../config";
 import { executeTool, toolDeclarations, type AgentContext } from "../../ai/tools";
 import { greeting, systemPrompt, type GreetingKind } from "../../ai/prompt";
 import { calls, properties } from "../../repo";
-import { sendSms } from "../../channels/sms";
+import { notifyOwner } from "../../notify/owner";
 import { handleCallEnded } from "../../callbacks";
 import { sendOwnerCallSummary } from "../../flows";
 import { summarizeCall } from "../../ai/agent";
@@ -247,7 +247,7 @@ export async function handleVapiMessage(property: Property, body: any): Promise<
         }
         const action = ctx.action as AgentContext["action"];
         if (action?.type === "transfer") {
-          if (property.owner_phone) await sendSms(property.owner_phone, `Simu Desk: please call back ${ctx.callerPhone} - ${action.reason}`, property.id, "owner-alert");
+          if (property.owner_phone) await notifyOwner(property, `Simu Desk: please call back ${ctx.callerPhone} - ${action.reason}`, "owner-alert");
           result = { ...result, transferring: false, note: "Tell the guest the owner will call them back within a few minutes." };
         }
         if (action?.type === "hangup" && bridge) setTimeout(() => bridge.hangup(), 6000);

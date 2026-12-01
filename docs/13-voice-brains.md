@@ -22,6 +22,18 @@ Brains are tried top to bottom. If one can't answer (wrong key, provider down, o
 takes the call within `VOICE_CONNECT_TIMEOUT_MS` (8 s); the caller hears nothing worse than a short pause.
 Use the arrows to reorder; **Switch off** keeps a brain connected but unused.
 
+**Backup provider for the whole server.** Lodges that haven't connected their own brain use `VOICE_BRAINS`.
+Set `VOICE_BRAINS=gemini,openai` (with `OPENAI_API_KEY`) and every call has a second provider if Gemini Live is
+down or out of quota. Behind all brains sits the turn-by-turn cascade (`CASCADE_BACKUP`, on by default): if no
+brain can start, the cascade answers instead of the call being dropped. It can also take over mid-call if a key
+runs out, carrying on from what was already said.
+
+**Call voice: Standard or Economy** (same panel). *Standard* (default) starts every call on the speech-to-speech
+brain: it listens while it talks, so guests can interrupt like on a normal call. *Economy* starts on the cascade
+(listen → think → speak), which costs less AI per minute but leaves a short pause between
+turns; the brains stay behind it as backups. Simu Desk never switches a call between the two to save money mid-call:
+a different voice and rhythm halfway through sounds broken to the guest.
+
 Each row shows whether its last test worked and, for the last 30 days of real calls: how many it answered,
 how many were booked, how quickly it started talking, and how many booking steps (tool calls) worked.
 

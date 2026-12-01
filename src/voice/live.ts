@@ -12,7 +12,7 @@ import { summarizeCall } from "../ai/agent";
 import { greeting, greetingInstruction, systemPrompt, type GreetingKind } from "../ai/prompt";
 import { executeTool, toolDeclarations, type AgentContext } from "../ai/tools";
 import { sendOwnerCallSummary } from "../flows";
-import { sendSms } from "../channels/sms";
+import { notifyOwner } from "../notify/owner";
 import { handleCallEnded } from "../callbacks";
 import { log } from "../lib/util";
 import { brainKey, createEngine, routedBrains, type Brain } from "./brains";
@@ -126,10 +126,13 @@ export class LiveSession {
     (this.opts.brains ? Promise.resolve(this.opts.brains) : routedBrains(this.opts.property.id))
       .then((brains) => {
         this.brains = brains.filter((b) => b.kind !== "vapi");
-        // Languages routed to the cascade (no speech-to-speech model, or a dedicated speech server) start there;
-        // the lodge's own brains stay behind it as backups.
-        if (this.wantCascade(this.lang.current))
-          this.brains.unshift({ id: CASCADE_ID, kind: "gemini", label: "Simu Desk cascade", settings: {}, apiKey: config.ai.geminiApiKey, source: "server" });
+        const cascade: Brain = { id: CASCADE_ID, kind: "gemini", label: "Simu Desk cascade", settings: {}, apiKey: config.ai.geminiApiKey, source: "server" };
+        // Languages routed to the cascade (no speech-to-speech model, or a dedicated speech server) start there,
+        // and so does every call on the economy voice; the lodge's own brains stay behind it as backups.
+        if (this.wantCascade(this.lang.current)) this.brains.unshift(cascade);
+        // Otherwise the cascade waits at the back: if every brain fails to start, the guest still gets an answer
+        // instead of a hang-up. Only behind real brains (no brains at all still means "not set up").
+        else if (this.brains.length && this.cascadeBackup()) this.brains.push(cascade);
         if (!this.brains.length) {
           log.error(`realtime: no voice brain available for ${this.opts.property.name} (none connected, or every key is used up or waiting for approval)`);
           this.emit("failed", "No voice brain is available.");
@@ -182,10 +185,19 @@ export class LiveSession {
     engine.start(this.setup(), this.handlers(engine));
   }
 
-  private wantCascade(lang: string): boolean {
+  /** atStart: the lodge's economy tier counts too. Mid-call only the language route decides (a brain answering
+   *  mid-call on the economy tier is there because the cascade couldn't, so don't send the call back to it). */
+  private wantCascade(lang: string, atStart = true): boolean {
     if (this.opts.cascade !== undefined) return this.opts.cascade;
     if (this.opts.brains) return false; // explicit brains (dashboard test, comparison harness)
-    return routeFor(lang).pipeline === "cascade" && hasGeminiKey();
+    if (!hasGeminiKey()) return false;
+    return routeFor(lang).pipeline === "cascade" || (atStart && voiceTier(this.ctx.property) === "economy");
+  }
+
+  /** The cascade as the last backup: never for explicit brains or when the caller pinned the pipeline. */
+  private cascadeBackup(): boolean {
+    if (this.opts.cascade !== undefined || this.opts.brains) return false;
+    return hasGeminiKey() && !/^(0|off|false|no)$/i.test((process.env.CASCADE_BACKUP ?? "").trim());
   }
 
   private cascadeEngine(): VoiceEngine {
@@ -239,8 +251,10 @@ export class LiveSession {
   /** After a key ran out, ask the switching policy again which brains are left (it may record a switch notice). */
   private async reroute() {
     if (this.opts.brains) return;
-    const fresh = (await routedBrains(this.opts.property.id)).filter((b) => !this.tried.has(b.id));
-    this.brains = [...this.brains.slice(0, this.brainIndex + 1), ...fresh];
+    const fresh = (await routedBrains(this.opts.property.id)).filter((b) => !this.tried.has(b.id) && b.kind !== "vapi");
+    // Keep the cascade backup (if it was queued and hasn't been tried) at the back.
+    const backup = this.brains.slice(this.brainIndex + 1).filter((b) => b.id === CASCADE_ID);
+    this.brains = [...this.brains.slice(0, this.brainIndex + 1), ...fresh, ...backup];
   }
 
   /** The brain's key ran out mid-call: carry on with the next allowed brain, telling it what was said so far. */
@@ -324,7 +338,7 @@ export class LiveSession {
             calls.appendLine(this.ctx.sessionId, "system", `The AI key ran out mid-call (${reason}). The owner was asked to call back.`);
             const p = this.ctx.property;
             if (p.owner_phone && !this.opts.test)
-              void sendSms(p.owner_phone, `Simu Desk: a call from ${this.ctx.callerPhone} was cut off because the AI key ran out. Please call them back.`, p.id, "owner-alert");
+              void notifyOwner(p, `Simu Desk: a call from ${this.ctx.callerPhone} was cut off because the AI key ran out. Please call them back.`, "owner-alert");
             this.opts.sink.hangup();
             this.close();
           });
@@ -351,7 +365,7 @@ export class LiveSession {
       const action = ctx.action as AgentContext["action"];
       if (action?.type === "transfer") {
         if (ctx.property.owner_phone && !this.opts.test)
-          await sendSms(ctx.property.owner_phone, `Simu Desk: please call back ${ctx.callerPhone} - ${action.reason}`, ctx.property.id, "owner-alert");
+          await notifyOwner(ctx.property, `Simu Desk: please call back ${ctx.callerPhone} - ${action.reason}`, "owner-alert");
         result = { ...result, transferring: false, note: "Tell the guest the owner will call them back within a few minutes." };
       }
       if (action?.type === "hangup") this.hangupAfterTurn = true;
@@ -405,7 +419,7 @@ export class LiveSession {
     if (this.lang.heardLanguages.length) calls.setLanguages(this.ctx.sessionId, this.lang.heardLanguages);
     if (this.lang.current !== before) {
       calls.appendLine(this.ctx.sessionId, "system", `Language: ${languageName(before)} → ${languageName(this.lang.current)}.`);
-      if (!ownsLanguage && this.wantCascade(this.lang.current)) this.switchToCascade(`guest switched to ${languageName(this.lang.current)}`);
+      if (!ownsLanguage && this.wantCascade(this.lang.current, false)) this.switchToCascade(`guest switched to ${languageName(this.lang.current)}`);
     }
   }
 
@@ -445,3 +459,8 @@ export class LiveSession {
 
 /** The new name; LiveSession stays for existing imports. */
 export { LiveSession as VoiceSession };
+
+/** A lodge's voice tier: "economy" puts the turn-by-turn cascade first; anything else is "standard". */
+export function voiceTier(p: Pick<Property, "voice_tier">): "standard" | "economy" {
+  return p.voice_tier === "economy" ? "economy" : "standard";
+}

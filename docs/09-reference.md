@@ -11,6 +11,7 @@
 | `bun run e2e` | Full-system end-to-end run, no credentials needed |
 | `bun run brain-test` | Ring every voice brain with the same simulated booking calls and compare them ([guide 13](13-voice-brains.md)) |
 | `bun run lang-eval` | Score a language on synthetic calls and tasks ([guide 16](16-languages.md)) |
+| `bun run stt-eval <manifest>` | Speech-to-text accuracy on your own recorded calls (default Swahili): WER, CER, booking details, speed per provider ([guide 16](16-languages.md#speech-to-text-on-recorded-calls)) |
 | `bun run doctor` | Check your real setup (Gemini, AT, public URL, SIP, STUN, M-Pesa) |
 | `bun run doctor --call +2547…` | Also have AT ring that phone from your AT number |
 | `bun run showcase` | Live demo on a fresh database, with stand-ins for AT, the guest's phone and Gemini |
@@ -58,6 +59,7 @@
 | `GEMINI_TTS_MODEL` / `GEMINI_TTS_VOICE` | `gemini-3.8-flash-tts` / `Kore` | Natural voice for turn-based calls |
 | `GEMINI_LIVE_MODEL` / `GEMINI_LIVE_VOICE` | `gemini-3.8-live` / `Kore` | Realtime conversation model |
 | `GEMINI_*_FALLBACKS` | see `.env.example` | Comma-separated models tried in order if one is unavailable |
+| `GEMINI_LIVE_COMPRESSION` | `on` | Sliding-window context compression on Gemini Live: no 15-minute cap on calls; retried without it if a model refuses. `off` to disable |
 
 **Voice**
 
@@ -73,7 +75,8 @@
 
 | Variable | Default | Description |
 |---|---|---|
-| `VOICE_BRAINS` | `gemini` | Server-default brains, in order, for lodges without their own: `gemini`, `openai`, `elevenlabs`, `local` |
+| `VOICE_BRAINS` | `gemini` | Server-default brains, in order, for lodges without their own: `gemini`, `openai`, `elevenlabs`, `local`. `gemini,openai` gives every call a backup provider |
+| `CASCADE_BACKUP` | `on` | If every brain fails to start, the turn-by-turn cascade answers instead of hanging up (needs `GEMINI_API_KEY`). `off` to hang up as before |
 | `OPENAI_API_KEY` / `OPENAI_REALTIME_MODEL` / `OPENAI_REALTIME_VOICE` | none / `gpt-realtime` / `marin` | OpenAI Realtime |
 | `ELEVENLABS_API_KEY` / `ELEVENLABS_AGENT_ID` | none | ElevenLabs Agents (agent with Simu Desk's client tools and overrides on) |
 | `ELEVENLABS_VOICE_ID` / `ELEVENLABS_LANGUAGE` | agent default | Voice and listening language override |
@@ -126,6 +129,17 @@
 | `CALL_HOURS` | `8-20` | Lodge-time hours when "Let the receptionist call" may ring guests; requests outside wait for the opening |
 
 Per-lodge settings live in the dashboard (**Receptionist → Missed calls**): forwarding on/off, ring seconds, ring-backs on/off.
+
+**Owner phone notifications** (Settings → Phone alerts)
+
+| Variable | Default | Description |
+|---|---|---|
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | generated | Web Push keys. Made and stored (encrypted) on first use; set them only to share keys between servers |
+| `VAPID_SUBJECT` | `mailto:lesomdynamics@gmail.com` | Contact the push services see |
+
+Per lodge: alerts **by SMS** (default), **as phone notifications, SMS if they can't reach me**, or **both**. A
+notification needs the dashboard installed (or open in Chrome/Edge/Firefox) with notifications turned on for
+that device; on iPhone, add Simu Desk to the home screen first (iOS 16.4+).
 
 **Connections (calendar sync)**
 

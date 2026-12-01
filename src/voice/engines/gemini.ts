@@ -17,8 +17,17 @@ export interface GeminiOptions {
   voice?: string;
 }
 
+/**
+ * Context window compression (Google's documented `contextWindowCompression: { slidingWindow: {} }`, default
+ * parameters). Without it an audio session stops at 15 minutes; with it, the oldest turns are trimmed only once
+ * the context is nearly full, so ordinary calls are untouched. GEMINI_LIVE_COMPRESSION=off turns it off.
+ */
+export const liveCompression = () => !/^(0|off|false|no)$/i.test((process.env.GEMINI_LIVE_COMPRESSION ?? "").trim());
+
 export class GeminiLiveEngine implements VoiceEngine {
   readonly kind = "gemini";
+  /** Cleared if the server refuses the setup with it, so the call still connects (once per engine). */
+  private compress = liveCompression();
   private ws: WebSocket | null = null;
   private ready = false;
   private closed = false;
@@ -65,6 +74,7 @@ export class GeminiLiveEngine implements VoiceEngine {
             tools: [{ functionDeclarations: this.setup.tools.map((d) => ({ ...d, behavior: "BLOCKING" })) }],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
+            ...(this.compress ? { contextWindowCompression: { slidingWindow: {} } } : {}),
           },
         }),
       );
@@ -74,10 +84,27 @@ export class GeminiLiveEngine implements VoiceEngine {
     ws.onclose = (e) => {
       log.info(`gemini live closed (${e.code}) ${e.reason ?? ""}`);
       if (this.ws !== ws || this.closed) return;
+      // Context compression must never cost a call. A setup rejected as an invalid request is retried at once on the
+      // same model without it; any other early rejection (retired model, outage) moves on to the next model with it
+      // still on, and only if every model refused is the whole list tried once more without it.
+      const badSetup = e.code === 1007 || /compress|unknown name|invalid json|invalid argument/i.test(e.reason ?? "");
+      if (!this.ready && this.compress && badSetup) {
+        this.compress = false;
+        log.warn(`gemini live: ${model} refused the setup (${e.code} ${e.reason ?? ""}) — retrying without context compression`);
+        this.connect();
+        return;
+      }
       // Rejected before setup completed (e.g. model retired / not found): try the next live model.
       if (!this.ready && this.modelIndex < this.models.length - 1) {
         this.modelIndex++;
         log.warn(`gemini live: ${model} unavailable (${e.code} ${e.reason ?? ""}) — trying ${this.models[this.modelIndex]}`);
+        this.connect();
+        return;
+      }
+      if (!this.ready && this.compress) {
+        this.compress = false;
+        this.modelIndex = 0;
+        log.warn(`gemini live: every model refused the setup — trying them again without context compression`);
         this.connect();
         return;
       }

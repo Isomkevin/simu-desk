@@ -59,7 +59,7 @@ test("first run: setup token, account, authenticator required before anything el
   expect(done.headers.get("location")).toBe("/");
   expect((await req("/")).status).toBe(200);
   expect((await req("/setup")).headers.get("location")).toBe("/login"); // can't be claimed again
-});
+}, 30_000); // password hashing is deliberately slow; give slower machines room
 
 test("sign-in needs password and code; repeated failures are throttled", async () => {
   await req("/logout", { method: "POST" });
@@ -75,7 +75,7 @@ test("sign-in needs password and code; repeated failures are throttled", async (
   expect((await req("/login/2fa")).status).toBe(200);
   await req("/login/2fa", { method: "POST", form: { code: auth.totpAt(admin.totp_secret) } });
   expect((await req("/")).status).toBe(200);
-});
+}, 30_000);
 
 test("forms from another site are refused", async () => {
   const r = await req("/settings", { method: "POST", form: { kill: "1" }, headers: { origin: "https://evil.example", host: "console.test" } });

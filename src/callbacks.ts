@@ -8,6 +8,7 @@ import { langSettings, orderedLanguages } from "./lang/settings";
 import { languageName } from "./lang/languages";
 import { phrase } from "./lang/phrases";
 import { sendSms } from "./channels/sms";
+import { notifyOwner } from "./notify/owner";
 import { log, normalizePhone } from "./lib/util";
 
 // ── Call-forwarding codes (GSM standard; work on Safaricom, Airtel and Telkom) ──
@@ -118,7 +119,7 @@ export async function runDueCallbacks(): Promise<number> {
       log.warn(`callback to ${cb.guest_phone} failed: ${result.message}`);
       callbackRepo.update(cb.id, { status: "failed", reason: `${cb.reason}; ${result.message}`.slice(0, 300) });
       if (cb.kind === "agent") {
-        if (p.owner_phone) await sendSms(p.owner_phone, `Simu Desk: couldn't place your call to ${cb.guest_phone} (${result.message}). Please call them yourself.`, p.id, "owner-alert");
+        if (p.owner_phone) await notifyOwner(p, `Simu Desk: couldn't place your call to ${cb.guest_phone} (${result.message}). Please call them yourself.`, "owner-alert");
       } else await missedCallSms(p, cb.guest_phone);
     }
   }
@@ -179,7 +180,7 @@ export async function markCallbackEnded(clientRequestId: string) {
       p.id,
       "missed-call",
     );
-    if (p.owner_phone) await sendSms(p.owner_phone, `Simu Desk: ${cb.guest_phone} didn't answer the receptionist (${cb.attempts} tries). They were sent an SMS.`, p.id, "owner-alert");
+    if (p.owner_phone) await notifyOwner(p, `Simu Desk: ${cb.guest_phone} didn't answer the receptionist (${cb.attempts} tries). They were sent an SMS.`, "owner-alert");
     return;
   }
   callbackRepo.update(cb.id, { status: "no_answer" });

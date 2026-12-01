@@ -12,7 +12,7 @@ import { db, nowIso } from "../db";
 import { getSetting } from "../governance";
 import { log } from "../lib/util";
 import { properties } from "../repo";
-import { sendSms } from "../channels/sms";
+import { notifyOwner } from "../notify/owner";
 import { elevenApiBase } from "../voice/engines/elevenlabs";
 import { resolveBrains, serverBrains, voiceConnections } from "../voice/brains";
 import { describeState, keyHealth, onKeyProblem, PROVIDER_NAME, reportBalance, reportKeyFailure, type KeyRef } from "./keys";
@@ -120,5 +120,5 @@ onKeyProblem(({ key, state, until }) => {
     state === "low"
       ? "Top it up or add another key under Connections."
       : "Open Simu Desk to see which key calls use meanwhile, or add another key under Connections.";
-  void sendSms(p.owner_phone, `Simu Desk: your ${PROVIDER_NAME[key.provider]} key "${key.label}" is ${what}. ${next}`, p.id, "owner-alert");
+  void notifyOwner(p, `Simu Desk: your ${PROVIDER_NAME[key.provider]} key "${key.label}" is ${what}. ${next}`, "owner-alert");
 });

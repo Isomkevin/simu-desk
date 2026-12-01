@@ -35,6 +35,11 @@ export interface Property {
   country?: string;
   /** JSON language settings (src/lang/settings.ts). */
   languages?: string;
+  /** "standard" (default): the speech-to-speech brain answers first. "economy": the cheaper turn-by-turn cascade
+   *  answers first, with the brains behind it as backups. */
+  voice_tier?: string;
+  /** Owner alerts: "sms" (default), "app" (phone notification first, SMS if none reaches a device) or "both". */
+  owner_alerts?: string;
   created_at: string;
 }
 
@@ -358,7 +363,7 @@ export interface MessageRecord {
   kind: string;
   status: string;
   provider_ref: string;
-  /** "sms" or "whatsapp". */
+  /** "sms", "whatsapp" or "push" (an owner alert delivered as a phone notification). */
   channel?: string;
   created_at: string;
 }
@@ -406,6 +411,23 @@ function migrate(db: Database) {
   addColumn("bookings", "language", "TEXT NOT NULL DEFAULT ''");
   // Guest messages can go by WhatsApp as well as SMS.
   addColumn("messages", "channel", "TEXT NOT NULL DEFAULT 'sms'");
+  // Voice routing: which pipeline answers first (src/voice/live.ts).
+  addColumn("properties", "voice_tier", "TEXT NOT NULL DEFAULT 'standard'");
+  // Owner alerts as free phone notifications (src/notify).
+  addColumn("properties", "owner_alerts", "TEXT NOT NULL DEFAULT 'sms'");
+  db.exec(`
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  device TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_ok_at TEXT,
+  failures INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_push_property ON push_subscriptions(property_id);`);
   db.exec(`
 CREATE TABLE IF NOT EXISTS language_evidence (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

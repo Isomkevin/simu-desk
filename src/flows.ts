@@ -3,7 +3,7 @@
 import { bookingByCheckoutId, confirmBooking, getBooking, setPayment } from "./booking";
 import type { Booking, Property } from "./db";
 import { properties, roomTypes, calls } from "./repo";
-import { sendSms } from "./channels/sms";
+import { notifyOwner } from "./notify/owner";
 import { sendGuestText } from "./channels/guest";
 import { prefersWhatsapp, whatsappButtonsReady, whatsappCallLink, type ReplyButton } from "./channels/whatsapp";
 import { stkPush, type StkCallback } from "./payments/mpesa";
@@ -112,13 +112,8 @@ export async function finalizeBooking(bookingId: number): Promise<Booking> {
     { buttons, smsBody },
   );
   if (p.owner_phone)
-    await sendSms(
-      p.owner_phone,
-      `Simu Desk: NEW BOOKING ${b.ref} - ${b.guest_name} (${b.guest_phone}), ${room} x${b.units}, ${prettyDate(b.check_in)}-${prettyDate(b.check_out)}, ` +
-        `${b.guests} pax, ${money(b.total, p.currency)}. ${auto ? `Deposit requested by ${depositAppName(method, p)}.` : method === "manual" ? `Please send ${money(b.deposit, p.currency)} deposit details (${lodgeMarket(p).mobileMoney}).` : ""}${lang !== "en" ? ` Guest language: ${lang}.` : ""}`.trim(),
-      p.id,
-      "owner-alert",
-    );
+    await notifyOwner(p, `Simu Desk: NEW BOOKING ${b.ref} - ${b.guest_name} (${b.guest_phone}), ${room} x${b.units}, ${prettyDate(b.check_in)}-${prettyDate(b.check_out)}, ` +
+        `${b.guests} pax, ${money(b.total, p.currency)}. ${auto ? `Deposit requested by ${depositAppName(method, p)}.` : method === "manual" ? `Please send ${money(b.deposit, p.currency)} deposit details (${lodgeMarket(p).mobileMoney}).` : ""}${lang !== "en" ? ` Guest language: ${lang}.` : ""}`.trim(), "owner-alert");
   return getBooking(b.id)!;
 }
 
@@ -175,7 +170,7 @@ async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind, paye
     log.warn(`${MONEY_NAME[kind]} request failed for ${b.ref}: ${res.message}`);
     setPayment(b.id, "failed");
     if (p.owner_phone)
-      await sendSms(p.owner_phone, `Simu Desk: ${MONEY_NAME[kind]} could not send the deposit request for ${b.ref} (${res.message.slice(0, 80)}). Please collect it yourself.`, p.id, "owner-alert");
+      await notifyOwner(p, `Simu Desk: ${MONEY_NAME[kind]} could not send the deposit request for ${b.ref} (${res.message.slice(0, 80)}). Please collect it yourself.`, "owner-alert");
     return;
   }
   setPayment(b.id, "pending", { checkoutId: res.checkoutId });
@@ -266,7 +261,7 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
   setPayment(b.id, demo ? "demo_paid" : "paid", { receipt: cb.receipt });
   await sendGuestText(b.guest_phone, phrase(smsLanguage(b, p), "sms.deposit_received", { ...vars(b, p), receipt: cb.receipt ? ` (${via} ${cb.receipt})` : "" }), p.id, "payment");
   if (p.owner_phone)
-    await sendSms(p.owner_phone, `Simu Desk: deposit ${money(b.deposit, p.currency)} PAID for ${b.ref} (${b.guest_name})${via !== "M-Pesa" ? ` by ${via}` : ""}.`, p.id, "owner-alert");
+    await notifyOwner(p, `Simu Desk: deposit ${money(b.deposit, p.currency)} PAID for ${b.ref} (${b.guest_name})${via !== "M-Pesa" ? ` by ${via}` : ""}.`, "owner-alert");
   return getBooking(b.id);
 }
 
@@ -275,19 +270,14 @@ export async function notifyChange(after: Booking, before: Booking) {
   const room = roomTypes.byId(after.room_type_id)?.name ?? "Room";
   await sendGuestText(after.guest_phone, phrase(smsLanguage(after, p), "sms.changed", vars(after, p, room)), p.id, "guest-change");
   if (p.owner_phone)
-    await sendSms(
-      p.owner_phone,
-      `Simu Desk: ${after.ref} (${after.guest_name}) CHANGED ${prettyDate(before.check_in)}-${prettyDate(before.check_out)} -> ${prettyDate(after.check_in)}-${prettyDate(after.check_out)}, ${room}.`,
-      p.id,
-      "owner-alert",
-    );
+    await notifyOwner(p, `Simu Desk: ${after.ref} (${after.guest_name}) CHANGED ${prettyDate(before.check_in)}-${prettyDate(before.check_out)} -> ${prettyDate(after.check_in)}-${prettyDate(after.check_out)}, ${room}.`, "owner-alert");
 }
 
 export async function notifyCancel(b: Booking) {
   const p = properties.byId(b.property_id)!;
   await sendGuestText(b.guest_phone, phrase(smsLanguage(b, p), "sms.cancelled", vars(b, p)), p.id, "guest-cancel");
   if (p.owner_phone)
-    await sendSms(p.owner_phone, `Simu Desk: ${b.ref} (${b.guest_name}, ${prettyDate(b.check_in)}) CANCELLED by guest.`, p.id, "owner-alert");
+    await notifyOwner(p, `Simu Desk: ${b.ref} (${b.guest_name}, ${prettyDate(b.check_in)}) CANCELLED by guest.`, "owner-alert");
 }
 
 const summarized = new Set<string>();
@@ -304,6 +294,6 @@ export async function sendOwnerCallSummary(sessionId: string, summarize: (id: st
   const spoke = calls.transcript(call).some((l) => l.role === "guest");
   if (p?.owner_phone && spoke) {
     const label = call.origin === "callback" ? "ring-back to" : "call from";
-    await sendSms(p.owner_phone, `Simu Desk ${label} ${call.caller || "unknown number"}: ${summary}`.slice(0, 320), p.id, "owner-summary");
+    await notifyOwner(p, `Simu Desk ${label} ${call.caller || "unknown number"}: ${summary}`.slice(0, 320), "owner-summary");
   }
 }

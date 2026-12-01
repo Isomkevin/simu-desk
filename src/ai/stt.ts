@@ -102,12 +102,16 @@ async function viaGeminiTranscribe(audio: Audio, opts: SttOptions) {
   return { text: textOf(firstContent(res)) };
 }
 
+/** Name the upload after its real format: servers pick the decoder (and the multipart type) from the extension. */
+const EXT: Record<string, string> = { "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/webm": "webm", "audio/flac": "flac" };
+const uploadName = (mimeType: string) => `turn.${EXT[mimeType.split(";")[0]!.trim().toLowerCase()] ?? "wav"}`;
+
 async function viaScribe(audio: Audio, opts: SttOptions) {
   const key = scribeKey();
   if (!key) throw new Error("ELEVENLABS_STT_KEY is not set");
   const form = new FormData();
   form.append("model_id", process.env.ELEVENLABS_STT_MODEL || "scribe_v2");
-  form.append("file", new Blob([Buffer.from(audio.data, "base64")], { type: audio.mimeType }), "turn.wav");
+  form.append("file", new Blob([Buffer.from(audio.data, "base64")], { type: audio.mimeType }), uploadName(audio.mimeType));
   if (opts.candidates.length === 1) form.append("language_code", opts.lang);
   if (opts.vocabulary?.length) for (const k of opts.vocabulary.slice(0, 100)) form.append("keyterms", k.slice(0, 50));
   const res = await fetch(`${process.env.ELEVENLABS_API_BASE || "https://api.elevenlabs.io"}/v1/speech-to-text`, {
@@ -125,7 +129,7 @@ async function viaOpenAICompatible(audio: Audio, opts: SttOptions) {
   const url = speechServer.sttUrl(opts.lang) || process.env.STT_URL?.trim();
   if (!url) throw new Error(`no speech server for ${opts.lang} (set STT_URL_${opts.lang.toUpperCase()})`);
   const form = new FormData();
-  form.append("file", new Blob([Buffer.from(audio.data, "base64")], { type: audio.mimeType }), "turn.wav");
+  form.append("file", new Blob([Buffer.from(audio.data, "base64")], { type: audio.mimeType }), uploadName(audio.mimeType));
   form.append("model", speechServer.sttModel(opts.lang));
   form.append("language", opts.lang);
   form.append("response_format", "verbose_json");

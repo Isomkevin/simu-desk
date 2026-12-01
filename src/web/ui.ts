@@ -44,6 +44,7 @@ const ICONS: Record<string, string> = {
   arrival: '<path d="M10 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h4"/><path d="M20 12H10M14 8l-4 4 4 4"/>',
   departure: '<path d="M10 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h4"/><path d="M10 12h10M16 8l4 4-4 4"/>',
   send: '<path d="M4 12 20 4l-5 16-3-6.5z"/><path d="m12 13.5 8-9.5"/>',
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
   edit: '<path d="M4.5 19.5 5.5 15 15.8 4.7a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L9 18.5z"/><path d="M13.5 7l3.5 3.5"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -484,6 +485,39 @@ for(const k of ['msg','err']){const v=u.searchParams.get(k);if(v){toast(v,k==='e
 if(dirty)history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);
 window.simuOpen=id=>openDlg(id);
 function openDlg(id){const d=document.getElementById(id);if(d&&!d.open){d.showModal();const f=d.querySelector('[autofocus],input:not([type=hidden]):not([readonly]),select,textarea');if(f&&matchMedia('(min-width:901px)').matches)f.focus()}}
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&isSecureContext;
+function b64k(s){s=s.replace(/-/g,'+').replace(/_/g,'/');const r=atob(s+'='.repeat((4-s.length%4)%4));return Uint8Array.from(r,c=>c.charCodeAt(0))}
+async function syncPush(root){
+ for(const box of $$('[data-push]',root)){
+  const q=s=>box.querySelector(s),on=q('[data-push-on]'),off=q('[data-push-off]');
+  if(!pushOk()){q('[data-push-unsupported]').hidden=false;on.hidden=off.hidden=true;continue}
+  if(Notification.permission==='denied'){q('[data-push-blocked]').hidden=false;on.hidden=off.hidden=true;continue}
+  let sub=null;try{const reg=await navigator.serviceWorker.getRegistration('/');if(reg)sub=await reg.pushManager.getSubscription()}catch(e){}
+  on.hidden=!!sub;off.hidden=!sub;
+ }
+}
+document.addEventListener('click',async e=>{
+ const on=e.target.closest&&e.target.closest('[data-push-on]'),off=e.target.closest&&e.target.closest('[data-push-off]');
+ if(!on&&!off)return;const box=(on||off).closest('[data-push]');const btn=on||off;btn.classList.add('busy');
+ try{
+  if(on){
+   if(await Notification.requestPermission()!=='granted'){toast('Notifications were not allowed.',true);return}
+   await navigator.serviceWorker.register('/sw.js',{scope:'/'});const reg=await navigator.serviceWorker.ready;
+   const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
+   const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64k(box.dataset.pushKey)});
+   const ua=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'';
+   const r=await fetch(box.dataset.pushSub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(sub.toJSON(),{device:ua}))});
+   const j=await r.json().catch(()=>({}));if(!j.ok){await sub.unsubscribe();throw new Error(j.error||'the server did not accept it')}
+   box.querySelector('[data-push-state]').textContent=j.devices+(j.devices===1?' device gets':' devices get')+' notifications.';
+   toast('Notifications are on for this device.');
+  }else{
+   const reg=await navigator.serviceWorker.getRegistration('/');const sub=reg&&await reg.pushManager.getSubscription();
+   if(sub){const r=await fetch(box.dataset.pushUnsub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});const j=await r.json().catch(()=>({}));await sub.unsubscribe();if(typeof j.devices==='number')box.querySelector('[data-push-state]').textContent=j.devices?j.devices+(j.devices===1?' device gets':' devices get')+' notifications.':'No device gets notifications yet.'}
+   toast('Notifications are off for this device.');
+  }
+ }catch(x){toast('Could not change notifications: '+((x&&x.message)||x),true)}
+ finally{btn.classList.remove('busy');syncPush(document)}
+});
 function init(root){
  $$('[data-open]',root).forEach(b=>b.addEventListener('click',e=>{e.preventDefault();openDlg(b.dataset.open)}));
  $$('[data-copy]',root).forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.dataset.copy)}catch(e){const i=b.parentElement.querySelector('input');if(i){i.select();document.execCommand('copy')}}toast('Copied')}));
@@ -496,6 +530,7 @@ function init(root){
  $$('[data-autoscroll]',root).forEach(el=>el.scrollTop=el.scrollHeight);
  $$('dialog[data-autoshow]',root).forEach(d=>{if(!d.open)try{d.showModal()}catch(e){}});
  syncInstall(root);
+ syncPush(root);
 }
 function applyFilter(id){const list=document.getElementById(id);if(!list)return;const q=(($('input[data-filter="'+id+'"]')||{}).value||'').trim().toLowerCase();const chip=$('[data-chip="'+id+'"].on');const want=chip?chip.dataset.value:'';let shown=0;
  $$('[data-search]',list).forEach(r=>{const ok=(!q||r.dataset.search.toLowerCase().includes(q))&&(!want||(' '+(r.dataset.tags||'')+' ').includes(' '+want+' '));r.classList.toggle('hidden-by-filter',!ok);if(ok)shown++});

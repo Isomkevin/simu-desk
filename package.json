@@ -15,7 +15,8 @@
     "brain-test": "bun scripts/brain-test.ts",
     "lang-eval": "bun scripts/lang-eval.ts",
     "showcase": "bun scripts/showcase.ts",
-    "tunnel": "bun scripts/tunnel.ts"
+    "tunnel": "bun scripts/tunnel.ts",
+    "stt-eval": "bun scripts/stt-eval.ts"
   },
   "dependencies": {
     "hono": "^4.13.22",

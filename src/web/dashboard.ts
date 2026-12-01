@@ -22,6 +22,7 @@ import { registerSpend } from "./pages/spend";
 import { registerAgentCall } from "./pages/agentcall";
 import { registerLanguages } from "./pages/languages";
 import { registerSettings } from "./pages/settings";
+import { registerAlerts } from "./pages/alerts";
 import { registerForms } from "./pages/forms";
 
 export const dashboardRoutes = new Hono();
@@ -94,3 +95,4 @@ registerSpend(dashboardRoutes);
 registerAgentCall(dashboardRoutes);
 registerLanguages(dashboardRoutes);
 registerSettings(dashboardRoutes);
+registerAlerts(dashboardRoutes);

@@ -221,6 +221,26 @@ The automated suite (`bun test`) covers the logic without network access:
 - the screens and the review kit;
 - the evaluation script against a fake provider.
 
+### Speech-to-text on recorded calls
+
+`bun run lang-eval` uses synthetic speech and review-kit recordings. To choose a provider for **your callers**
+(accents, background noise, phone lines), score real recorded calls:
+
+1. Put the recordings (wav, mp3, ogg, m4a, webm, flac) in a folder, e.g. `data/stt-eval/calls/`.
+2. `bun run stt-eval --init data/stt-eval/calls` writes `manifest.csv` listing them.
+3. A fluent speaker fills in `reference` (exactly what was said) and, optionally, `slots`: the details that must
+   come out right, separated by `|` (`Amina|15,000|Jumamosi`). Rows left blank are skipped.
+4. `bun run stt-eval data/stt-eval/calls/manifest.csv` (add `--stt=gemini,elevenlabs` to limit providers,
+   `--lang=sw`, `--vocab="Kijani,Naivasha"` for names).
+
+Every configured provider hears every recording: `gemini`, `gemini-transcribe` (`GEMINI_API_KEY`), `elevenlabs`
+(`ELEVENLABS_STT_KEY`) and `openai-compatible` (`STT_URL_<LANG>`, e.g. a Soniox, Intron or Whisper server behind
+an OpenAI-style endpoint). The report (`data/stt-eval/`) ranks them by booking details heard exactly, then word
+error rate, with character error rate, speed and the three hardest recordings per provider. A failure counts as
+every word wrong, and a provider that silently fell back to Gemini is counted as failed. Use 50+ calls from
+different callers before switching a route. Recordings are personal data: keep the report on your machine and
+only send audio to providers your callers already reach on live calls.
+
 ## Cost and latency
 
 These are estimates from published rates. `lang-eval` records real latencies, and the Usage page meters

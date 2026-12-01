@@ -24,6 +24,8 @@ import { join } from "node:path";
 import { current, go, hidden } from "../ctx";
 import { describeState, keyHealth, keyUsable, reportKeyFailure } from "../../ai/keys";
 import { brainKey } from "../../voice/brains";
+import { voiceTier } from "../../voice/live";
+import { properties } from "../../repo";
 import { ago, badge, confirmForm, copyField, field, href, icon, input, layout, pageHead, panel, sheet } from "../ui";
 
 const ENGINE_PREFIX: Record<BrainKind, string> = { gemini: "Gemini%", openai: "OpenAI%", elevenlabs: "ElevenLabs%", local: "Self-hosted%", vapi: "vapi" };
@@ -113,9 +115,18 @@ ${
 }
 <form method="post" action="${href("/dashboard/voice/compare", p)}" style="margin-top:10px"><button class="btn btn-quiet btn-sm"${compareRunning ? " disabled" : ""}>${icon("sparkle", 14)}${scores.length ? "Compare again" : "Compare brains"}</button></form></div>`;
 
+  const tier = voiceTier(p);
+  const tierOpt = (v: string, label: string) => `<option value="${v}"${v === tier ? " selected" : ""}>${label}</option>`;
+  const tierForm = `<div class="brain-add" id="voice-tier"><form method="post" action="${href("/dashboard/voice/tier", p)}" class="form">
+${field(
+  "Call voice",
+  `<select name="voice_tier">${tierOpt("standard", "Standard: natural conversation (recommended)")}${tierOpt("economy", "Economy: turn-by-turn, lower AI cost")}</select>`,
+  "Standard talks and listens at the same time, so guests can interrupt like on a normal call. Economy listens, then answers: a short pause between turns, lower AI cost per minute. Either way, if the first choice can't answer, the other takes the call.",
+)}<button class="btn btn-quiet btn-sm">Save</button></form></div>`;
+
   return panel(
     "Voice brain",
-    `${fallback}${list}${sipNote}${compare}<div class="brain-add"><p class="field-l">Connect a brain</p><div class="kind-grid">${choose}</div></div>`,
+    `${fallback}${list}${sipNote}${tierForm}${compare}<div class="brain-add"><p class="field-l">Connect a brain</p><div class="kind-grid">${choose}</div></div>`,
     { flush: true, sub: "The AI that talks to callers. If the first can't answer, the next one takes the call.", id: "voice" },
   );
 }
@@ -203,6 +214,17 @@ $('#talk-go').addEventListener('click',async()=>{
 let compareRunning = false;
 
 export function registerVoice(r: Hono) {
+  r.post("/dashboard/voice/tier", async (c) => {
+    const p = current(c);
+    if (!p) return c.redirect("/dashboard");
+    const f = await c.req.parseBody();
+    const voice_tier = f.voice_tier === "economy" ? "economy" : "standard";
+    properties.update(p.id, { voice_tier });
+    return go(c, p, "/dashboard/integrations#voice-tier", {
+      msg: voice_tier === "economy" ? "Calls now start on the economy voice. The natural-conversation brain stays behind it as a backup." : "Calls now start on the natural-conversation voice.",
+    });
+  });
+
   r.post("/dashboard/voice/compare", (c) => {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
