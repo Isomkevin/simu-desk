@@ -1,65 +1,67 @@
-# Graph Report - Simu_Desk  (2026-11-30)
+# Graph Report - Simu_Desk  (2026-12-02)
 
 ## Corpus Check
-- cluster-only mode — file stats not available
+- 185 files · ~209,898 words
+- Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 22 file(s) not represented in the graph (top: (none) 10, .cmd 6, .example 2)
 
 ## Summary
-- 2614 nodes · 7172 edges · 166 communities (136 shown, 30 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 138 edges (avg confidence: 0.85)
-- Token cost: 5,831 input · 1,952 output
+- 2806 nodes · 7805 edges · 195 communities (161 shown, 34 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 144 edges (avg confidence: 0.85)
+- Token cost: 143,888 input · 30,047 output
 
 ## Graph Freshness
-- Built from commit: `464a0f6f`
+- Built from commit: `d2859763`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Web Utilities and Callbacks
-- Admin Console and Policies
+- escapeHtml
+- governance.ts
 - Python HTTP Server
 - SRTP Crypto and Keys
 - Capability Matrix and Evidence
-- Agent Diagnostics and Sessions
-- Database Schema and Migrations
+- ai/gemini.ts
+- src/db.ts
 - Gemini AI Engine
 - Voice Engine Orchestration
-- GitHub Actions Workflow
+- with
 - Call Flow Logic
 - Mobile Money Integration
-- Secret Management
-- Call Summarization and Context
+- brains.ts
+- vapi.ts
 - Scenario Utterances and Corpus
-- Calendar and Room Availability
-- Booking Management
+- util.ts
+- current
 - Installation and Deployment Guides
-- Prompt Engineering and Greetings
+- prompt.ts
 - Showcase and Health Checks
 - Audio Encoding Utilities
 - Language Evaluation Tools
 - Docker Compose Configuration
 - SIP Message Parsing
 - SIP User Agent
-- Africa's Talking Platform Guides
+- CHECKLIST.md
 - E2E Auth Testing
 - Language Detection
-- RTP and Audio Sinks
+- ua.ts
 - Translation Services
 - Project Dependencies
 - App Routing and Webhooks
 - Agent Callback Management
-- Console App State
-- Admin Authentication
+- console/app.ts
+- bookings.ts
 - Guest SMS and Payments
-- System Verification Tests
+- bun run doctor
 - Icon and Asset Generation
-- Booking Tools and Actions
+- pages/languages.ts
 - Feature Overview and Demos
 - Configuration Metadata
-- M-Pesa Payment Integration
-- TTS and PCM Utilities
+- mpesa.ts
+- cascade.ts
 - Voice Brain Platforms
 - RTP Session Handling
-- WhatsApp Integration
+- pages/connections.ts
 - Branding and External Services
 - Deployment Outputs
 - Brain Testing Utilities
@@ -71,10 +73,10 @@
 - CloudFormation Parameters
 - Multilingual Pipeline
 - Cascade Voice Engine
-- Console Server and DB
+- stt-eval.ts
 - Deployment Parameter Labels
 - Azure Network Configuration
-- Static Site Pages
+- ref_node_fs
 - Tunneling Library
 - Call Activity Guard
 - AWS Template Metadata
@@ -93,7 +95,7 @@
 - App Environment Config
 - Local Voice Environment
 - Cost and Usage Monitoring
-- Realtime Server and SIP
+- data.ts
 - Environment Configuration
 - Connection Management
 - IAM Roles and Policies
@@ -128,7 +130,7 @@
 - SSH Access Configuration
 - Cloud-Init Server Setup
 - Development Environment Setup
-- Marketplace Submission Process
+- webpush.ts
 - AWS Resource Mapping
 - Instance Type Configuration
 - Azure Deployment Template
@@ -178,28 +180,57 @@
 - Android Maskable Icons
 - Payment System Testing
 - WhatsApp Integration Testing
+- keys.ts
+- live.ts
+- agentcall.ts
+- whatsapp.test.ts
+- admin.ts
+- stt.ts
+- agent.ts
+- consolelink.ts
+- tools.ts
+- keys.test.ts
+- prices
+- GeminiLiveEngine
+- lang.test.ts
+- on
+- steps
+- StreamBridge
+- 5. First real calls
+- at-registry
+- image
+- Africa's Talking Marketplace listing: Simu Desk
+- missed.test.ts
+- 8. Troubleshooting
+- 18 · Several AI keys, running out, and balances
+- 4. Verify everything
+- jobs
+- Simu Desk documentation
+- bun run dev
+- simu-desk.sqlite
+- USSD Simulator
 
 ## God Nodes (most connected - your core abstractions)
-1. `escapeHtml()` - 75 edges
-2. `href()` - 52 edges
-3. `config` - 51 edges
+1. `escapeHtml()` - 85 edges
+2. `config` - 55 edges
+3. `href()` - 54 edges
 4. `registerBookings()` - 50 edges
-5. `icon()` - 47 edges
-6. `handleVoice()` - 46 edges
-7. `normalizePhone()` - 44 edges
-8. `LiveSession` - 40 edges
-9. `registerToday()` - 39 edges
-10. `layout()` - 38 edges
+5. `icon()` - 49 edges
+6. `handleVoice()` - 47 edges
+7. `nowIso()` - 46 edges
+8. `normalizePhone()` - 46 edges
+9. `LiveSession` - 44 edges
+10. `registerToday()` - 41 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Files` --references--> `depositMethod()`  [INFERRED]
   docs/17-whatsapp-and-mobile-money.md → src/flows.ts
-- `Files` --references--> `checkDeposit()`  [INFERRED]
-  docs/17-whatsapp-and-mobile-money.md → src/flows.ts
 - `Files` --references--> `watchDeposit()`  [INFERRED]
   docs/17-whatsapp-and-mobile-money.md → src/flows.ts
-- `rwLodge()` --calls--> `serializeSettings()`  [EXTRACTED]
-  tests/lang.test.ts → src/lang/settings.ts
+- `Files` --references--> `checkDeposit()`  [INFERRED]
+  docs/17-whatsapp-and-mobile-money.md → src/flows.ts
+- `configured()` --calls--> `scribeKey()`  [EXTRACTED]
+  scripts/stt-eval.ts → src/lang/routing.ts
 - `bun run doctor` --calls--> `Africa's Talking`  [INFERRED]
   docs/04-verify.md → site/index.html
 
@@ -210,11 +241,7 @@
 - **Africa's Talking Product Integration** — africastalking_voice, africas_talking_sms, africas_talking_ussd [EXTRACTED 0.90]
 - **Booking Lifecycle Flow** — src_booking, src_flows, src_payments_mpesa, src_channels [EXTRACTED 0.90]
 - **Data Management Flow** — sqlite_database, deploy_backup, deploy_restore [EXTRACTED 0.90]
-- **Demo Readiness Flow** — bun_run_doctor, bun_run_tunnel, simu_desk_dashboard [EXTRACTED 0.90]
 - **Deployment and Hosting Documentation** — docs_10_deploy, docs_11_deploy_aws, docs_12_deploy_azure [EXTRACTED 0.90]
-- **Deployment Workflow** — bun_run_tunnel, bun_run_dev, simu_desk_dashboard [EXTRACTED 0.90]
-- **Simu Desk Deployment Stack** — bun, cloudflared, docker_desktop, ngrok [EXTRACTED 0.90]
-- **Booking Management System** — src_booking, src_integrations_calendar, m_pesa [EXTRACTED 0.95]
 - **Deployment Orchestration** — deploy_install_sh, deploy_cloud_init, deploy_aws_simu_desk_yaml [EXTRACTED 0.95]
 - **Kinyarwanda Path to Production** — docs_16_languages_kinyarwanda, docs_16_languages_eval_script, docs_16_languages_omnilingual_asr [EXTRACTED 0.95]
 - **Mobile Money Payment Flow** — src_payments_mobilemoney, src_flows, docs_17_whatsapp_and_mobile_money_mtn_momo, docs_17_whatsapp_and_mobile_money_airtel_money [EXTRACTED 0.95]
@@ -223,7 +250,6 @@
 - **Africa's Talking Product Integration** — africastalking_voice, africas_talking_sms, africas_talking_ussd [EXTRACTED 1.00]
 - **Cost Control Precedence** — docs_15_operator_console_console, docs_14_cost_controls_admin_panel, docs_14_cost_controls_cost_prices [EXTRACTED 1.00]
 - **External Service Integration** — google_ai_studio, africas_talking, safaricom_daraja [EXTRACTED 1.00]
-- **External Service Integrations** — gemini_api, africas_talking, m_pesa [EXTRACTED 1.00]
 - **Language Processing Flow** — docs_16_languages_language_manager, docs_16_languages_detector, docs_16_languages_routing [EXTRACTED 1.00]
 - **Simu Desk Service Infrastructure** — africas_talking, gemini, safaricom_daraja, vercel, sautikit [EXTRACTED 1.00]
 - **Verification Suite** — bun_test, bun_run_e2e, bun_run_doctor [EXTRACTED 1.00]
@@ -232,94 +258,94 @@
 - **Guest Booking Flow** — simu_desk_ai, mpesa_integration, africas_talking_sms, owner_dashboard [INFERRED 0.85]
 - **Voice Communication Stack** — sip_protocol, gemini_ai, africas_talking_platform [INFERRED 0.85]
 
-## Communities (166 total, 30 thin omitted)
+## Communities (195 total, 34 thin omitted)
 
-### Community 0 - "Web Utilities and Callbacks"
-Cohesion: 0.05
-Nodes (182): hono, agentCallHistory(), deleteAgentCallback(), pendingAgentCallbacks(), utcToLocalInput(), ensureWebhookIds(), whatsappWebhookUrl(), webhookUrl() (+174 more)
+### Community 0 - "escapeHtml"
+Cohesion: 0.07
+Nodes (86): hono, autoSwitch(), KeyHealth, keyHealth, keySwitches, lodgeSwitchSetting(), settingValue(), conflicts() (+78 more)
 
-### Community 1 - "Admin Console and Policies"
-Cohesion: 0.05
-Nodes (73): Admin Overview Screenshot, Owner Usage Screenshot, applyPolicy(), put(), consoleEnabled(), ConsolePolicy, consoleUrl(), installId() (+65 more)
+### Community 1 - "governance.ts"
+Cohesion: 0.09
+Nodes (33): Admin Overview Screenshot, Owner Usage Screenshot, activeAiCalls(), Admission, admitCall(), aiKeysAvailable(), AlertSender, budgetState() (+25 more)
 
 ### Community 2 - "Python HTTP Server"
 Cohesion: 0.06
 Nodes (12): Handler, parse_multipart(), pipeline(), Config, env(), main(), handler(), parse_wav_or_pcm() (+4 more)
 
 ### Community 3 - "SRTP Crypto and Keys"
-Cohesion: 0.06
-Nodes (35): RFC-4568, RFC-5626, resetWhatsappInbound(), Context, deriveSessionKeys(), derive(), headerLength(), inlineOf() (+27 more)
+Cohesion: 0.08
+Nodes (27): RFC-4568, RFC-5626, hasBrain(), AudioSink, Context, deriveSessionKeys(), derive(), headerLength() (+19 more)
 
 ### Community 4 - "Capability Matrix and Evidence"
-Cohesion: 0.08
-Nodes (47): Capability Matrix, Language Evaluation Script, getSetting(), setSetting(), allStatuses(), BARS, CapabilityView, Evidence (+39 more)
+Cohesion: 0.10
+Nodes (33): Capability Matrix, Language Evaluation Script, db, getSetting(), allStatuses(), BARS, CapabilityView, Evidence (+25 more)
 
-### Community 5 - "Agent Diagnostics and Sessions"
-Cohesion: 0.08
-Nodes (44): args, missing, Result, results, defaultCaller(), ModelCaller, Session, sessions (+36 more)
+### Community 5 - "ai/gemini.ts"
+Cohesion: 0.15
+Nodes (16): args, missing, Result, results, defaultCaller(), adaptForModel(), GeminiError, GeminiPart (+8 more)
 
-### Community 6 - "Database Schema and Migrations"
+### Community 6 - "src/db.ts"
 Cohesion: 0.07
-Nodes (31): config, BookingStatus, CallbackRecord, CallbackStatus, db, Faq, MessageRecord, migrate() (+23 more)
+Nodes (22): BookingStatus, CallbackRecord, CallbackStatus, Faq, migrate(), open(), PaymentStatus, TranscriptLine (+14 more)
 
 ### Community 7 - "Gemini AI Engine"
-Cohesion: 0.10
-Nodes (17): FunctionDeclaration, b64ToBytes(), clear(), GeminiLiveEngine, GeminiOptions, liveUrl(), OPENAI_DEFAULT_MODEL, OPENAI_DEFAULT_VOICE (+9 more)
+Cohesion: 0.11
+Nodes (19): FunctionDeclaration, b64ToBytes(), bytesToInt16(), elevenApiBase(), elevenConversationUrl(), ElevenLabsEngine, ElevenLabsOptions, elevenWsBase() (+11 more)
 
 ### Community 8 - "Voice Engine Orchestration"
-Cohesion: 0.11
-Nodes (6): Brain, runScenario(), VoiceEngine, LiveSession, mine(), StreamBridge
+Cohesion: 0.12
+Nodes (8): createEngine(), confirmed(), lineAudio(), runScenario(), VoiceEngine, connectTimeoutMs(), LiveSession, mine()
 
-### Community 9 - "GitHub Actions Workflow"
-Cohesion: 0.05
-Nodes (41): runs-on, steps, AT_IMAGE, AT_REGISTRY, env, if, needs, permissions (+33 more)
+### Community 9 - "with"
+Cohesion: 0.18
+Nodes (11): with, cache-from, cache-to, context, labels, password, platforms, push (+3 more)
 
 ### Community 10 - "Call Flow Logic"
-Cohesion: 0.14
-Nodes (38): openingLine(), markCallbackAnswered(), markCallbackEnded(), enterUsage(), escapeXml(), buildTurnResponse(), CallState, fetchRecording() (+30 more)
+Cohesion: 0.12
+Nodes (41): openingLine(), handleCallEnded(), markCallbackAnswered(), enterUsage(), escapeXml(), buildTurnResponse(), CallState, fetchRecording() (+33 more)
 
 ### Community 11 - "Mobile Money Integration"
-Cohesion: 0.10
-Nodes (37): Airtel Money, MTN MoMo, MTN MoMo and Airtel Money, Testing locally, The flow, AirtelCfg, airtelConfig(), airtelHeaders() (+29 more)
+Cohesion: 0.11
+Nodes (36): Airtel Money, MTN MoMo, MTN MoMo and Airtel Money, Testing locally, The flow, AirtelCfg, airtelConfig(), airtelHeaders() (+28 more)
 
-### Community 12 - "Secret Management"
-Cohesion: 0.08
-Nodes (29): request(), I(), S(), toolDeclarations(), decryptSecret(), deriveToken(), encryptSecret(), key() (+21 more)
+### Community 12 - "brains.ts"
+Cohesion: 0.14
+Nodes (17): fingerprint(), KeyProvider, pickKeys(), serverGeminiKeys(), setAiKeysCheck(), anyBrain(), BRAIN_KINDS, brainKey() (+9 more)
 
-### Community 13 - "Call Summarization and Context"
-Cohesion: 0.10
-Nodes (35): summarizeCall(), vocabulary(), GreetingKind, AgentContext, handleCallEnded(), Property, sendOwnerCallSummary(), voiceConnections (+27 more)
+### Community 13 - "vapi.ts"
+Cohesion: 0.20
+Nodes (18): summarizeCall(), sendOwnerCallSummary(), assistantFor(), bridgeFor(), bridges, _bridges, handleVapiMessage(), hookUrl() (+10 more)
 
 ### Community 14 - "Scenario Utterances and Corpus"
-Cohesion: 0.07
-Nodes (26): one(), mediaDir, text(), MIXED, Scenario, SCENARIOS, Utterance, UTTERANCES (+18 more)
-
-### Community 15 - "Calendar and Room Availability"
 Cohesion: 0.11
-Nodes (32): RFC-5545, RoomAvailability, parseNight(), buildIcs(), CalendarFeed, calendarFeeds, calendarToken(), compact() (+24 more)
+Nodes (16): en, fill(), fr, PACKS, phrase(), PHRASE_KEYS, PhraseKey, PhrasePack (+8 more)
 
-### Community 16 - "Booking Management"
-Cohesion: 0.13
-Nodes (31): arrivalsOn(), BookingError, changeBooking(), ChangeInput, checkAvailability(), closedUnits(), confirmBooking(), createHold() (+23 more)
+### Community 15 - "util.ts"
+Cohesion: 0.07
+Nodes (64): RFC-5545, findBooking(), arrivalsOn(), BookingError, bookingsForPhone(), cancelBooking(), changeBooking(), ChangeInput (+56 more)
+
+### Community 16 - "current"
+Cohesion: 0.20
+Nodes (15): forwardingSms(), slugify(), ownerAlertMode(), pushToOwner(), roomTypes, current(), go(), registerAlerts() (+7 more)
 
 ### Community 17 - "Installation and Deployment Guides"
-Cohesion: 0.11
-Nodes (24): Bun, bun run dev, bun run tunnel, cloudflared, deploy/aws/simu-desk.yaml, Azure ARM Template, deploy/install.sh, Docker Desktop (+16 more)
+Cohesion: 0.13
+Nodes (17): Africa's Talking Marketplace, Bun, bun run e2e, bun test, deploy/aws/simu-desk.yaml, Azure ARM Template, deploy/install.sh, Docker Desktop (+9 more)
 
-### Community 18 - "Prompt Engineering and Greetings"
-Cohesion: 0.16
-Nodes (30): tasks(), dropSession(), getSession(), runTurn(), dateContext(), greeting(), greetingInstruction(), languageSection() (+22 more)
+### Community 18 - "prompt.ts"
+Cohesion: 0.26
+Nodes (15): dateContext(), greeting(), one(), greetingInstruction(), languageSection(), NUMBER_RULES, speakingNumbers(), systemPrompt() (+7 more)
 
 ### Community 19 - "Showcase and Health Checks"
 Cohesion: 0.08
 Nodes (27): args, at, c, confirmOf(), dataDir, FAST, guestTurn(), health (+19 more)
 
 ### Community 20 - "Audio Encoding Utilities"
-Cohesion: 0.11
-Nodes (21): wavB64(), phoneChannel(), alawDecode(), alawEncode(), alawToLinear(), bytesToB64(), int16ToBytes(), linearToAlaw() (+13 more)
+Cohesion: 0.09
+Nodes (24): wavB64(), phoneChannel(), alawDecode(), alawEncode(), alawToLinear(), bytesToB64(), int16ToBytes(), linearToAlaw() (+16 more)
 
 ### Community 21 - "Language Evaluation Tools"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (27): args, blank(), clips(), evidence, langs, log(), main(), MODES (+19 more)
 
 ### Community 22 - "Docker Compose Configuration"
@@ -328,67 +354,67 @@ Nodes (29): context, dockerfile, depends_on, environment, image, ports, restart,
 
 ### Community 23 - "SIP Message Parsing"
 Cohesion: 0.14
-Nodes (25): data(), respond(), data(), respond(), buildSip(), CANON, canon(), COMPACT (+17 more)
+Nodes (21): data(), respond(), data(), respond(), buildSip(), canon(), header(), parseSip() (+13 more)
 
 ### Community 24 - "SIP User Agent"
-Cohesion: 0.17
-Nodes (7): newBranch(), randomToken(), chooseCodec(), parseSdp(), SipUserAgent, resend(), startSipPhone()
+Cohesion: 0.12
+Nodes (13): resolveBrains(), endBridge(), registerBridge(), headersAll(), buildAnswer(), buildOffer(), chooseCodec(), parseSdp() (+5 more)
 
-### Community 25 - "Africa's Talking Platform Guides"
-Cohesion: 0.08
-Nodes (25): Africa's Talking SMS, Africa's Talking USSD, Africa's Talking Voice, Africa's Talking Marketplace, deploy/, Simu Desk Docker Image, Dockerfile, 5.1 Call the lodge (+17 more)
+### Community 25 - "CHECKLIST.md"
+Cohesion: 0.12
+Nodes (17): Africa's Talking SMS, Africa's Talking USSD, Africa's Talking Voice, deploy/, Simu Desk Docker Image, Dockerfile, Simu Desk Install UI Screenshot, Simu Desk Overview Dashboard Screenshot (+9 more)
 
 ### Community 26 - "E2E Auth Testing"
-Cohesion: 0.08
-Nodes (21): RFC-2617, agentScript(), auth, CHECK_IN, CHECK_OUT, failed, fakeAt, fakeGemini (+13 more)
+Cohesion: 0.10
+Nodes (15): agentScript(), auth, CHECK_IN, CHECK_OUT, failed, fakeAt, fakeGemini, geminiCalls (+7 more)
 
 ### Community 27 - "Language Detection"
 Cohesion: 0.10
-Nodes (15): Language Detector, Language Manager, COMMON, Detection, FEATURES, LANGS, requestedLanguage(), REQUESTS (+7 more)
+Nodes (18): Language Detector, Language Manager, getSession(), COMMON, Detection, detectLanguage(), FEATURES, LANGS (+10 more)
 
-### Community 28 - "RTP and Audio Sinks"
-Cohesion: 0.09
-Nodes (19): registerBridge(), AudioSink, paramOf(), tagOf(), uriOf(), userOf(), Sock, RFC-4733 (+11 more)
+### Community 28 - "ua.ts"
+Cohesion: 0.20
+Nodes (12): CANON, COMPACT, newBranch(), paramOf(), randomToken(), tagOf(), RFC-3261, uriOf() (+4 more)
 
 ### Community 29 - "Translation Services"
-Cohesion: 0.08
-Nodes (12): translate(), translateOrKeep(), translateKey(), checkIn, checkOut, fakeLive, fakeRest, heard (+4 more)
+Cohesion: 0.09
+Nodes (9): checkIn, checkOut, fakeLive, fakeRest, heard, liveMsgs, restCalls, spoken (+1 more)
 
 ### Community 30 - "Project Dependencies"
 Cohesion: 0.08
-Nodes (26): dependencies, hono@^4.13.22, qrcode-generator@^2.0.4, description, devDependencies, @types/bun@^1.4.5, typescript@^5.9.0, name (+18 more)
+Nodes (27): dependencies, hono@^4.13.22, qrcode-generator@^2.0.4, description, devDependencies, @types/bun@^1.4.5, typescript@^5.9.0, name (+19 more)
 
 ### Community 31 - "App Routing and Webhooks"
-Cohesion: 0.13
-Nodes (21): adminBasic, adminGate(), auth(), basic, parseStkCallback(), calls, properties, contexts (+13 more)
+Cohesion: 0.14
+Nodes (19): mediaPath(), adminCookieOk(), adminGate(), adminSig(), auth(), basic, basicOk(), calls (+11 more)
 
 ### Community 32 - "Agent Callback Management"
-Cohesion: 0.14
-Nodes (23): AGENT_PURPOSES, agentCallById(), agentCallContext(), AgentCallRequest, AgentPurpose, callbackRepo, callContextForCallback(), callingHours() (+15 more)
+Cohesion: 0.12
+Nodes (28): AGENT_PURPOSES, agentCallById(), agentCallContext(), AgentCallRequest, AgentPurpose, callContextForCallback(), callingHours(), cancelAgentCallback() (+20 more)
 
-### Community 33 - "Console App State"
-Cohesion: 0.10
-Nodes (14): badge(), connectionChips(), effectivePolicy(), flash(), h(), health(), InstallRow, LodgeSnap (+6 more)
+### Community 33 - "console/app.ts"
+Cohesion: 0.05
+Nodes (49): badge(), connectionChips(), consoleApp, effectivePolicy(), flash(), h(), health(), InstallRow (+41 more)
 
-### Community 34 - "Admin Authentication"
-Cohesion: 0.11
-Nodes (24): savePolicy(), Admin, adminByEmail(), adminById(), b32decode(), clearFailures(), createAdmin(), createSession() (+16 more)
+### Community 34 - "bookings.ts"
+Cohesion: 0.13
+Nodes (40): confirmBooking(), getBooking(), Booking, callCost(), kes(), roomName(), safeTo(), allMessages() (+32 more)
 
 ### Community 35 - "Guest SMS and Payments"
-Cohesion: 0.17
-Nodes (25): Files, Simu Desk Operator Console UI, momoCallback(), bookingByCheckoutId(), setPayment(), sendGuestText(), sendSms(), smsUrl() (+17 more)
+Cohesion: 0.14
+Nodes (38): Files, Simu Desk Operator Console UI, bookingView(), depositNote(), executeTool(), roomLine(), momoCallback(), bookingByCheckoutId() (+30 more)
 
-### Community 36 - "System Verification Tests"
-Cohesion: 0.08
-Nodes (23): Africa's Talking Platform, bun run doctor, bun run e2e, bun run showcase, bun test, 4.1 `bun test`: unit and integration tests (5 s), 4.2 `bun run e2e`: the whole system, no credentials needed (60 s), 4.3 `bun run doctor`: your real accounts and network (30 s) (+15 more)
+### Community 36 - "bun run doctor"
+Cohesion: 0.20
+Nodes (10): Africa's Talking Platform, bun run doctor, bun run showcase, bun run tunnel, cloudflared, Demo Day Runbook, Deployment Guide, Troubleshooting Guide (+2 more)
 
 ### Community 37 - "Icon and Asset Generation"
-Cohesion: 0.10
-Nodes (19): artwork, browser, BROWSERS, doc(), ICON_DIR, outputs, profile, render() (+11 more)
+Cohesion: 0.15
+Nodes (11): artwork, browser, BROWSERS, doc(), ICON_DIR, outputs, profile, render() (+3 more)
 
-### Community 38 - "Booking Tools and Actions"
-Cohesion: 0.23
-Nodes (24): bookingView(), depositNote(), executeTool(), findBooking(), roomLine(), bookingsForPhone(), cancelBooking(), getBookingByRef() (+16 more)
+### Community 38 - "pages/languages.ts"
+Cohesion: 0.18
+Nodes (19): base(), byCode, Documented, language(), LANGUAGES, Market, market(), MARKETS (+11 more)
 
 ### Community 39 - "Feature Overview and Demos"
 Cohesion: 0.09
@@ -398,29 +424,29 @@ Nodes (23): Check everything before a live call, Connect Africa's Talking, Cost 
 Cohesion: 0.11
 Nodes (22): metadata, type, metadata, type, metadata, type, metadata, type (+14 more)
 
-### Community 41 - "M-Pesa Payment Integration"
-Cohesion: 0.16
-Nodes (16): M-Pesa / Daraja, log, mpesaPhone(), normalizePhone(), slugify(), accessToken(), StkCallback, stkPush() (+8 more)
+### Community 41 - "mpesa.ts"
+Cohesion: 0.23
+Nodes (10): webhookUrl(), mpesaPhone(), callbackFor(), accessToken(), parseStkCallback(), StkCallback, stkPush(), StkResult (+2 more)
 
-### Community 42 - "TTS and PCM Utilities"
+### Community 42 - "cascade.ts"
 Cohesion: 0.14
-Nodes (16): inflight, keyFor(), mediaPath(), parseWav(), synthesize(), synthesizePcm(), viaOpenAICompatible(), bytesToInt16() (+8 more)
+Nodes (18): Cascade Pipeline, Routing, hasGeminiKey(), translate(), translateOrKeep(), inflight, keyFor(), synthesize() (+10 more)
 
 ### Community 43 - "Voice Brain Platforms"
 Cohesion: 0.10
 Nodes (20): Africa's Talking SIP, Voice Local Service, Voice Brains, 13 · Voice brains: Gemini, OpenAI, ElevenLabs, Vapi or your own, Connecting each one, Order and backup, Other voice platforms (Retell, Bland, your own agent), Security notes (+12 more)
 
 ### Community 44 - "RTP Session Handling"
-Cohesion: 0.13
-Nodes (6): parseStunAddress(), RtpSession, BridgeLeg, Dialog, localIPv4(), WaCall
+Cohesion: 0.12
+Nodes (8): parseStunAddress(), RtpSession, Sock, RFC-4733, Codec, BridgeLeg, Dialog, WaCall
 
-### Community 45 - "WhatsApp Integration"
-Cohesion: 0.17
-Nodes (14): connectionByWebhookId(), connectWhatsapp(), disconnectWhatsapp(), graph(), GraphError, inboundMessages(), InboundWhatsapp, lodgeForWhatsappNumber() (+6 more)
+### Community 45 - "pages/connections.ts"
+Cohesion: 0.08
+Nodes (43): connectionByWebhookId(), connectWhatsapp(), disconnectWhatsapp(), ensureWebhookIds(), graph(), GraphError, inboundMessages(), InboundWhatsapp (+35 more)
 
 ### Community 46 - "Branding and External Services"
-Cohesion: 0.14
-Nodes (17): Africa's Talking, AT_API_KEY, Google Gemini, LESOM Dynamics Venture Studio, M-Pesa Integration, Safaricom M-Pesa Daraja, SautiKit, Simu Desk Dashboard (+9 more)
+Cohesion: 0.19
+Nodes (13): Africa's Talking, AT_API_KEY, Google Gemini, LESOM Dynamics Venture Studio, Safaricom M-Pesa Daraja, SautiKit, SIP Credentials, Marketing Site (+5 more)
 
 ### Community 47 - "Deployment Outputs"
 Cohesion: 0.12
@@ -435,16 +461,16 @@ Cohesion: 0.15
 Nodes (16): day(), decodeSpeech(), faqAnswer(), gemini, guestText(), lastCall(), lastResult(), liveScript() (+8 more)
 
 ### Community 50 - "WhatsApp Inbound Handling"
-Cohesion: 0.29
-Nodes (16): getBooking(), ask(), askForNumber(), awaitingNumber, connectedNames(), fmt(), handleWhatsappInbound(), lastPayer (+8 more)
+Cohesion: 0.37
+Nodes (12): ask(), askForNumber(), awaitingNumber, connectedNames(), fmt(), handleWhatsappInbound(), lastPayer, onButton() (+4 more)
 
 ### Community 51 - "Tunneling and Port Management"
 Cohesion: 0.14
 Nodes (12): args, c, children, cleanup(), fail(), reachable(), Tunnel, lines (+4 more)
 
 ### Community 52 - "WhatsApp SIP Server"
-Cohesion: 0.31
-Nodes (3): SipMessage, WhatsappSipServer, resend()
+Cohesion: 0.26
+Nodes (4): SipMessage, WhatsappSipServer, resend(), updateWhatsappSipStatus()
 
 ### Community 53 - "TypeScript Configuration"
 Cohesion: 0.12
@@ -455,16 +481,16 @@ Cohesion: 0.13
 Nodes (15): AllowedPattern, Description, Type, Default, Type, Default, Description, Type (+7 more)
 
 ### Community 55 - "Multilingual Pipeline"
-Cohesion: 0.13
-Nodes (15): 16 · Languages, Adding a language, Cascade Pipeline, Cost and latency, Evaluation, How a call handles language, Kinyarwanda, Known limitations (+7 more)
+Cohesion: 0.15
+Nodes (13): 16 · Languages, Adding a language, Cost and latency, Evaluation, How a call handles language, Kinyarwanda, Known limitations, Omnilingual ASR Server (+5 more)
 
 ### Community 56 - "Cascade Voice Engine"
 Cohesion: 0.20
 Nodes (3): CascadeEngine, concat(), ToolResult
 
-### Community 57 - "Console Server and DB"
-Cohesion: 0.19
-Nodes (9): consoleApp, setupToken(), adminCount(), openConsoleDb(), randomToken(), setSetting(), setting(), port (+1 more)
+### Community 57 - "stt-eval.ts"
+Cohesion: 0.08
+Nodes (37): RFC-4180, scoreStt(), args, configured(), { items, skipped }, langs, MIME, missing (+29 more)
 
 ### Community 58 - "Deployment Parameter Labels"
 Cohesion: 0.14
@@ -474,9 +500,9 @@ Nodes (14): default, default, ParameterLabels, default, default, default, Descri
 Cohesion: 0.14
 Nodes (14): disablePasswordAuthentication, ssh, publicKeys, variables, azureFqdn, baseRules, hostName, linuxConfiguration (+6 more)
 
-### Community 60 - "Static Site Pages"
-Cohesion: 0.14
-Nodes (9): index, listing, pages, privacy, ROOT, SITE, terms, llmCalls (+1 more)
+### Community 60 - "ref_node_fs"
+Cohesion: 0.10
+Nodes (16): app, ASSET_DIR, ICON_FILES, ICONS, MANIFEST, offlinePage(), registerPwa(), SERVICE_WORKER (+8 more)
 
 ### Community 61 - "Tunneling Library"
 Cohesion: 0.31
@@ -542,17 +568,17 @@ Nodes (11): LLM_MODEL, LLM_URL, LOCAL_VOICE_TOKEN, PORT, STT_LANGUAGE, STT_MODEL
 Cohesion: 0.18
 Nodes (11): 14 · Cost controls: budgets, limits and the kill switch, Admin Panel, brain-test, COST_PRICES, Good starting points, Notes, Operator controls in the environment, Two views: operator and lodge owner (+3 more)
 
-### Community 79 - "Realtime Server and SIP"
-Cohesion: 0.22
-Nodes (6): app, server, watched, RealtimeData, realtimeHandlers, SIP Client
+### Community 79 - "data.ts"
+Cohesion: 0.14
+Nodes (35): describeState(), callbackRepo, CallRecord, RoomType, MONEY_NAME, arrivals(), Attention, bookingsCount() (+27 more)
 
 ### Community 80 - "Environment Configuration"
 Cohesion: 0.25
 Nodes (6): Config, env(), flag(), list(), num(), owner()
 
 ### Community 81 - "Connection Management"
-Cohesion: 0.22
-Nodes (10): Connection, ConnectionKind, connections, ConnectionStatus, ConnectionWithSecrets, FieldSpec, Row, safeJson() (+2 more)
+Cohesion: 0.32
+Nodes (7): Connection, ConnectionStatus, ConnectionWithSecrets, FieldSpec, Row, safeJson(), view()
 
 ### Community 82 - "IAM Roles and Policies"
 Cohesion: 0.20
@@ -587,7 +613,7 @@ Cohesion: 0.22
 Nodes (9): 3.1 Open the project, 3.2 Fill in `.env`, 3.3 Start the public tunnel, 3.4 Start Simu Desk, 3.5 Point Africa's Talking at Simu Desk, 3.6 Make the lodge yours (optional, good for the pitch), 3. Run Simu Desk and connect Africa's Talking, The easy way: one command (+1 more)
 
 ### Community 90 - "Demo Day Runbook"
-Cohesion: 0.22
+Cohesion: 0.25
 Nodes (8): 7. Demo day runbook, Backup demo that needs no network luck, If something breaks on stage, Likely judge questions, Morning at the venue, T-60 minutes, The 3-minute demo, The night before
 
 ### Community 91 - "AWS Elastic IP"
@@ -627,8 +653,8 @@ Cohesion: 0.29
 Nodes (7): 15 · Operator console: every install in one place, Connect installs, How console policy combines with an install's own settings, Security, Set up the console, Using the console, What installs send, and what they don't
 
 ### Community 101 - "WhatsApp Integration Features"
-Cohesion: 0.29
-Nodes (7): Call link and QR code, Deposits inside WhatsApp (payment buttons), How it works, In the operator console, What the owner needs from Meta, What the server needs, WhatsApp calls
+Cohesion: 0.22
+Nodes (8): 17 · WhatsApp calls and mobile-money deposits, Call link and QR code, Deposits inside WhatsApp (payment buttons), How it works, In the operator console, What the owner needs from Meta, What the server needs, WhatsApp calls
 
 ### Community 102 - "API Key Configuration"
 Cohesion: 0.33
@@ -678,9 +704,9 @@ Nodes (5): runcmd, write_files, content, path, permissions
 Cohesion: 0.33
 Nodes (6): 1.1 Bun (runs Simu Desk), 1.2 cloudflared (gives your laptop a public HTTPS address), 1.3 Docker Desktop (only for publishing to the Marketplace), 1.4 A code editor, 1.5 Get the project ready, 1. Install the tools (Windows)
 
-### Community 114 - "Marketplace Submission Process"
-Cohesion: 0.33
-Nodes (6): 1. The plugin itself ✅, 2. Before you make anything public, 3. Repository and images, 4. Marketplace submission ([docs/06](../docs/06-marketplace.md)), 5. Prove it end to end, Submission checklist: Africa's Talking Marketplace
+### Community 114 - "webpush.ts"
+Cohesion: 0.09
+Nodes (32): RFC-8188, RFC-8292, loadServerKeys(), decryptSecret(), deriveToken(), encryptSecret(), key(), maskSecret() (+24 more)
 
 ### Community 115 - "AWS Resource Mapping"
 Cohesion: 0.40
@@ -778,25 +804,125 @@ Nodes (3): Voice Local Requirements, httpx, websockets
 Cohesion: 1.00
 Nodes (3): Simu Desk Logo (PNG), Simu Desk Logo (SVG), Simu Desk
 
+### Community 166 - "keys.ts"
+Cohesion: 0.10
+Nodes (29): AT_REF, atBase(), atLowBalance(), refreshAtBalance(), refreshBalances(), refreshElevenLabs(), startBalanceChecks(), adminKeys (+21 more)
+
+### Community 167 - "live.ts"
+Cohesion: 0.10
+Nodes (19): GreetingKind, AgentContext, mediaDir, Property, Brain, BrainScore, RunResult, saveRun() (+11 more)
+
+### Community 168 - "agentcall.ts"
+Cohesion: 0.22
+Nodes (24): agentCallHistory(), deleteAgentCallback(), pendingAgentCallbacks(), utcToLocalInput(), agentCallButton(), callHoursLabel(), editSheet(), guestName() (+16 more)
+
+### Community 169 - "whatsapp.test.ts"
+Cohesion: 0.09
+Nodes (14): RFC-2617, resetWhatsappInbound(), Challenge, digestHeader(), md5(), parseChallenge(), verifyDigest(), dir (+6 more)
+
+### Community 170 - "admin.ts"
+Cohesion: 0.11
+Nodes (18): status, BudgetState, Category, costliestCalls(), DEFAULT_PRICES, OverBudget, saveLimits(), server (+10 more)
+
+### Community 171 - "stt.ts"
+Cohesion: 0.17
+Nodes (20): runTurn(), vocabulary(), firstContent(), quickText(), textOf(), Audio, estimateSeconds(), EXT (+12 more)
+
+### Community 172 - "agent.ts"
+Cohesion: 0.14
+Nodes (16): ModelCaller, Session, sessions, setModelCaller(), TurnInput, TurnResult, GeminiContent, GenerateRequest (+8 more)
+
+### Community 173 - "consolelink.ts"
+Cohesion: 0.27
+Nodes (14): keyUsable(), applyPolicy(), put(), consoleEnabled(), ConsolePolicy, consoleUrl(), installId(), installToken() (+6 more)
+
+### Community 174 - "tools.ts"
+Cohesion: 0.21
+Nodes (13): request(), Channel, I(), S(), toolDeclarations(), provisionElevenLabs(), testBrain(), toJsonSchema() (+5 more)
+
+### Community 175 - "keys.test.ts"
+Cohesion: 0.15
+Nodes (8): lodge(), fakeGemini, fakeOpenAI, geminiCalls, geminiMode, oa, runCall(), slug()
+
+### Community 176 - "prices"
+Cohesion: 0.42
+Nodes (12): currentUsage(), meter(), meterSttSeconds(), meterTelco(), meterTextTokens(), meterTranslation(), meterTts(), meterVoiceMinutes() (+4 more)
+
+### Community 177 - "GeminiLiveEngine"
+Cohesion: 0.24
+Nodes (5): GeminiLiveEngine, connect(), fake, setup, setups
+
+### Community 178 - "lang.test.ts"
+Cohesion: 0.27
+Nodes (7): MIXED, Scenario, SCENARIOS, Utterance, UTTERANCES, serializeSettings(), rwLodge()
+
+### Community 179 - "on"
+Cohesion: 0.22
+Nodes (8): name, on, pull_request, push, schedule, workflow_dispatch, branches, cron
+
+### Community 180 - "steps"
+Cohesion: 0.36
+Nodes (9): steps, steps, steps, id, if, name, run, uses (+1 more)
+
+### Community 182 - "5. First real calls"
+Cohesion: 0.25
+Nodes (8): 5.1 Call the lodge, 5.2 Book a room (script), 5.3 Try the other things guests do, 5.4 Owner USSD menu (AT simulator), 5.5 Web test console (no phone needed), 5.6 Missed calls: AI picks up and rings back, 5.7 Call a guest back from the dashboard, 5. First real calls
+
+### Community 183 - "at-registry"
+Cohesion: 0.25
+Nodes (8): continue-on-error, env, if, needs, runs-on, AT_IMAGE, AT_REGISTRY, at-registry
+
+### Community 184 - "image"
+Cohesion: 0.25
+Nodes (8): if, needs, permissions, runs-on, image, permissions, contents, packages
+
+### Community 185 - "Africa's Talking Marketplace listing: Simu Desk"
+Cohesion: 0.25
+Nodes (8): Africa's Talking Marketplace listing: Simu Desk, Basics, Callback URLs (shown in the dashboard under **Settings → Links for your phone provider**), Database / storage, Environment variables, Managed: LESOM runs Simu Desk for you, Pricing plans, Self-run: on your own Africa's Talking account
+
+### Community 186 - "missed.test.ts"
+Cohesion: 0.32
+Nodes (6): hangup(), inbound(), placed, post(), saved, sms
+
+### Community 187 - "8. Troubleshooting"
+Cohesion: 0.29
+Nodes (7): 8. Troubleshooting, Calling the number, Dashboard and server, Gemini errors, Missed calls, SIP phone does not register, SMS, USSD, M-Pesa
+
+### Community 188 - "18 · Several AI keys, running out, and balances"
+Cohesion: 0.29
+Nodes (6): 18 · Several AI keys, running out, and balances, Adding keys, Balances that can be read, Seeing what's low or used up, Switching when a key runs out, What "used up" means
+
+### Community 189 - "4. Verify everything"
+Cohesion: 0.40
+Nodes (5): 4.1 `bun test`: unit and integration tests (5 s), 4.2 `bun run e2e`: the whole system, no credentials needed (60 s), 4.3 `bun run doctor`: your real accounts and network (30 s), 4.4 `bun run doctor --call`: AT rings your phone, 4. Verify everything
+
+### Community 190 - "jobs"
+Cohesion: 0.40
+Nodes (5): runs-on, jobs, deploy-lint, test, runs-on
+
+### Community 191 - "Simu Desk documentation"
+Cohesion: 0.67
+Nodes (3): Simu Desk documentation, The road to the finish line, What's already done for you
+
 ## Knowledge Gaps
-- **86 isolated node(s):** `RFC-5545`, `RFC-3261`, `RFC-2617`, `RFC-4733`, `RFC-4733` (+81 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1055 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **30 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **93 isolated node(s):** `RFC-6238`, `DEBIAN_FRONTEND`, `RFC-5545`, `RFC-4180`, `RFC-8291` (+88 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1133 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **34 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `2. Accounts and keys` connect `Installation and Deployment Guides` to `Account and Key Setup`, `System Verification Tests`, `Branding and External Services`, `M-Pesa Payment Integration`?**
-  _High betweenness centrality (0.226) - this node is a cross-community bridge._
-- **What connects `RFC-5545`, `RFC-3261`, `RFC-2617` to the rest of the system?**
-  _86 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Web Utilities and Callbacks` be split into smaller, more focused modules?**
-  _Cohesion score 0.05102134707397865 - nodes in this community are weakly interconnected._
-- **Why does `Africa's Talking` connect `Branding and External Services` to `Installation and Deployment Guides`, `Call Flow Logic`, `System Verification Tests`?**
-  _High betweenness centrality (0.218) - this node is a cross-community bridge._
-- **Should `Admin Console and Policies` be split into smaller, more focused modules?**
-  _Cohesion score 0.050140056022408966 - nodes in this community are weakly interconnected._
-- **Why does `parameters` connect `Configuration Metadata` to `Domain Metadata Configuration`, `GitHub Token Metadata`, `Deployment Location Configuration`, `Repository URL Metadata`, `SIP Password Metadata`, `SIP Username Metadata`, `SSH Source Configuration`, `Azure Deployment Template`, `Authentication Type Configuration`, `VM Size Configuration`, `Admin Username Configuration`, `AT Username Configuration`, `Git Branch Configuration`, `Dashboard Password Metadata`, `DNS Label Configuration`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+- **Why does `Africa's Talking` connect `Branding and External Services` to `Call Flow Logic`, `bun run doctor`?**
+  _High betweenness centrality (0.232) - this node is a cross-community bridge._
+- **What connects `RFC-6238`, `DEBIAN_FRONTEND`, `RFC-5545` to the rest of the system?**
+  _93 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `escapeHtml` be split into smaller, more focused modules?**
+  _Cohesion score 0.07474276839448651 - nodes in this community are weakly interconnected._
+- **Why does `bun run doctor` connect `bun run doctor` to `Installation and Deployment Guides`, `Branding and External Services`?**
+  _High betweenness centrality (0.228) - this node is a cross-community bridge._
+- **Should `governance.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.08677098150782361 - nodes in this community are weakly interconnected._
+- **Why does `Documentation` connect `Installation and Deployment Guides` to `WhatsApp Integration Features`, `Feature Overview and Demos`, `Voice Brain Platforms`, `CHECKLIST.md`, `18 · Several AI keys, running out, and balances`, `Simu Desk documentation`?**
+  _High betweenness centrality (0.145) - this node is a cross-community bridge._
 - **Should `Python HTTP Server` be split into smaller, more focused modules?**
   _Cohesion score 0.06298701298701298 - nodes in this community are weakly interconnected._
