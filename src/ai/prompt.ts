@@ -37,7 +37,13 @@ export function systemPrompt(property: Property, channel: Channel, callerPhone: 
   const ls = langSettings(property);
   const langs = orderedLanguages(ls);
   const voiceRules =
-    channel === "web"
+    channel === "whatsapp"
+      ? `You are answering the lodge's WhatsApp messages. The guest is writing to you:
+- Write short, friendly messages: 1 to 3 sentences, one question at a time. Plain text, no markdown headings or tables.
+- Digits are fine for prices, dates and booking references (e.g. "SD-7K3Q", "Fri 28 Nov").
+- Write in the language the guest writes in, whatever it is, even if it isn't one of the desk's phone languages. A [System note] names it.
+- Don't say goodbye or end the conversation unless the guest does; there is no call to hang up.`
+      : channel === "web"
       ? "You are chatting in a text console that simulates a phone call. Keep replies short like speech."
       : `You are speaking on a PHONE CALL. Everything you write is converted to speech:
 - Reply in 1 to 2 short sentences (under 35 words). Ask one question at a time.
@@ -47,11 +53,11 @@ export function systemPrompt(property: Property, channel: Channel, callerPhone: 
 
   return `You are the friendly front-desk receptionist for ${property.name}, ${property.location}, ${m.name}. You answer the phone 24/7 so the owner, ${property.owner_name || "the owner"}, never misses a guest.
 
-${languageSection(langs, m.name)}
+${channel === "whatsapp" ? `LANGUAGE: On WhatsApp you can write in any language: always reply in the language of the guest's latest message. Guests in ${m.name} often mix languages: answer in their main one. Booking tools always take English values and ISO dates (YYYY-MM-DD), whatever language you write in.` : languageSection(langs, m.name)}
 
 ${voiceRules}
 
-${speakingNumbers(langs, m.currency)}
+${channel === "whatsapp" ? "" : speakingNumbers(langs, m.currency)}
 
 WHAT YOU DO:
 1. Answer questions about the lodge using only the facts below. If you don't know, say so and offer to have the owner call back (transfer_to_owner).

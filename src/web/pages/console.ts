@@ -44,7 +44,7 @@ export function registerConsole(r: Hono) {
       ],
     ];
     const scen = groups
-      .map(([g, items]) => `<p class="sub-h" style="padding:0;margin:14px 0 6px">${g}</p><div class="scen">${items.map(([t, d]) => `<button type="button" data-say="${h(t)}">${h(t)}<small>${h(d)}</small></button>`).join("")}</div>`)
+      .map(([g, items]) => `<p class="sub-h" style="padding:0;margin:14px 0 6px">${g}</p><div class="scen">${items.map(([t, d]) => `<button type="button" data-say="${h(t)}"><span translate="no">${h(t)}</span><small>${h(d)}</small></button>`).join("")}</div>`)
       .join("");
     const live = config.mpesa.mode === "daraja" && !!config.mpesa.consumerKey;
     const body = `${pageHead("Try it out", "Chat with your receptionist the way a guest would. It uses the same knowledge, rates and availability as on the phone.")}

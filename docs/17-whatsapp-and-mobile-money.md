@@ -1,6 +1,6 @@
 # 17 · WhatsApp calls and mobile-money deposits
 
-Both are set up per lodge, by the owner, under **Connections → WhatsApp and mobile money**. Each lodge uses its
+Both are set up per lodge, by the owner, under **Connections → WhatsApp and payments**. Each lodge uses its
 own WhatsApp number and its own merchant accounts; keys are stored encrypted on the server (`SECRET_KEY`, see
 [09-reference](09-reference.md)) and only shown masked.
 
@@ -10,8 +10,11 @@ own WhatsApp number and its own merchant accounts; keys are stored encrypted on 
 | **MTN MoMo** | A payment request for the deposit on their phone while still on the call; they approve it with their PIN. | Rwanda (078, 079) and Uganda (076, 077, 078, 039). |
 | **Airtel Money** | The same, from Airtel. | Rwanda (072, 073), Uganda (070, 074, 075), Tanzania (068, 069, 078). |
 
-Kenyan lodges keep M-Pesa (Daraja, server-wide). Guests whose number isn't on a connected network are texted how
-to pay, as before.
+Kenyan lodges connect their own M-Pesa till or paybill the same way; the server's own M-Pesa keys only collect for
+a server that belongs to one lodge. Rwandan lodges can instead connect a payment gateway (IremboPay or Paypack),
+and WhatsApp messages are answered in any language: see [19](19-payments-and-whatsapp-chat.md). Deposits always go
+straight to the lodge's own account. Guests whose number isn't on a connected network are texted how to pay, as
+before.
 
 **Nothing changes until a connection succeeds.** A WhatsApp number, MTN MoMo or Airtel Money account that is only
 saved, or whose last connect/test failed, is ignored: calls to that WhatsApp number are refused, guests get SMS,

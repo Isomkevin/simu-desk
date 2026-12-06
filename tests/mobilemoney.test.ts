@@ -256,11 +256,14 @@ describe("the receptionist and the dashboard", () => {
     expect(depositNote(getBooking(b.id)!, properties.byId(lodgeId)!)).toContain("MTN MoMo payment request");
   });
 
-  test("Connections shows WhatsApp, MTN MoMo and Airtel Money for a Rwandan lodge", async () => {
+  test("Connections shows WhatsApp, MTN MoMo, Airtel Money and the gateways for a Rwandan lodge", async () => {
     const res = await app.fetch(new Request(`http://localhost/dashboard/integrations?p=${properties.byId(lodgeId)!.slug}`, { headers: owner }));
     const html = await res.text();
     expect(res.status).toBe(200);
-    expect(html).toContain("WhatsApp and mobile money");
+    expect(html).toContain("WhatsApp and payments");
+    expect(html).toContain("IremboPay");
+    expect(html).toContain("Paypack");
+    expect(html).toContain("Simu Desk never holds your guests' money");
     expect(html).toContain("MTN MoMo");
     expect(html).toContain("Airtel Money");
     expect(html).toContain("/payments/airtel/callback");
@@ -278,8 +281,8 @@ describe("the receptionist and the dashboard", () => {
     expect(c!.status).toBe("ok");
   });
 
-  test("a Kenyan lodge sees only WhatsApp in that panel", async () => {
+  test("a Kenyan lodge sees WhatsApp and its own M-Pesa in that panel", async () => {
     const { kindsFor } = await import("../src/web/pages/connections");
-    expect(kindsFor({ ...properties.byId(lodgeId)!, country: "KE" })).toEqual(["whatsapp"]);
+    expect(kindsFor({ ...properties.byId(lodgeId)!, country: "KE" })).toEqual(["whatsapp", "mpesa"]);
   });
 });

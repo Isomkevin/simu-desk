@@ -39,7 +39,7 @@ ${field("Your name", input("owner_name", p.owner_name, 'placeholder="Wanjiku"'),
 <div class="form-foot"><button class="btn btn-quiet">Save numbers</button></div></form>`;
 
     const greet = (label: string, text: string, when: string) =>
-      `<div class="greet"><div class="greet-h"><b>${label}</b><span class="muted small">${when}</span></div><p>"${h(text)}"</p></div>`;
+      `<div class="greet"><div class="greet-h"><b>${label}</b><span class="muted small">${when}</span></div><p translate="no">"${h(text)}"</p></div>`;
     const sounds = `${greet("Most calls", greeting(p, "standard"), p.forwarding_enabled ? "When guests call the Simu Desk number directly" : "Every incoming call")}
 ${p.forwarding_enabled ? greet("Calls forwarded from your phone", greeting(p, "forwarded"), "When you don't pick up") : ""}
 ${p.auto_callback ? greet("Ring-backs", greeting(p, "callback"), "When it calls back a guest who hung up") : ""}

@@ -1,8 +1,13 @@
-// Texts to guests: on WhatsApp when they rang the lodge on WhatsApp (and the lodge's WhatsApp is connected),
-// else SMS. A WhatsApp text can carry reply buttons; `smsBody` is what to send instead if it has to go by SMS.
+// Texts to guests: on WhatsApp when they rang or wrote to the lodge on WhatsApp (and the lodge's WhatsApp is
+// connected), else SMS. A WhatsApp text can carry reply buttons; `smsBody` is what to send instead if it has to go by
+// SMS. A guest chatting on WhatsApp in a language Simu Desk has no fixed texts for (German, Mandarin…) gets their
+// texts translated into it.
 import type { MessageRecord } from "../db";
+import { hasPack } from "../lang/phrases";
+import { translateInto } from "../lang/anylang";
 import { sendSms } from "./sms";
 import { prefersWhatsapp, sendWhatsappText, type ReplyButton } from "./whatsapp";
+import { chatLanguage } from "./whatsapp-chat";
 
 export async function sendGuestText(
   to: string,
@@ -12,7 +17,9 @@ export async function sendGuestText(
   opts: { buttons?: ReplyButton[]; smsBody?: string } = {},
 ): Promise<MessageRecord> {
   if (prefersWhatsapp(propertyId, to)) {
-    const sent = await sendWhatsappText(propertyId, to, body, kind, opts.buttons ?? []);
+    const lang = chatLanguage(propertyId, to);
+    const text = lang && !hasPack(lang) ? await translateInto(body, lang, "und") : body;
+    const sent = await sendWhatsappText(propertyId, to, text, kind, opts.buttons ?? []);
     if (sent) return sent;
   }
   return sendSms(to, opts.smsBody ?? body, propertyId, kind);

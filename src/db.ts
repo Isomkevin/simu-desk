@@ -74,6 +74,8 @@ export interface Booking {
   payment_status: PaymentStatus;
   mpesa_checkout_id: string | null;
   mpesa_receipt: string | null;
+  /** IremboPay payment page for the deposit, when one was made. */
+  pay_link?: string;
   source: string;
   call_id: number | null;
   notes: string;
@@ -383,6 +385,7 @@ function migrate(db: Database) {
     if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
   };
   addColumn("properties", "forwarding_enabled", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("bookings", "pay_link", "TEXT NOT NULL DEFAULT ''");
   addColumn("properties", "ring_seconds", "INTEGER NOT NULL DEFAULT 20");
   addColumn("properties", "auto_callback", "INTEGER NOT NULL DEFAULT 1");
   addColumn("calls", "origin", "TEXT NOT NULL DEFAULT 'inbound'");

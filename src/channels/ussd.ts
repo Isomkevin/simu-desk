@@ -1,5 +1,7 @@
 // Owner USSD menu (Africa's Talking USSD). Works on any phone, no data needed:
 // check tonight's rooms and arrivals, close/reopen rooms for a night, switch the AI desk on/off, hear recent calls.
+import { ownerLang } from "../i18n/owner";
+import { localizeDates, lookup } from "../i18n/catalog";
 import { arrivalsOn, closedUnits, occupancy, setClosedUnits } from "../booking";
 import type { Property } from "../db";
 import { calls, properties, roomTypes } from "../repo";
@@ -25,7 +27,25 @@ function parseNight(choice: string | undefined, typed: string | undefined): stri
   return null;
 }
 
+/** The owner's USSD menu, in the lodge's own language (Settings → Language): each line is translated on its own. */
 export function handleUssd(input: { phoneNumber: string; text: string }): string {
+  const owner = properties.forOwner(input.phoneNumber)[0];
+  const reply = ussdReply(input);
+  const lang = owner ? ownerLang(owner) : "en";
+  if (lang === "en") return reply;
+  const [kind, ...rest] = reply.split(" ");
+  const body = rest
+    .join(" ")
+    .split("\n")
+    .map((line) => {
+      const m = /^(\d+\.\s)?([\s\S]*)$/.exec(line)!;
+      return (m[1] ?? "") + (lookup(lang, m[2]!.trim()) ?? localizeDates(lang, m[2]!));
+    })
+    .join("\n");
+  return `${kind} ${body}`;
+}
+
+function ussdReply(input: { phoneNumber: string; text: string }): string {
   const owned = properties.forOwner(input.phoneNumber);
   if (!owned.length) return END("This number is not registered as a Simu Desk owner. Add it in your dashboard settings.");
 

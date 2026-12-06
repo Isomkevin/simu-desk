@@ -5,6 +5,10 @@ live calls. Rwandan lodges get English and French, with **Kinyarwanda** as an op
 been measured on phone audio and approved by native speakers. Booking logic, prices, tools and texts are the
 same in every language: language is an interaction layer on top of the system.
 
+On WhatsApp, written messages are answered in any language the guest writes in
+([19](19-payments-and-whatsapp-chat.md#3-whatsapp-messages-in-any-language)). The language the lodge's own people
+see (dashboard, alerts, USSD) is separate: [20](20-owner-language.md).
+
 - [What lodge owners see](#what-lodge-owners-see)
 - [How a call handles language](#how-a-call-handles-language)
 - [Routing: which service hears, thinks and speaks](#routing)

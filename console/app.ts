@@ -42,8 +42,9 @@ interface LodgeSnap {
   minutes: number;
   alerts: number;
   /** Optional connections (v0.4+): "ok", "saved", "error", or null when not set up. */
-  connections?: { whatsapp?: string | null; mtn_momo?: string | null; airtel_money?: string | null };
+  connections?: { whatsapp?: string | null; mpesa?: string | null; mtn_momo?: string | null; airtel_money?: string | null; irembopay?: string | null; paypack?: string | null };
   whatsappCalls?: number;
+  whatsappChats?: number;
 }
 interface Snapshot {
   installId: string;
@@ -410,8 +411,11 @@ ${g.killSwitch ? `<div class="banner bad">The AI is switched off on every instal
 function connectionChips(l: LodgeSnap): string {
   const names: [keyof NonNullable<LodgeSnap["connections"]>, string][] = [
     ["whatsapp", "WhatsApp"],
+    ["mpesa", "M-Pesa"],
     ["mtn_momo", "MTN MoMo"],
     ["airtel_money", "Airtel"],
+    ["irembopay", "IremboPay"],
+    ["paypack", "Paypack"],
   ];
   const chips = names
     .filter(([k]) => l.connections?.[k])
@@ -419,7 +423,9 @@ function connectionChips(l: LodgeSnap): string {
       const st = l.connections![k];
       return st === "ok" ? badge("ok", label) : st === "error" ? badge("bad", `${label}: failing`) : badge("muted", `${label}: not connected`);
     });
-  const calls = l.whatsappCalls ? ` <span class="muted">${l.whatsappCalls} WhatsApp call${l.whatsappCalls === 1 ? "" : "s"}</span>` : "";
+  const calls =
+    (l.whatsappCalls ? ` <span class="muted">${l.whatsappCalls} WhatsApp call${l.whatsappCalls === 1 ? "" : "s"}</span>` : "") +
+    (l.whatsappChats ? ` <span class="muted">${l.whatsappChats} WhatsApp chat${l.whatsappChats === 1 ? "" : "s"}</span>` : "");
   return chips.length ? chips.join(" ") + calls : `<span class="muted">–</span>`;
 }
 

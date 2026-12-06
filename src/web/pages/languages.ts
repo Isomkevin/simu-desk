@@ -73,10 +73,10 @@ export function registerLanguages(r: Hono) {
         return field(
           `${h(languageName(code))} greeting`,
           textarea(`greeting_${code}`, ls.greetings[code] ?? "", `rows="2" maxlength="300" placeholder="${h(builtIn)}"`),
-          `Leave empty to use: “${h(builtIn)}” <button type="button" class="linkbtn" data-hear="${h(href("/dashboard/languages/hear", p, { lang: code, text: ls.greetings[code] || builtIn }))}">${icon("volume", 14, "inl")}Hear it</button>`,
+          `Leave empty to use: “<q translate="no">${h(builtIn)}</q>” <button type="button" class="linkbtn" data-hear="${h(href("/dashboard/languages/hear", p, { lang: code, text: ls.greetings[code] || builtIn }))}">${icon("volume", 14, "inl")}Hear it</button>`,
         );
       })
-      .join("")}<p class="field-h">Callers hear the first two languages: “${h(greeting(p, "standard"))}”</p>
+      .join("")}<p class="field-h">Callers hear the first two languages: “<q translate="no">${h(greeting(p, "standard"))}</q>”</p>
 <div class="form-foot"><button class="btn btn-quiet">Save greetings</button></div></form>`;
 
     const glossary = `<form method="post" action="${href("/dashboard/languages/glossary", p)}" class="form">${field(

@@ -24,6 +24,8 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 16 | [Languages](16-languages.md) | Kinyarwanda, French, Swahili, English: routing, statuses, evaluation, native review, adding a language | 15 min |
 | 17 | [WhatsApp calls and mobile money](17-whatsapp-and-mobile-money.md) | Guests call from WhatsApp; MTN MoMo and Airtel Money deposits, set up per lodge under Connections | 10 min |
 | 18 | [Several AI keys and balances](18-keys-and-balances.md) | Spare Gemini (and other) keys, switching when one runs out, and where to see low or used-up keys and balances | 8 min |
+| 19 | [Who gets paid, payment gateways, WhatsApp messages](19-payments-and-whatsapp-chat.md) | Deposits always go to the lodge's own account; IremboPay and Paypack (cards for foreign guests); WhatsApp messages answered in any language | 10 min |
+| 20 | [The lodge's own language](20-owner-language.md) | Dashboard, alerts, summaries and USSD in English, French, Swahili or Kinyarwanda | 5 min |
 
 ## The road to the finish line
 

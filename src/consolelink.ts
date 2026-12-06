@@ -76,10 +76,13 @@ export async function snapshot() {
       alerts,
       // Optional per-lodge connections: their state only, never numbers or keys.
       connections: Object.fromEntries(
-        (["whatsapp", "mtn_momo", "airtel_money"] as const).map((k) => [k, connections.get(p.id, k)?.status ?? null]),
+        (["whatsapp", "mpesa", "mtn_momo", "airtel_money", "irembopay", "paypack"] as const).map((k) => [k, connections.get(p.id, k)?.status ?? null]),
       ),
+      whatsappChats: db
+        .query<{ n: number }, [number, string]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND started_at >= ? AND provider = 'whatsapp' AND mode = 'chat'")
+        .get(p.id, month)!.n,
       whatsappCalls: db
-        .query<{ n: number }, [number, string]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND started_at >= ? AND provider = 'whatsapp'")
+        .query<{ n: number }, [number, string]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND started_at >= ? AND provider = 'whatsapp' AND mode != 'chat'")
         .get(p.id, month)!.n,
     });
   }

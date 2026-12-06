@@ -14,7 +14,7 @@ import { streamActions, verifySautikitSignature, wantsStream } from "./voice/sau
 import { handleUssd } from "./channels/ussd";
 import { parseStkCallback } from "./payments/mpesa";
 import { checkDeposit, handlePaymentResult } from "./flows";
-import { getBookingByRef } from "./booking";
+import { bookingByCheckoutId as getBookingByCheckout, getBookingByRef } from "./booking";
 import { kindOfCheckout } from "./payments/mobilemoney";
 import { connectionByWebhookId, inboundMessages, validSignature } from "./channels/whatsapp";
 import { handleWhatsappInbound } from "./channels/whatsapp-inbound";
@@ -24,6 +24,7 @@ import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties, roomTypes } from "./repo";
 import { log, normalizePhone } from "./lib/util";
 import { dashboardRoutes } from "./web/dashboard";
+import { translateDashboard } from "./i18n/owner";
 import { registerPwa } from "./web/pwa";
 import { setRealtimeEnabled, sipStatus } from "./voice/sip/ua";
 import { buildIcs, propertyForToken } from "./integrations/calendar";
@@ -149,6 +150,24 @@ app.post("/payments/airtel/callback", requireWebhookKey, async (c) => {
   return c.json({ status: "ok" });
 });
 
+// ── Payment gateways. Also only a nudge: Simu Desk asks the gateway for the payment's status itself. ──
+// Paypack pings the address with HEAD before each delivery.
+app.get("/payments/paypack/callback", requireWebhookKey, (c) => c.body(null, 200)); // Hono answers HEAD from GET
+app.post("/payments/paypack/callback", requireWebhookKey, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const ref = String(body?.data?.ref ?? "");
+  if (/^[\w-]{1,64}$/.test(ref)) checkDeposit(`paypack:${ref}`).catch((e) => log.warn(`Paypack callback check: ${(e as Error).message}`));
+  return c.json({ ok: true });
+});
+app.post("/payments/irembopay/callback", requireWebhookKey, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const inv = String(body?.data?.invoiceNumber ?? "");
+  if (/^[\w-]{1,64}$/.test(inv))
+    for (const id of [`irembo:${inv}`, `irembolink:${inv}`])
+      if (getBookingByCheckout(id)) checkDeposit(id).catch((e) => log.warn(`IremboPay callback check: ${(e as Error).message}`));
+  return c.json({ success: true });
+});
+
 // ── WhatsApp webhook, one address per connected lodge (Meta app → WhatsApp → Configuration) ──
 app.get("/webhooks/whatsapp/:id", async (c) => {
   const conn = connectionByWebhookId(c.req.param("id"));
@@ -225,6 +244,9 @@ const authOff = process.env.DASHBOARD_AUTH === "off" && /^http:\/\/(localhost|12
 const auth = async (c: any, next: () => Promise<void>) => (authOff && !fromInternet(c) ? next() : basic(c, next));
 app.use("/dashboard/*", auth);
 app.use("/dashboard", auth);
+// The lodge dashboard in the owner's language (Settings → Language).
+app.use("/dashboard/*", translateDashboard);
+app.use("/dashboard", translateDashboard);
 app.use("/api/*", auth);
 
 // ── Operator admin panel: its own sign-in page ("admin" / ADMIN_PASSWORD), off when no password is set ──

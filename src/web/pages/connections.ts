@@ -1,5 +1,6 @@
-// Connections → "WhatsApp and mobile money": the lodge's own WhatsApp number (guests call the receptionist from
-// WhatsApp) and its own MTN MoMo / Airtel Money merchant accounts (automatic deposits).
+// Connections → "WhatsApp and payments": the lodge's own WhatsApp number (guests call and message the receptionist
+// on WhatsApp) and its own payment accounts for automatic deposits: M-Pesa (Kenya), MTN MoMo / Airtel Money, or a
+// payment gateway (Paypack, IremboPay). Deposits always go straight to the lodge's own account.
 import type { Hono } from "hono";
 import type { Property } from "../../db";
 import { connections, SPECS, type ConnectionKind } from "../../connections";
@@ -14,7 +15,11 @@ import {
 } from "../../channels/whatsapp";
 import { qrSvg } from "../../lib/qr";
 import { forgetTokens, MONEY_NAME, momoConfig, testMoney, type MoneyKind } from "../../payments/mobilemoney";
+import { GATEWAY_NAME, testGateway, type GatewayKind } from "../../payments/gateways";
+import { testDaraja } from "../../payments/mpesa";
+import { serverMpesaFor } from "../../payments/payee";
 import { whatsappSipStatus } from "../../voice/whatsapp/state";
+import { setWhatsappChat, whatsappChatOn } from "../../channels/whatsapp-chat";
 import { lodgeMarket } from "../../lang/settings";
 import { webhookUrl } from "../../config";
 import { escapeHtml as h, log } from "../../lib/util";
@@ -22,12 +27,17 @@ import { current, go } from "../ctx";
 import { shownUrl } from "../../lib/origin";
 import { ago, badge, confirmForm, copyField, field, href, icon, input, panel, sheet } from "../ui";
 
-const KINDS: ConnectionKind[] = ["whatsapp", "mtn_momo", "airtel_money"];
+const KINDS: ConnectionKind[] = ["whatsapp", "mpesa", "mtn_momo", "airtel_money", "irembopay", "paypack"];
 const isKind = (k: string): k is ConnectionKind => (KINDS as string[]).includes(k);
+const isGatewayKind = (k: ConnectionKind): k is GatewayKind => k === "irembopay" || k === "paypack";
 
-/** Which cards this lodge sees: WhatsApp everywhere, mobile money where its country has a collection API we support. */
+/**
+ * Which cards this lodge sees: WhatsApp everywhere; M-Pesa in Kenya; MTN MoMo / Airtel Money where the country has a
+ * collection API we support; payment gateways where there are any (Rwanda).
+ */
 export function kindsFor(p: Property): ConnectionKind[] {
-  return ["whatsapp", ...lodgeMarket(p).connectable];
+  const m = lodgeMarket(p);
+  return ["whatsapp", ...(m.autoDeposit === "mpesa" ? (["mpesa"] as const) : []), ...m.connectable, ...m.gateways];
 }
 
 function statusBadge(kind: ConnectionKind, p: Property): string {
@@ -102,6 +112,15 @@ export async function lodgeConnectionsPanel(p: Property, c: any): Promise<string
             ? `<p class="field-l">Callback URL</p>${copyField(hookUrl, "Copy")}<p class="field-l" style="margin-top:6px">Verify token</p>${copyField((await connections.withSecrets(p.id, "whatsapp"))?.secrets.verifyToken ?? "", "Copy")}`
             : ""
         }</div>`;
+        const chatOn = whatsappChatOn(p.id);
+        const hooked = !!conn?.settings.webhookVerifiedAt;
+        extra += `<div class="wa-hook"><p class="row-t" style="margin:12px 0 4px">Replies to messages ${chatOn && hooked ? badge("ok", "On") : chatOn ? badge("warn", "Waiting for the webhook") : badge("muted", "Off")}</p>
+<p class="muted small">${
+          chatOn
+            ? "Guests who write to your WhatsApp number get an answer from the receptionist in the language they write in, any language: questions, availability, bookings and deposits. Each conversation is under Calls, with an English translation of every message."
+            : "Messages to your WhatsApp number are logged under Calls and you're told about them, but nobody answers them automatically."
+        }${chatOn && !hooked ? " It starts once the webhook above is set up." : ""}</p>
+<form method="post" action="${act("whatsapp", "chat")}"><input type="hidden" name="on" value="${chatOn ? "0" : "1"}"><button class="btn btn-quiet btn-sm">${chatOn ? "Stop answering messages" : "Answer messages"}</button></form></div>`;
       } else if (conn) {
         detail += `<p class="muted small">Until WhatsApp is connected, nothing changes: guests call your phone line and get texts by SMS.</p>`;
       }
@@ -117,6 +136,65 @@ ${confirmForm(act(kind, "delete"), "Remove", "WhatsApp calling is switched off f
 <li>Press Set up, paste them, and Simu Desk switches calling on and points it at this server. Meta generates a SIP password; Simu Desk reads it and keeps it encrypted.</li>
 <li>Optional: add the app secret (App settings → Basic) and paste the webhook address shown here into the app, so guests get payment buttons.</li>
 </ol><p>Meta only turns calling on for numbers allowed to message at least 2,000 people a day. Calls are free to receive.</p>`;
+    } else if (kind === "mpesa") {
+      logo = "M";
+      name = "M-Pesa";
+      const server = serverMpesaFor(p);
+      what = "Kenyan guests get an M-Pesa prompt for the deposit while still on the call, and approve it with their PIN. Money goes straight to your own till or paybill.";
+      detail = conn
+        ? `<p class="muted small">${conn.settings.environment === "production" ? "Live" : "Sandbox"}, ${
+            conn.settings.type === "paybill" ? `paybill ${h(conn.settings.shortcode ?? "")}` : `till ${h(conn.settings.till || conn.settings.shortcode || "")}`
+          }${hints.consumerKey ? `. Key ${h(hints.consumerKey)}` : ""}.${checked}</p>`
+        : `<p class="muted small">${
+            server === "live"
+              ? "Deposits use this server's M-Pesa account, which belongs to your business. Connect your own till or paybill here to use that instead."
+              : server === "demo"
+                ? "This server is in demo mode: M-Pesa deposits are simulated and no money moves. Connect your own till or paybill to take real deposits."
+                : "Not connected: guests are texted how to pay and you collect the deposit yourself. Connect your own till or paybill for automatic prompts."
+          }</p>`;
+      actions = conn
+        ? `<form method="post" action="${act(kind, "test")}"><button class="btn btn-quiet btn-sm">${icon("refresh", 14)}Test</button></form>
+<button class="btn btn-quiet btn-sm" type="button" data-open="conn-${kind}">Edit</button>
+${confirmForm(act(kind, "delete"), "Remove", "Deposits go back to being texted to the guest and collected by you. The keys are deleted from this server.", { title: "Remove M-Pesa?", confirmLabel: "Remove", cls: "btn btn-quiet btn-sm" })}`
+        : `<button class="btn btn-sm" type="button" data-open="conn-${kind}">${icon("plus", 14)}Set up</button>`;
+      how = `<ol>
+<li>You need a Safaricom till (Buy Goods) or paybill in your business's name, with <b>Lipa na M-Pesa Online</b> (STK push) switched on. Your bank or Safaricom business team can switch it on.</li>
+<li>Make an app on developer.safaricom.co.ke and copy its consumer key and secret. Safaricom emails the passkey when your short code goes live.</li>
+<li>For a till, the business short code is the <b>store number</b> (head office) and the till number is where guests pay. For a paybill, both are the paybill number.</li>
+<li>Simu Desk never holds your money: Safaricom pays your till or paybill directly.</li></ol>`;
+    } else if (isGatewayKind(kind)) {
+      const g = kind;
+      logo = g === "irembopay" ? "IP" : "PP";
+      name = GATEWAY_NAME[g];
+      what =
+        g === "irembopay"
+          ? "One account for every way to pay. Guests with MTN MoMo or Airtel Money numbers get a payment request on their phone; anyone else, like a foreign guest, gets a payment link to pay by card, mobile money or bank. Money goes to your IremboPay account."
+          : "One account for both networks: guests with MTN MoMo or Airtel Money numbers get a payment request on their phone. Money goes to your Paypack account.";
+      const live = g === "irembopay" ? conn?.settings.environment === "production" : conn?.settings.mode !== "development";
+      detail = conn
+        ? `<p class="muted small">${live ? "Live account" : "Test account"}${g === "irembopay" && conn.settings.accountIdentifier ? `, payment account ${h(conn.settings.accountIdentifier)}` : ""}${
+            hints[g === "irembopay" ? "secretKey" : "clientSecret"] ? `. Key ${h(hints[g === "irembopay" ? "secretKey" : "clientSecret"]!)}` : ""
+          }.${checked}</p>
+<p class="field-l" style="margin-top:8px">${g === "irembopay" ? "Callback URL for IremboPay" : "Webhook address for Paypack"}</p>${copyField(shownUrl(webhookUrl(`/payments/${g}/callback`), c), "Copy link")}`
+        : "";
+      if (connections.ready(p.id, "mtn_momo") || connections.ready(p.id, "airtel_money"))
+        detail += `<p class="muted small">Your own ${["mtn_momo", "airtel_money"].filter((k) => connections.ready(p.id, k as MoneyKind)).map((k) => MONEY_NAME[k as MoneyKind]).join(" and ")} account is used first for its own network.</p>`;
+      actions = conn
+        ? `<form method="post" action="${act(kind, "test")}"><button class="btn btn-quiet btn-sm">${icon("refresh", 14)}Test</button></form>
+<button class="btn btn-quiet btn-sm" type="button" data-open="conn-${kind}">Edit</button>
+${confirmForm(act(kind, "delete"), "Remove", `Deposits stop going through ${GATEWAY_NAME[g]}. The keys are deleted from this server.`, { title: `Remove ${GATEWAY_NAME[g]}?`, confirmLabel: "Remove", cls: "btn btn-quiet btn-sm" })}`
+        : `<button class="btn btn-sm" type="button" data-open="conn-${kind}">${icon("plus", 14)}Set up</button>`;
+      how =
+        g === "irembopay"
+          ? `<ol>
+<li>Open a merchant account at irembo.com/irembopay. IremboPay checks your business documents and gives you a sandbox account straight away.</li>
+<li>In the IremboPay portal, note your <b>payment account identifier</b>, create a product called "Booking deposit" and copy its <b>product code</b>, and copy your <b>secret key</b>.</li>
+<li>Paste the callback URL shown here into the portal so paid deposits show up at once.</li>
+<li>Simu Desk never holds your money: IremboPay pays your own account.</li></ol>`
+          : `<ol>
+<li>Sign up at paypack.rw as a business and create an <b>application</b> in the dashboard. Copy its ID and secret.</li>
+<li>Add a <b>webhook</b> with the address shown here, in the same mode you chose (live or development), and copy its secret.</li>
+<li>Simu Desk never holds your money: Paypack pays your own account, which you withdraw from.</li></ol>`;
     } else {
       const k = kind as MoneyKind;
       logo = k === "mtn_momo" ? "MTN" : "AM";
@@ -162,11 +240,12 @@ ${confirmForm(act(kind, "delete"), "Remove", `Deposits from ${MONEY_NAME[k]} num
 
   const note =
     market.autoDeposit === "mpesa"
-      ? `<p class="muted small brain-note">${icon("info", 14, "inl")}Kenyan guests pay deposits by M-Pesa (under Services below).</p>`
-      : market.connectable.length
+      ? ""
+      : market.connectable.length || market.gateways.length
         ? ""
         : `<p class="muted small brain-note">${icon("info", 14, "inl")}Automatic deposits aren't available for ${h(market.name)} yet: guests are texted how to pay by ${h(market.mobileMoney)}.</p>`;
-  return panel("WhatsApp and mobile money", `<div>${rows.join("")}</div>${note}`, {
+  const payee = `<p class="muted small brain-note">${icon("info", 14, "inl")}Deposits always go straight to your own account. Simu Desk never holds your guests' money.</p>`;
+  return panel("WhatsApp and payments", `<div>${rows.join("")}</div>${note}${payee}`, {
     flush: true,
     id: "lodge-connections",
     sub: "Your own WhatsApp number and payment accounts. Keys are stored encrypted on this server.",
@@ -205,7 +284,12 @@ export async function lodgeConnectionsSheets(p: Property): Promise<string> {
 
 async function check(kind: ConnectionKind, p: Property): Promise<{ ok: boolean; message: string }> {
   if (kind === "whatsapp") return connectWhatsapp(p.id);
-  const r = await testMoney(kind, p);
+  let r: { ok: boolean; message: string };
+  if (kind === "mpesa") {
+    const conn = await connections.withSecrets(p.id, "mpesa");
+    r = conn ? await testDaraja(conn) : { ok: false, message: "Not saved yet." };
+  } else if (isGatewayKind(kind)) r = await testGateway(kind, p);
+  else r = await testMoney(kind, p);
   connections.setStatus(p.id, kind, r.ok ? "ok" : "error", r.ok ? "" : r.message);
   return r;
 }
@@ -355,6 +439,14 @@ export function registerLodgeConnections(r: Hono) {
     if (!made.ok) return back(c, p, { err: made.message });
     const res = await check("mtn_momo", p);
     return back(c, p, res.ok ? { msg: `${made.message} ${res.message}` } : { err: res.message });
+  });
+
+  r.post("/dashboard/integrations/conn/whatsapp/chat", async (c) => {
+    const p = current(c);
+    if (!p) return back(c, p);
+    const on = String((await c.req.parseBody()).on ?? "") === "1";
+    setWhatsappChat(p.id, on);
+    return back(c, p, { msg: on ? "The receptionist answers WhatsApp messages." : "WhatsApp messages are no longer answered automatically." });
   });
 
   r.post("/dashboard/integrations/conn/:kind/delete", async (c) => {

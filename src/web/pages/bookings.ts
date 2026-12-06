@@ -102,7 +102,7 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
  ${panel(
    "Messages to this guest",
    msgs.length
-     ? `<div class="list">${msgs.map((m) => `<div class="row m-row-c"><span class="row-main"><span class="row-s">${when(m.created_at)}, ${h(kindLabel(m.kind))}</span><span class="m-body">${h(m.body)}</span></span><span class="row-r">${smsBadge(m.status)}</span></div>`).join("")}</div>`
+     ? `<div class="list">${msgs.map((m) => `<div class="row m-row-c"><span class="row-main"><span class="row-s">${when(m.created_at)}, ${h(kindLabel(m.kind))}</span><span class="m-body" translate="no">${h(m.body)}</span></span><span class="row-r">${smsBadge(m.status)}</span></div>`).join("")}</div>`
      : `<p class="prose small" style="padding:0 20px 16px">No text messages sent to this number yet.</p>`,
    { flush: true },
  )}

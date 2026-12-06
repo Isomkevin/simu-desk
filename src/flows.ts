@@ -6,7 +6,7 @@ import { properties, roomTypes, calls } from "./repo";
 import { notifyOwner } from "./notify/owner";
 import { sendGuestText } from "./channels/guest";
 import { prefersWhatsapp, whatsappButtonsReady, whatsappCallLink, type ReplyButton } from "./channels/whatsapp";
-import { stkPush, type StkCallback } from "./payments/mpesa";
+import { darajaFor, mpesaAvailable, stkPush, type StkCallback } from "./payments/mpesa";
 import {
   collectionStatus,
   collectorFor,
@@ -14,28 +14,37 @@ import {
   kindOfCheckout,
   MONEY_NAME,
   mobileMoneyPolling,
+  operatorOf,
   requestCollection,
   type CollectState,
+  type CollectStatus,
   type MoneyKind,
 } from "./payments/mobilemoney";
+import { GATEWAY_NAME, gatewayOfCheckout, gatewayStatus, isLinkCheckout, requestViaGateway, type GatewayKind } from "./payments/gateways";
 import { db } from "./db";
 import { log, money, prettyDate } from "./lib/util";
 import { phrase, hasPack } from "./lang/phrases";
 import { langSettings, lodgeMarket } from "./lang/settings";
 
-/** Language for a guest's booking texts: the language they booked in, else the lodge's first language. */
+/**
+ * Language for a guest's booking texts: the language they booked in, else the lodge's first language. A guest who
+ * booked on WhatsApp in a language without fixed texts (German…) gets English, which WhatsApp then translates.
+ */
 export function smsLanguage(b: Pick<Booking, "language"> | null, p: Property): string {
   if (b?.language && hasPack(b.language)) return b.language;
+  if (b?.language && b.language !== "und") return "en";
   return langSettings(p).primary;
 }
 
-export type DepositMethod = "mpesa" | MoneyKind | "manual" | "none";
+export type DepositMethod = "mpesa" | MoneyKind | GatewayKind | "manual" | "none";
 
 /**
- * How the deposit is collected:
- *  - "mpesa": Kenyan lodge, Kenyan number: an M-Pesa prompt (Daraja).
+ * How the deposit is collected. Every automatic method pays one of the lodge's own accounts (src/payments/payee.ts):
+ *  - "mpesa": Kenyan lodge with M-Pesa connected (or owning this server), Kenyan number: an M-Pesa prompt (Daraja).
  *  - "mtn_momo" / "airtel_money": the lodge connected that account under Connections and the guest's number is on
  *    that network: a payment request on the guest's phone.
+ *  - "irembopay" / "paypack": the lodge connected a payment gateway: a payment request on the guest's phone, or, for
+ *    other numbers with IremboPay, a payment link (card, mobile money or bank).
  *  - "manual": anything else; the guest is texted and the owner collects it.
  */
 export function depositMethod(b: Pick<Booking, "deposit" | "guest_phone">, p: Property): DepositMethod {
@@ -44,8 +53,8 @@ export function depositMethod(b: Pick<Booking, "deposit" | "guest_phone">, p: Pr
 }
 
 /** How a deposit can be collected from this phone number (the guest's own, or another they pay from). */
-export function payMethodFor(p: Property, phone: string): "mpesa" | MoneyKind | "manual" {
-  if (lodgeMarket(p).autoDeposit === "mpesa" && phone.startsWith("+254")) return "mpesa";
+export function payMethodFor(p: Property, phone: string): "mpesa" | MoneyKind | GatewayKind | "manual" {
+  if (lodgeMarket(p).autoDeposit === "mpesa" && phone.startsWith("+254") && mpesaAvailable(p)) return "mpesa";
   return collectorFor(p, phone) ?? "manual";
 }
 
@@ -66,12 +75,17 @@ export async function depositButtons(b: Booking, p: Property, lang: string): Pro
   return connectedMoney(p).map((k) => ({ id: `dep:net:${k}:${b.id}`, title: MONEY_NAME[k] }));
 }
 
-export const isAutoDeposit = (m: DepositMethod): m is "mpesa" | MoneyKind => m !== "manual" && m !== "none";
+export const isAutoDeposit = (m: DepositMethod): m is "mpesa" | MoneyKind | GatewayKind => m !== "manual" && m !== "none";
+const isGateway = (m: DepositMethod): m is GatewayKind => m === "irembopay" || m === "paypack";
 
-/** The name guests know the payment app by. */
-export function depositAppName(m: DepositMethod, p: Property): string {
+/** The name guests know the payment app by (a gateway charges the guest's own MTN MoMo or Airtel Money). */
+export function depositAppName(m: DepositMethod, p: Property, phone?: string): string {
   if (m === "mpesa") return "M-Pesa";
   if (m === "mtn_momo" || m === "airtel_money") return MONEY_NAME[m];
+  if (isGateway(m)) {
+    const net = phone ? operatorOf(phone, p.country) : null;
+    return net ? MONEY_NAME[net] : lodgeMarket(p).mobileMoney;
+  }
   return lodgeMarket(p).mobileMoney;
 }
 
@@ -91,15 +105,22 @@ export async function finalizeBooking(bookingId: number): Promise<Booking> {
   const room = roomTypes.byId(b.room_type_id)?.name ?? "Room";
   const method = depositMethod(b, p);
   const auto = isAutoDeposit(method);
-  if (auto && b.payment_status === "none") await requestDeposit(b);
+  const asked = auto && b.payment_status === "none" ? await requestDeposit(b) : {};
   const lang = smsLanguage(b, p);
-  const v = { ...vars(b, p, room), money_app: depositAppName(method, p) };
+  const v = { ...vars(b, p, room), money_app: depositAppName(method, p, b.guest_phone), pay_link: asked.link ?? "" };
   const fresh = getBooking(b.id)!;
   const buttons = await depositButtons(fresh, p, lang);
   // phrase() trims, so the parts are joined with spaces here.
   const text = (deposit: string, extra = "") =>
     [phrase(lang, "sms.confirmed", v), deposit, phrase(lang, "sms.checkin", v), extra].filter(Boolean).join(" ");
-  const depositLine = auto ? phrase(lang, "sms.deposit_auto", v) : method === "manual" ? phrase(lang, "sms.deposit_manual", v) : "";
+  // A payment link (IremboPay, for numbers that can't get a phone request) replaces the "approve on your phone" line.
+  const depositLine = asked.linkOnly
+    ? phrase(lang, "sms.deposit_link", v)
+    : auto
+      ? phrase(lang, "sms.deposit_auto", v)
+      : method === "manual"
+        ? phrase(lang, "sms.deposit_manual", v)
+        : "";
   // Guests reading this by SMS learn they can call the lodge on WhatsApp for free (only once it's connected).
   const link = whatsappCallLink(p.id, { scheme: false });
   const smsBody = text(depositLine, link ? phrase(lang, "sms.whatsapp_call", { ...v, wa_link: link }) : "");
@@ -113,7 +134,7 @@ export async function finalizeBooking(bookingId: number): Promise<Booking> {
   );
   if (p.owner_phone)
     await notifyOwner(p, `Simu Desk: NEW BOOKING ${b.ref} - ${b.guest_name} (${b.guest_phone}), ${room} x${b.units}, ${prettyDate(b.check_in)}-${prettyDate(b.check_out)}, ` +
-        `${b.guests} pax, ${money(b.total, p.currency)}. ${auto ? `Deposit requested by ${depositAppName(method, p)}.` : method === "manual" ? `Please send ${money(b.deposit, p.currency)} deposit details (${lodgeMarket(p).mobileMoney}).` : ""}${lang !== "en" ? ` Guest language: ${lang}.` : ""}`.trim(), "owner-alert");
+        `${b.guests} pax, ${money(b.total, p.currency)}. ${asked.linkOnly ? `Deposit payment link sent (${GATEWAY_NAME.irembopay}).` : auto ? `Deposit requested by ${depositAppName(method, p, b.guest_phone)}.` : method === "manual" ? `Please send ${money(b.deposit, p.currency)} deposit details (${lodgeMarket(p).mobileMoney}).` : ""}${lang !== "en" ? ` Guest language: ${lang}.` : ""}`.trim(), "owner-alert");
   return getBooking(b.id)!;
 }
 
@@ -135,17 +156,27 @@ function vars(b: Booking, p: Property, room = roomTypes.byId(b.room_type_id)?.na
   };
 }
 
+export interface DepositAsk {
+  /** A payment page for the guest (IremboPay). */
+  link?: string;
+  /** The guest only got the link, no request on their phone. */
+  linkOnly?: boolean;
+}
+
 /** Ask for the deposit, from the guest's own number or from `payer` (another number they chose on WhatsApp). */
-export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise<void> {
+export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise<DepositAsk> {
   const p = properties.byId(b.property_id)!;
   const method = payMethodFor(p, payer);
   if (method === "mtn_momo" || method === "airtel_money") return requestMobileMoney(b, p, method, payer);
-  if (method !== "mpesa") return;
-  const res = await stkPush({ phone: payer, amount: b.deposit, reference: b.ref, description: "Lodge deposit" });
+  if (isGateway(method)) return requestThroughGateway(b, p, method, payer);
+  if (method !== "mpesa") return {};
+  const account = await darajaFor(p);
+  if (!account) return {};
+  const res = await stkPush(account, { phone: payer, amount: b.deposit, reference: b.ref, description: "Lodge deposit" });
   if (!res.ok) {
     log.warn(`STK push failed for ${b.ref}: ${res.message}`);
     setPayment(b.id, "failed");
-    return;
+    return {};
   }
   setPayment(b.id, "pending", { checkoutId: res.checkoutRequestId });
   if (res.demo) {
@@ -157,9 +188,10 @@ export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise
     }, 6_000);
   }
   log.info(`Deposit of ${money(b.deposit, p.currency)} requested for ${b.ref}`);
+  return {};
 }
 
-async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind, payer: string): Promise<void> {
+async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind, payer: string): Promise<DepositAsk> {
   const res = await requestCollection(kind, p, {
     phone: payer,
     amount: b.deposit,
@@ -171,11 +203,55 @@ async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind, paye
     setPayment(b.id, "failed");
     if (p.owner_phone)
       await notifyOwner(p, `Simu Desk: ${MONEY_NAME[kind]} could not send the deposit request for ${b.ref} (${res.message.slice(0, 80)}). Please collect it yourself.`, "owner-alert");
-    return;
+    return {};
   }
   setPayment(b.id, "pending", { checkoutId: res.checkoutId });
   watchDeposit(res.checkoutId, res.demo ? 6_000 : undefined);
   log.info(`Deposit of ${money(b.deposit, p.currency)} requested by ${MONEY_NAME[kind]} for ${b.ref}`);
+  return {};
+}
+
+async function requestThroughGateway(b: Booking, p: Property, kind: GatewayKind, payer: string): Promise<DepositAsk> {
+  const network = operatorOf(payer, p.country);
+  const res = await requestViaGateway(kind, p, {
+    phone: payer,
+    amount: b.deposit,
+    reference: b.ref,
+    note: `${p.name} deposit ${b.ref}`.slice(0, 60),
+    network: network && lodgeMarket(p).connectable.includes(network) ? network : null,
+    guestName: b.guest_name,
+    lang: smsLanguage(b, p),
+  });
+  if (!res.ok) {
+    log.warn(`${GATEWAY_NAME[kind]} request failed for ${b.ref}: ${res.message}`);
+    setPayment(b.id, "failed");
+    if (p.owner_phone)
+      await notifyOwner(p, `Simu Desk: ${GATEWAY_NAME[kind]} could not send the deposit request for ${b.ref} (${res.message.slice(0, 80)}). Please collect it yourself.`, "owner-alert");
+    return {};
+  }
+  setPayment(b.id, "pending", { checkoutId: res.checkoutId, payLink: res.link });
+  const linkOnly = isLinkCheckout(res.checkoutId);
+  watchDeposit(res.checkoutId, res.demo ? 6_000 : linkOnly ? LINK_POLL.intervalMs : undefined);
+  log.info(`Deposit of ${money(b.deposit, p.currency)} requested through ${GATEWAY_NAME[kind]} for ${b.ref}${linkOnly ? " (payment link)" : ""}`);
+  return { link: res.link, linkOnly };
+}
+
+/** A payment link can take the guest a while: check every minute for two hours, then leave it to the callback. */
+const LINK_POLL = { intervalMs: Number(process.env.PAYMENT_LINK_POLL_MS ?? 60_000), maxMs: 2 * 3600_000 };
+
+/**
+ * Checkout id → how it's checked and named. Guests know a gateway payment by their own network ("MTN MoMo"), or
+ * "card or mobile money" for a payment link; the owner also sees which gateway it went through.
+ */
+function checkoutInfo(checkoutId: string, b?: Booking): { name: string; gateway?: string; status: (p: Property) => Promise<CollectStatus> } | null {
+  const k = kindOfCheckout(checkoutId);
+  if (k) return { name: MONEY_NAME[k], status: (p) => collectionStatus(p, checkoutId) };
+  const g = gatewayOfCheckout(checkoutId);
+  if (!g) return null;
+  const p = b ? properties.byId(b.property_id) : null;
+  const net = b && p ? operatorOf(b.guest_phone, p.country) : null;
+  const name = isLinkCheckout(checkoutId) ? GATEWAY_NAME[g] : net ? MONEY_NAME[net] : p ? lodgeMarket(p).mobileMoney : GATEWAY_NAME[g];
+  return { name, gateway: GATEWAY_NAME[g], status: (pp) => gatewayStatus(pp, checkoutId) };
 }
 
 // ── Mobile-money status: polled, and re-checked whenever the operator calls back ──
@@ -192,12 +268,14 @@ export function watchDeposit(checkoutId: string, firstDelay = mobileMoneyPolling
     w.timer = null;
     const state = await checkDeposit(checkoutId).catch((e) => (log.warn(`deposit check ${checkoutId}: ${e}`), "pending" as const));
     if (state !== "pending") return void watching.delete(checkoutId);
-    if (Date.now() - w.started >= mobileMoneyPolling.maxMs) {
+    const link = isLinkCheckout(checkoutId);
+    if (Date.now() - w.started >= (link ? LINK_POLL.maxMs : mobileMoneyPolling.maxMs)) {
       watching.delete(checkoutId);
-      await giveUpDeposit(checkoutId);
+      // An unpaid link isn't a failure: the guest can still pay, and the gateway's callback will say so.
+      if (!link) await giveUpDeposit(checkoutId);
       return;
     }
-    w.timer = setTimeout(tick, mobileMoneyPolling.intervalMs);
+    w.timer = setTimeout(tick, link ? LINK_POLL.intervalMs : mobileMoneyPolling.intervalMs);
     (w.timer as any).unref?.();
   };
   w.timer = setTimeout(tick, firstDelay);
@@ -206,17 +284,17 @@ export function watchDeposit(checkoutId: string, firstDelay = mobileMoneyPolling
 
 /** Ask the operator how a request went, and act on it. Callbacks only ever trigger this; they are never trusted. */
 export async function checkDeposit(checkoutId: string): Promise<CollectState | "unknown"> {
-  const kind = kindOfCheckout(checkoutId);
   const b = bookingByCheckoutId(checkoutId);
-  if (!kind || !b) return "unknown";
+  const info = b ? checkoutInfo(checkoutId, b) : null;
+  if (!info || !b) return "unknown";
   // A late success can still arrive after Simu Desk gave up waiting, so failed bookings are re-checked too.
   if (b.payment_status !== "pending" && b.payment_status !== "failed") return b.payment_status === "none" ? "unknown" : "paid";
   const p = properties.byId(b.property_id)!;
-  const st = await collectionStatus(p, checkoutId);
+  const st = await info.status(p);
   if (st.state === "pending") return "pending";
   if (st.state === "failed" && b.payment_status === "failed") return "failed";
   await handlePaymentResult(
-    { checkoutRequestId: checkoutId, success: st.state === "paid", resultDesc: st.message, receipt: st.receipt, via: MONEY_NAME[kind] },
+    { checkoutRequestId: checkoutId, success: st.state === "paid", resultDesc: st.message, receipt: st.receipt, via: info.name, gateway: info.gateway },
     checkoutId.includes(":demo-"),
   );
   return st.state;
@@ -224,20 +302,22 @@ export async function checkDeposit(checkoutId: string): Promise<CollectState | "
 
 async function giveUpDeposit(checkoutId: string) {
   const b = bookingByCheckoutId(checkoutId);
-  const kind = kindOfCheckout(checkoutId);
-  if (!b || !kind || b.payment_status !== "pending") return;
-  await handlePaymentResult({ checkoutRequestId: checkoutId, success: false, resultDesc: "no answer to the payment request", via: MONEY_NAME[kind] });
+  const info = b ? checkoutInfo(checkoutId, b) : null;
+  if (!b || !info || b.payment_status !== "pending") return;
+  await handlePaymentResult({ checkoutRequestId: checkoutId, success: false, resultDesc: "no answer to the payment request", via: info.name, gateway: info.gateway });
 }
 
-/** After a restart: keep watching mobile-money requests from the last hour. */
+/** After a restart: keep watching mobile-money and gateway requests (payment links for longer). */
 export function resumeDepositWatch(): number {
   const since = new Date(Date.now() - 3600_000).toISOString();
+  const linkSince = new Date(Date.now() - LINK_POLL.maxMs).toISOString();
   const rows = db
-    .query<{ mpesa_checkout_id: string; updated_at: string }, [string]>(
-      `SELECT mpesa_checkout_id, updated_at FROM bookings WHERE payment_status = 'pending' AND updated_at >= ?
-       AND (mpesa_checkout_id LIKE 'momo:%' OR mpesa_checkout_id LIKE 'airtel:%')`,
+    .query<{ mpesa_checkout_id: string; updated_at: string }, [string, string]>(
+      `SELECT mpesa_checkout_id, updated_at FROM bookings WHERE payment_status = 'pending' AND (
+         (updated_at >= ? AND (mpesa_checkout_id LIKE 'momo:%' OR mpesa_checkout_id LIKE 'airtel:%' OR mpesa_checkout_id LIKE 'paypack:%' OR mpesa_checkout_id LIKE 'irembo:%'))
+         OR (updated_at >= ? AND mpesa_checkout_id LIKE 'irembolink:%'))`,
     )
-    .all(since);
+    .all(since, linkSince);
   for (const r of rows) watchDeposit(r.mpesa_checkout_id, 1_000, Date.parse(r.updated_at) || Date.now());
   return rows.length;
 }
@@ -261,7 +341,7 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
   setPayment(b.id, demo ? "demo_paid" : "paid", { receipt: cb.receipt });
   await sendGuestText(b.guest_phone, phrase(smsLanguage(b, p), "sms.deposit_received", { ...vars(b, p), receipt: cb.receipt ? ` (${via} ${cb.receipt})` : "" }), p.id, "payment");
   if (p.owner_phone)
-    await notifyOwner(p, `Simu Desk: deposit ${money(b.deposit, p.currency)} PAID for ${b.ref} (${b.guest_name})${via !== "M-Pesa" ? ` by ${via}` : ""}.`, "owner-alert");
+    await notifyOwner(p, `Simu Desk: deposit ${money(b.deposit, p.currency)} PAID for ${b.ref} (${b.guest_name})${via !== "M-Pesa" ? ` by ${via}` : ""}${cb.gateway && cb.gateway !== via ? ` through ${cb.gateway}` : ""}.`, "owner-alert");
   return getBooking(b.id);
 }
 

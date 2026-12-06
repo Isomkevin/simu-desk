@@ -9,6 +9,7 @@ import { connections, type ConnectionKind, type ConnectionWithSecrets } from "..
 import type { Property } from "../db";
 import { market } from "../lang/languages";
 import { log } from "../lib/util";
+import { GATEWAY_NAME, type GatewayKind } from "./gateways";
 
 export type MoneyKind = Extract<ConnectionKind, "mtn_momo" | "airtel_money">;
 export const MONEY_KINDS: MoneyKind[] = ["mtn_momo", "airtel_money"];
@@ -34,16 +35,36 @@ export function operatorOf(phone: string, country: string | undefined): MoneyKin
   return null;
 }
 
-/** The lodge's connected account that can collect from this guest, if any. */
-export function collectorFor(p: Pick<Property, "id" | "country">, phone: string): MoneyKind | null {
-  const k = operatorOf(phone, p.country);
-  if (!k || !market(p.country).connectable.includes(k)) return null;
-  return connections.ready(p.id, k) ? k : null;
+/** How a deposit is collected automatically: straight from an operator account, or through a payment gateway. */
+export type Rail = MoneyKind | GatewayKind;
+export const RAIL_NAME: Record<Rail, string> = { ...MONEY_NAME, ...GATEWAY_NAME };
+
+/** The connected gateways a lodge can use, in order of preference. */
+export function readyGateways(p: Pick<Property, "id" | "country">): GatewayKind[] {
+  return market(p.country).gateways.filter((g) => connections.ready(p.id, g));
 }
 
-/** Connected collection accounts for a lodge, for wording ("MTN MoMo or Airtel Money"). */
+/**
+ * The lodge's connected account that can collect from this guest, if any: its own MTN MoMo / Airtel Money account
+ * for that network first, then a gateway. IremboPay also takes any other number, by sending a payment link the
+ * guest pays by card, mobile money or bank (foreign guests).
+ */
+export function collectorFor(p: Pick<Property, "id" | "country">, phone: string): Rail | null {
+  const k = operatorOf(phone, p.country);
+  const m = market(p.country);
+  if (k && m.connectable.includes(k) && connections.ready(p.id, k)) return k;
+  for (const g of readyGateways(p)) {
+    if (k) return g;
+    if (g === "irembopay") return g;
+  }
+  return null;
+}
+
+/** Networks a lodge can collect on, directly or through a gateway, for wording ("MTN MoMo or Airtel Money"). */
 export function connectedMoney(p: Pick<Property, "id" | "country">): MoneyKind[] {
-  return MONEY_KINDS.filter((k) => market(p.country).connectable.includes(k) && connections.ready(p.id, k));
+  const m = market(p.country);
+  const gateway = readyGateways(p).length > 0;
+  return MONEY_KINDS.filter((k) => m.connectable.includes(k) && (gateway || connections.ready(p.id, k)));
 }
 
 export interface CollectRequest {

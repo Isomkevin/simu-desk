@@ -252,11 +252,11 @@ export function changeBooking(id: number, change: ChangeInput): Booking {
   return tx();
 }
 
-export function setPayment(id: number, status: PaymentStatus, fields: { checkoutId?: string; receipt?: string } = {}) {
+export function setPayment(id: number, status: PaymentStatus, fields: { checkoutId?: string; receipt?: string; payLink?: string } = {}) {
   db.query(
     `UPDATE bookings SET payment_status = ?, mpesa_checkout_id = COALESCE(?, mpesa_checkout_id),
-      mpesa_receipt = COALESCE(?, mpesa_receipt), updated_at = ? WHERE id = ?`,
-  ).run(status, fields.checkoutId ?? null, fields.receipt ?? null, nowIso(), id);
+      mpesa_receipt = COALESCE(?, mpesa_receipt), pay_link = COALESCE(?, pay_link), updated_at = ? WHERE id = ?`,
+  ).run(status, fields.checkoutId ?? null, fields.receipt ?? null, fields.payLink ?? null, nowIso(), id);
 }
 
 export function setBookingLanguage(id: number, lang: string) {

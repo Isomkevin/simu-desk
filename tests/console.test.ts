@@ -144,7 +144,7 @@ test("optional connections: none is healthy; connected ones show; a failing one 
   const id = link.installId();
   const snap = () => JSON.parse(cdb.db.query<any, [string]>("SELECT snapshot FROM installs WHERE id = ?").get(id).snapshot);
   expect(await link.syncOnce()).toBe(true);
-  expect(snap().lodges[0].connections).toEqual({ whatsapp: null, mtn_momo: null, airtel_money: null });
+  expect(snap().lodges[0].connections).toEqual({ whatsapp: null, mpesa: null, mtn_momo: null, airtel_money: null, irembopay: null, paypack: null });
   let overview = await (await req("/")).text();
   expect(overview).not.toContain("A connection is failing"); // nothing set up is normal
   let detail = await (await req(`/installs/${id}`)).text();
@@ -158,7 +158,7 @@ test("optional connections: none is healthy; connected ones show; a failing one 
   expect(await link.syncOnce()).toBe(true);
   const raw = cdb.db.query<any, [string]>("SELECT snapshot FROM installs WHERE id = ?").get(id).snapshot as string;
   for (const secret of ["EAAG-secret-token", "airtel-secret", "254700123456", "998877", "254712000333"]) expect(raw).not.toContain(secret);
-  expect(snap().lodges[0].connections).toEqual({ whatsapp: "ok", mtn_momo: null, airtel_money: "error" });
+  expect(snap().lodges[0].connections).toEqual({ whatsapp: "ok", mpesa: null, mtn_momo: null, airtel_money: "error", irembopay: null, paypack: null });
   expect(snap().lodges[0].whatsappCalls).toBe(1);
   detail = await (await req(`/installs/${id}`)).text();
   expect(detail).toContain("Airtel: failing");

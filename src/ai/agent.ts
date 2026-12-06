@@ -16,7 +16,9 @@ import { phrase } from "../lang/phrases";
 import { routeFor } from "../lang/routing";
 import { transcribeAudio, type SttResult } from "./stt";
 import { translateOrKeep } from "./translate";
-import { roomTypes } from "../repo";
+import { anyLanguageName } from "../lang/anylang";
+import { properties, roomTypes } from "../repo";
+import { ownerLang } from "../i18n/owner";
 
 type ModelCaller = (model: string, body: GenerateRequest) => Promise<GenerateResponse>;
 const defaultCaller: ModelCaller = (_model, body) => generateWithFallback("agent", body, { timeoutMs: 25_000 });
@@ -71,6 +73,11 @@ export interface TurnInput {
   audio?: { mimeType: string; data: string };
   /** A note from the system, e.g. "The guest pressed 2 to change the booking." */
   systemNote?: string;
+  /**
+   * Text channels (WhatsApp): the language the guest wrote in, any ISO code. The reply is written in it even when
+   * the lodge's phone line doesn't offer that language.
+   */
+  writtenIn?: string;
 }
 
 export interface TurnResult {
@@ -94,6 +101,7 @@ export function vocabulary(ctx: AgentContext): string[] {
 export async function runTurn(session: Session, input: TurnInput): Promise<TurnResult> {
   const { ctx, lang } = session;
   ctx.action = undefined;
+  const written = input.writtenIn && input.writtenIn !== "und" ? input.writtenIn : null;
   const route = routeFor(lang.current);
   // Direct listening (Gemini hears the audio and answers in one step) is the fast path for languages Gemini
   // documents. A dedicated speech server, or reasoning in English ("pivot"), needs the words first.
@@ -106,16 +114,21 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
     stt = await transcribeAudio(input.audio, { lang: lang.current, candidates: lang.enabled, vocabulary: vocabulary(ctx) });
     guestText = stt?.text ?? "";
     observation = lang.observeGuest(guestText, stt?.lang ? { lang: stt.lang, confidence: stt.confidence ?? 0.6 } : undefined);
-  } else if (!input.audio && input.text) {
+  } else if (!input.audio && input.text && !written) {
     observation = lang.observeGuest(input.text);
   }
-  ctx.lang = lang.current;
+  // A written language the desk also speaks goes through the usual route (translation for Kinyarwanda); any other
+  // is answered directly by the model.
+  const freeLang = written && !lang.enabled.includes(written) ? written : null;
+  if (written && !freeLang && lang.current !== written) lang.select(written, "requested");
+  ctx.lang = freeLang ?? lang.current;
   const turnRoute = routeFor(lang.current);
-  const pivot = turnRoute.llm === "pivot" && lang.current !== "en";
+  const pivot = !freeLang && turnRoute.llm === "pivot" && lang.current !== "en";
 
   const notes: string[] = [];
   if (input.systemNote) notes.push(input.systemNote);
-  if (lang.enabled.length > 1 || lang.current !== "en") notes.push(direct ? `Answer in ${languageName(lang.current)} unless the guest has switched to another language the desk offers.` : lang.note(observation));
+  if (written) notes.push(`The guest is writing in ${anyLanguageName(written)}. Write your reply in ${anyLanguageName(written)}.`);
+  else if (lang.enabled.length > 1 || lang.current !== "en") notes.push(direct ? `Answer in ${languageName(lang.current)} unless the guest has switched to another language the desk offers.` : lang.note(observation));
   if (pivot) notes.push(`Translated mode: the guest speaks ${languageName(lang.current)}; their words below were machine-translated to English. Write your reply in plain, simple English; it will be translated into ${languageName(lang.current)} for them. Keep names, numbers and dates explicit.`);
 
   const parts: GeminiContent["parts"] = [];
@@ -192,7 +205,8 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
     else calls.appendLine(ctx.sessionId, "guest", "(spoke — transcript unavailable)");
   }
   if (observation?.switchedFrom) calls.appendLine(ctx.sessionId, "system", `Language: ${languageName(observation.switchedFrom)} → ${languageName(lang.current)}.`);
-  if (lang.heardLanguages.length) calls.setLanguages(ctx.sessionId, lang.heardLanguages);
+  if (freeLang) calls.setLanguages(ctx.sessionId, [freeLang]);
+  else if (lang.heardLanguages.length) calls.setLanguages(ctx.sessionId, lang.heardLanguages);
 
   if (pivot && reply) {
     const back = await translateOrKeep(reply, "en", lang.current);
@@ -203,7 +217,7 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
   if (!reply && action?.type === "hangup") reply = phrase(lang.current, "goodbye");
   if (!reply) reply = phrase(lang.current, "say_again");
   calls.appendLine(ctx.sessionId, "agent", reply);
-  return { reply, action, lang: lang.current, offerMenu: observation?.offerMenu, heard: guestText, stt };
+  return { reply, action, lang: freeLang ?? lang.current, offerMenu: observation?.offerMenu, heard: guestText, stt };
 }
 
 /** Short owner-facing summary of a finished call. */
@@ -215,8 +229,11 @@ export async function summarizeCall(sessionId: string): Promise<string> {
   const convo = lines.map((l) => `${l.role === "guest" ? "Guest" : "Desk"}: ${l.text}`).join("\n");
   try {
     if (!hasGeminiKey()) throw new Error("no key");
+    // In the owner's own language (Settings → Language).
+    const p = properties.byId(call.property_id);
+    const owner = anyLanguageName(p ? ownerLang(p) : "en");
     return await quickText(
-      `Summarise this lodge phone call for the owner in English, max 240 characters, as one SMS-ready line. Include what the guest wanted, outcome (booked / changed / cancelled / question answered / needs callback) and any follow-up the owner must do. If the guest did not speak English, say which language they used (e.g. "(in Kinyarwanda)").\n\n${convo}`,
+      `Summarise this lodge phone call for the owner in ${owner}, max 240 characters, as one SMS-ready line. Include what the guest wanted, outcome (booked / changed / cancelled / question answered / needs callback) and any follow-up the owner must do. If the guest did not speak ${owner}, say which language they used (e.g. "(in Kinyarwanda)", written in ${owner}).\n\n${convo}`,
     );
   } catch {
     const last = lines.filter((l) => l.role === "guest").map((l) => l.text).join(" ");

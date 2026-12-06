@@ -14,8 +14,10 @@ import {
 import type { Booking, Property } from "../db";
 import { calls, roomTypes } from "../repo";
 import { prefersWhatsapp, whatsappButtonsReady } from "../channels/whatsapp";
-import { connectedMoney, MONEY_NAME } from "../payments/mobilemoney";
-import { depositAppName, depositMethod, isAutoDeposit, describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit } from "../flows";
+import { connectedMoney, MONEY_NAME, operatorOf } from "../payments/mobilemoney";
+import { depositAppName, depositMethod, isAutoDeposit, describeBooking, finalizeBooking, notifyCancel, notifyChange, requestDeposit, smsLanguage } from "../flows";
+import { sendGuestText } from "../channels/guest";
+import { phrase } from "../lang/phrases";
 import { lodgeMarket } from "../lang/settings";
 
 /** What to tell the guest about the deposit after confirming (tools and the keypad flow). */
@@ -23,22 +25,25 @@ export function depositNote(b: Booking, p: Property): string {
   const m = depositMethod(b, p);
   const onWhatsapp = prefersWhatsapp(p.id, b.guest_phone);
   const buttons = onWhatsapp && whatsappButtonsReady(p.id);
+  if ((m === "irembopay" && !operatorOf(b.guest_phone, p.country)) || (b.pay_link && b.mpesa_checkout_id?.startsWith("irembolink:")))
+    return `A payment link for the ${money(b.deposit, p.currency)} deposit is on its way to ${b.guest_phone}${onWhatsapp ? " on WhatsApp" : " by SMS"}: they can pay by card, mobile money or bank transfer.`;
   if (isAutoDeposit(m))
     return (
-      `A ${depositAppName(m, p)} payment request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}; they approve it with their PIN. ` +
+      `A ${depositAppName(m, p, b.guest_phone)} payment request for ${money(b.deposit, p.currency)} has been sent to ${b.guest_phone}; they approve it with their PIN. ` +
       (onWhatsapp
         ? `The confirmation is on its way to their WhatsApp${buttons ? ", with buttons to resend the request or pay from another number" : ""}.`
         : "An SMS confirmation is on its way.")
     );
   if (m === "manual" && buttons && connectedMoney(p).length)
     return `A WhatsApp message is on its way with buttons to pay the ${money(b.deposit, p.currency)} deposit by ${connectedMoney(p).map((k) => MONEY_NAME[k]).join(" or ")} from any number on that network.`;
-  if (m === "manual") return `An SMS confirmation is on its way with how to pay the ${money(b.deposit, p.currency)} deposit by ${lodgeMarket(p).mobileMoney}. There is no automatic payment prompt.`;
-  return "An SMS confirmation is on its way.";
+  const by = onWhatsapp ? "A WhatsApp confirmation" : "An SMS confirmation";
+  if (m === "manual") return `${by} is on its way with how to pay the ${money(b.deposit, p.currency)} deposit by ${lodgeMarket(p).mobileMoney}. There is no automatic payment prompt.`;
+  return `${by} is on its way.`;
 }
 import { money, normalizePhone, prettyDate } from "../lib/util";
 import type { FunctionDeclaration } from "./gemini";
 
-export type Channel = "phone" | "realtime" | "web";
+export type Channel = "phone" | "realtime" | "web" | "whatsapp";
 
 export interface AgentContext {
   property: Property;
@@ -215,7 +220,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
           guests: Number(args.guests ?? 1),
           units: Number(args.rooms ?? 1),
           notes: args.notes ? String(args.notes) : "",
-          source: ctx.channel === "web" ? "web-console" : "phone",
+          source: ctx.channel === "web" ? "web-console" : ctx.channel === "whatsapp" ? "whatsapp" : "phone",
           callId: call?.id ?? null,
           depositPercent: p.deposit_percent,
         });
@@ -271,8 +276,14 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
         const how = depositMethod(b, p);
         if (!isAutoDeposit(how))
           return { sent: false, note: `This lodge can't send a payment request to ${b.guest_phone}. Tell the guest the owner will text them how to pay by ${depositAppName(how, p)}.` };
-        await requestDeposit(b);
-        return { sent: true, amount: money(b.deposit, p.currency), phone: b.guest_phone, app: depositAppName(how, p) };
+        const asked = await requestDeposit(b);
+        if (asked.link) {
+          const lang = smsLanguage(b, p);
+          await sendGuestText(b.guest_phone, phrase(lang, "sms.deposit_link", { deposit: money(b.deposit, p.currency), pay_link: asked.link }), p.id, "payment");
+        }
+        return asked.linkOnly
+          ? { sent: true, amount: money(b.deposit, p.currency), phone: b.guest_phone, note: "A payment link was texted to the guest: card, mobile money or bank." }
+          : { sent: true, amount: money(b.deposit, p.currency), phone: b.guest_phone, app: depositAppName(how, p, b.guest_phone) };
       }
       case "transfer_to_owner": {
         ctx.action = { type: "transfer", reason: String(args.reason ?? "") };

@@ -288,7 +288,7 @@ export function layout(o: LayoutOpts): string {
           ? `<label class="lodge-switch"><span class="sr">Lodge</span><select onchange="location.href=location.pathname+'?p='+this.value">${all
               .map((x) => `<option value="${h(x.slug)}"${x.id === p.id ? " selected" : ""}>${h(x.name)}</option>`)
               .join("")}</select></label>`
-          : `<p class="lodge-name">${h(p.name)}</p>`
+          : `<p class="lodge-name" translate="no">${h(p.name)}</p>`
       }</div>`
     : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -397,18 +397,19 @@ ${sheet(
 }
 
 const PHONE_SCRIPT = `
+const T=s=>window.SD_TR?window.SD_TR(s):s;
 (()=>{
 const tokenUrl=document.body.dataset.phone;if(!tokenUrl)return;
 const $=id=>document.getElementById(id);
 const P={client:null,init:null,ready:false,pending:null,timer:null,t0:0,muted:false,state:'idle'};
 function status(t,tone){const s=$('sp-status');s.textContent=t;s.dataset.tone=tone||''}
 function setState(st){P.state=st;$('sp-call').hidden=st!=='idle';$('sp-answer').hidden=st!=='incoming';$('sp-hangup').hidden=st==='idle';$('sp-mute').hidden=st!=='incall';
- const f=$('sp-fab');f.classList.toggle('live',st!=='idle');f.querySelector('span').textContent=st==='idle'?'Phone':st==='incoming'?'Incoming…':'On a call';if(st==='idle'){$('sp-timer').textContent='';P.muted=false;$('sp-mute').textContent='Mute'}}
+ const f=$('sp-fab');f.classList.toggle('live',st!=='idle');f.querySelector('span').textContent=st==='idle'?'Phone':st==='incoming'?T('Incoming…'):T('On a call');if(st==='idle'){$('sp-timer').textContent='';P.muted=false;$('sp-mute').textContent=T('Mute')}}
 function tick(){clearInterval(P.timer);P.timer=setInterval(()=>{const s=Math.round((Date.now()-P.t0)/1000);$('sp-timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000)}
 function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 async function sdk(){if(window.Africastalking)return;try{await load('https://unpkg.com/africastalking-client@1.0.7/build/africastalking.js')}catch(e){try{await load('https://cdn.jsdelivr.net/npm/africastalking-client@1.0.7/build/africastalking.js')}catch(e2){}}if(!window.Africastalking)throw new Error("The Africa's Talking phone library didn't load. Check your internet connection.")}
 function init(){if(P.init)return P.init;P.init=(async()=>{status("Connecting to Africa's Talking…");await sdk();
- const r=await fetch(tokenUrl,{cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok||!j.token)throw new Error(j.error||'Could not get a phone session.');
+ const r=await fetch(tokenUrl,{cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok||!j.token)throw new Error(j.error||T('Could not get a phone session.'));
  const c=new window.Africastalking.Client(j.token);P.client=c;
  c.on('ready',()=>{P.ready=true;status('Ready. Calls go out from your lodge number.','ok');if(P.pending){const n=P.pending;P.pending=null;dial(n)}},false);
  c.on('notready',()=>{P.ready=false;status('The phone is not ready. Check your internet connection.','bad')},false);
@@ -418,7 +419,7 @@ function init(){if(P.init)return P.init;P.init=(async()=>{status("Connecting to 
  c.on('hangup',(h)=>{clearInterval(P.timer);setState('idle');status('Call ended'+(h&&h.reason?': '+h.reason:'')+'.')},false);
  c.on('offline',()=>{P.client=null;P.init=null;P.ready=false;setState('idle');status('The phone session expired. Press Call to reconnect.','bad')},false);
  c.on('closed',()=>{P.ready=false;status("Disconnected from Africa's Talking.","bad")},false);
-})().catch(e=>{P.init=null;status((e&&e.message)||'Could not start the phone.','bad');throw e});return P.init}
+})().catch(e=>{P.init=null;status((e&&e.message)||T('Could not start the phone.'),'bad');throw e});return P.init}
 function norm(n){n=String(n||'').replace(/[^0-9+]/g,'');if(/^0\\d{9}$/.test(n))n='+254'+n.slice(1);else if(/^254\\d{9}$/.test(n))n='+'+n;return n}
 function dial(n){n=norm(n);if(!/^\\+\\d{9,15}$/.test(n)){status('Enter a full phone number, e.g. 0712 345 678.','bad');return}P.number=n;$('sp-num').value=n;
  if(!P.ready){P.pending=n;init().catch(()=>{});return}try{P.client.call(n)}catch(e){status('Could not start the call: '+e.message,'bad')}}
@@ -428,7 +429,7 @@ $('sp-call').addEventListener('click',()=>dial($('sp-num').value));
 $('sp-num').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();dial($('sp-num').value)}});
 $('sp-hangup').addEventListener('click',()=>{try{P.client&&P.client.hangup()}catch(e){}setState('idle');status('Call ended.')});
 $('sp-answer').addEventListener('click',()=>{try{P.client.answer()}catch(e){status('Could not answer: '+e.message,'bad')}});
-$('sp-mute').addEventListener('click',()=>{try{if(P.muted){P.client.unmuteAudio()}else{P.client.muteAudio()}P.muted=!P.muted;$('sp-mute').textContent=P.muted?'Unmute':'Mute'}catch(e){}});
+$('sp-mute').addEventListener('click',()=>{try{if(P.muted){P.client.unmuteAudio()}else{P.client.muteAudio()}P.muted=!P.muted;$('sp-mute').textContent=P.muted?T('Unmute'):T('Mute')}catch(e){}});
 document.querySelectorAll('.sp-key').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.key;if(P.state==='incall'){try{P.client.dtmf(k)}catch(e){}}else{$('sp-num').value+=k}}));
 document.addEventListener('click',e=>{const a=e.target.closest('[data-dial]');if(!a)return;e.preventDefault();open();dial(a.dataset.dial)});
 })();
@@ -441,10 +442,11 @@ import { CSS } from "./styles";
 // ── Progressive enhancement: dialogs, confirmations, toasts, filters, copy, live updates ──
 const SCRIPT = `
 (()=>{
+const T=s=>window.SD_TR?window.SD_TR(s):s;
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const ICON_OK='<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>';
 const ICON_ERR='<svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>';
-function toast(text,err){const t=document.createElement('div');t.className='toast'+(err?' err':'');t.innerHTML=(err?ICON_ERR:ICON_OK)+'<span></span>';t.lastChild.textContent=text;$('#toasts').appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300)},err?7000:4200)}
+function toast(text,err){const t=document.createElement('div');t.className='toast'+(err?' err':'');t.innerHTML=(err?ICON_ERR:ICON_OK)+'<span></span>';t.lastChild.textContent=T(text);$('#toasts').appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300)},err?7000:4200)}
 window.simuToast=toast;
 (()=>{
  const root=document.documentElement,tg=$('#side-toggle'),tip=$('#side-tip'),side=$('#side');if(!tg||!side)return;
@@ -453,7 +455,7 @@ window.simuToast=toast;
  function showTip(el){if(!tip||!matchMedia('(min-width:901px)').matches)return;if(!isMin()&&el.dataset.tipAlways===undefined)return;
   tip.textContent=el.dataset.tip||'';if(el.dataset.tipKey){const k=document.createElement('kbd');k.textContent=el.dataset.tipKey;tip.appendChild(k)}
   const r=el.getBoundingClientRect();tip.style.left=(r.right+12)+'px';tip.style.top=Math.round(r.top+r.height/2-tip.offsetHeight/2)+'px';tip.classList.add('show')}
- function sync(){const min=isMin();tg.setAttribute('aria-expanded',String(!min));const t=min?'Expand sidebar':'Collapse sidebar';tg.setAttribute('aria-label',t);tg.dataset.tip=t}
+ function sync(){const min=isMin();tg.setAttribute('aria-expanded',String(!min));const t=min?T('Expand sidebar'):T('Collapse sidebar');tg.setAttribute('aria-label',t);tg.dataset.tip=t}
  function set(min){root.classList.toggle('side-min',min);try{localStorage.setItem('simu.side',min?'min':'open')}catch(e){}sync();hideTip()}
  sync();
  tg.addEventListener('click',()=>{set(!isMin())});
@@ -512,7 +514,7 @@ document.addEventListener('click',async e=>{
    toast('Notifications are on for this device.');
   }else{
    const reg=await navigator.serviceWorker.getRegistration('/');const sub=reg&&await reg.pushManager.getSubscription();
-   if(sub){const r=await fetch(box.dataset.pushUnsub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});const j=await r.json().catch(()=>({}));await sub.unsubscribe();if(typeof j.devices==='number')box.querySelector('[data-push-state]').textContent=j.devices?j.devices+(j.devices===1?' device gets':' devices get')+' notifications.':'No device gets notifications yet.'}
+   if(sub){const r=await fetch(box.dataset.pushUnsub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});const j=await r.json().catch(()=>({}));await sub.unsubscribe();if(typeof j.devices==='number')box.querySelector('[data-push-state]').textContent=j.devices?j.devices+(j.devices===1?' device gets':' devices get')+' notifications.':T('No device gets notifications yet.')}
    toast('Notifications are off for this device.');
   }
  }catch(x){toast('Could not change notifications: '+((x&&x.message)||x),true)}

@@ -44,7 +44,7 @@ export function registerMessages(r: Hono) {
         return `<div class="row m-row" data-search="${h([m.to_phone, m.body, m.kind, b?.guest_name ?? "", b?.ref ?? ""].join(" "))}" data-tags="${h(tags)}">
 <span class="avatar ${to === "you" ? "back" : ""}">${icon(to === "you" ? "user" : "messages", 16)}</span>
 <span class="row-main"><span class="row-t">${to === "you" ? "You" : b ? h(b.guest_name) : h(phone(m.to_phone))}<span class="muted small" style="font-weight:500">${h(kindLabel(m.kind))}${m.channel === "whatsapp" ? ", on WhatsApp" : m.channel === "push" ? ", as a phone notification" : ""}</span></span>
-<span class="m-body">${h(m.body)}</span>
+<span class="m-body" translate="no">${h(m.body)}</span>
 <span class="row-s">${when(m.created_at)}${to === "you" ? `, ${h(phone(m.to_phone))}` : b ? `, ${h(phone(m.to_phone))}, <a href="${href(`/dashboard/bookings/${b.id}`, p)}">${h(b.ref)}</a>` : ""}</span></span>
 <span class="row-r">${smsBadge(m.status)}</span></div>`;
       })

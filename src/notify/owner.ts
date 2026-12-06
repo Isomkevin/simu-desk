@@ -4,6 +4,8 @@
 //   app  — a notification to each device the owner turned on; if none of them accepts it, the SMS goes out instead.
 //   both — notification and SMS.
 // Every alert is logged in `messages` (channel "push" when it went only as a notification) so the dashboard shows it.
+import { ownerLang, ownerText } from "../i18n/owner";
+import { tr } from "../i18n/catalog";
 import { db, nowIso, type MessageRecord, type Property } from "../db";
 import { sendSms } from "../channels/sms";
 import { log, normalizePhone } from "../lib/util";
@@ -59,11 +61,14 @@ export async function pushToOwner(p: Pick<Property, "id" | "slug">, n: { title: 
 const TITLES: Record<string, string> = { "owner-summary": "Call summary", "owner-alert": "Simu Desk" };
 
 /** Tell the owner something. Same call shape and result as sendSms(owner_phone, …) for the owner kinds. */
-export async function notifyOwner(p: Pick<Property, "id" | "slug" | "owner_phone" | "owner_alerts">, message: string, kind: "owner-alert" | "owner-summary" = "owner-alert"): Promise<MessageRecord> {
+export async function notifyOwner(p: Pick<Property, "id" | "slug" | "owner_phone" | "owner_alerts">, english: string, kind: "owner-alert" | "owner-summary" = "owner-alert"): Promise<MessageRecord> {
   const mode = ownerAlertMode(p);
+  // Written in English; sent in the lodge's own language (Settings → Language).
+  const lang = ownerLang(p);
+  const message = ownerText(lang, english);
   if (mode === "sms") return sendSms(p.owner_phone, message, p.id, kind);
   const body = message.replace(/^Simu Desk:\s*/, "");
-  const push = pushToOwner(p, { title: TITLES[kind] ?? "Simu Desk", body, tag: kind === "owner-summary" ? "" : undefined }).catch((e) => {
+  const push = pushToOwner(p, { title: tr(lang, TITLES[kind] ?? "Simu Desk"), body, tag: kind === "owner-summary" ? "" : undefined }).catch((e) => {
     log.warn("owner notification failed", e);
     return 0;
   });

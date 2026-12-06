@@ -4,7 +4,9 @@ import { config, webhookUrl } from "../../config";
 import { properties } from "../../repo";
 import { escapeHtml as h } from "../../lib/util";
 import { goLiveChecks } from "../data";
-import { current, hidden } from "../ctx";
+import { current, go, hidden } from "../ctx";
+import { isUiLang, UI_LANGS } from "../../i18n/catalog";
+import { LANG_COOKIE, ownerLang, setOwnerLang, uiLang } from "../../i18n/owner";
 import { alertsPanelBody } from "./alerts";
 import { shownBaseUrl, shownUrl } from "../../lib/origin";
 import { copyField, field, href, icon, input, layout, pageHead, panel, sheet } from "../ui";
@@ -40,6 +42,15 @@ ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sauti
 <p class="field-h" style="margin-top:14px">${config.webhookSecret ? `${icon("lock", 13, "inl")}These links include your secret key, so only your providers can use them. Don't share them.` : "Tip: set WEBHOOK_SECRET in the server settings to lock these links."}</p>
 <details class="more" style="margin-top:16px"><summary>${icon("right", 15)}Advanced: external realtime bridge</summary><p class="prose small">If you run your own FreeSWITCH or Asterisk media bridge, point it at <code>${h(base.replace(/^http/, "ws"))}/realtime/sip?property=${h(p.slug)}&amp;rate=16000${config.webhookSecret ? "&amp;key=…" : ""}</code> and set <code>VOICE_SIP_AGENT</code> to its SIP address. Most lodges don't need this; the built-in SIP phone covers it.</p></details>`;
 
+    const lodgeLang = ownerLang(p);
+    const shown = uiLang(c, p);
+    const option = (code: string, native: string, on: string) => `<option value="${code}"${code === on ? " selected" : ""} lang="${code}">${native}</option>`;
+    const language = `<form method="post" action="${href("/dashboard/settings/language", p)}" class="form">
+${field("Language for this lodge", `<select name="lang">${UI_LANGS.map((l) => option(l.code, l.native, lodgeLang)).join("")}</select>`, "Everyone who manages this lodge, and its SMS alerts.")}
+<label class="tgl"><input type="checkbox" name="device" value="1"${shown !== lodgeLang ? " checked" : ""}><span class="tgl-ui" aria-hidden="true"></span><span><span class="tgl-l">Only on this device</span><span class="field-h">Use the language for this phone or computer only, and leave the lodge's as it is.</span></span></label>
+<div class="form-foot"><button class="btn">Save language</button></div></form>${
+      shown !== lodgeLang ? `<p class="field-h">This device shows ${h(UI_LANGS.find((l) => l.code === shown)?.native ?? shown)}. The lodge's language is ${h(UI_LANGS.find((l) => l.code === lodgeLang)?.native ?? lodgeLang)}.</p>` : ""
+    }<p class="field-h">Other than English, the wording hasn't been checked by native speakers yet. Tell us anything that reads wrong.</p>`;
     const lodges = `<div class="list">${all
       .map(
         (x) => `<a class="row g-row" href="${href("/dashboard", x)}"><span class="avatar">${h(x.name.slice(0, 1))}</span><span class="row-main"><span class="row-t">${h(x.name)}${x.id === p.id ? ` <span class="badge ok">Viewing</span>` : ""}</span><span class="row-s">${h(x.at_number || "No number yet")}${x.location ? `, ${h(x.location)}` : ""}</span></span>${icon("right", 16)}</a>`,
@@ -62,6 +73,7 @@ ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sauti
  ${panel("Links for your phone provider", links, { id: "links", sub: "Paste these once so calls, USSD and payments reach Simu Desk." })}
 </div>
 <div class="stack">
+ ${panel("Language", language, { id: "language", sub: "For this dashboard, your alerts and call summaries, and your USSD menu. Guests are always answered in their own language." })}
  ${panel("Your lodges", lodges, { flush: true })}
  ${panel(
    "Dashboard access",
@@ -87,6 +99,21 @@ ${config.sautikit.enabled ? link("SautiKit voice link", webhookUrl("/voice/sauti
       { sub: "One dashboard for several properties. Each gets its own receptionist, rooms and number." },
     );
     return c.html(layout({ title: "Settings", p, active: "settings", body, after }));
+  });
+
+  r.post("/dashboard/settings/language", async (c) => {
+    const p = current(c);
+    if (!p) return c.redirect("/dashboard");
+    const f = await c.req.parseBody();
+    const lang = String(f.lang ?? "");
+    if (!isUiLang(lang)) return go(c, p, "/dashboard/settings#language", { err: "Choose a language." });
+    if (String(f.device ?? "") === "1") {
+      c.header("Set-Cookie", `${LANG_COOKIE}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax`);
+    } else {
+      setOwnerLang(p.id, lang);
+      c.header("Set-Cookie", `${LANG_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`);
+    }
+    return go(c, p, "/dashboard/settings#language", { msg: "Language saved." });
   });
 
   r.get("/dashboard/setup", (c) => {

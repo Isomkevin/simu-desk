@@ -129,7 +129,8 @@ export function registerToday(r: Hono) {
         tone: "info",
         icon: "setup",
         title: `${plural(setup.length, "step")} left before you go live`,
-        text: setup.map((s) => s.title).slice(0, 3).join(", ") + (setup.length > 3 ? "…" : "."),
+        // Each title in its own span, so a translated dashboard translates them one by one.
+        text: setup.map((s) => `<span class="li">${s.title}</span>`).slice(0, 3).join(", ") + (setup.length > 3 ? "…" : "."),
         actions: `<a class="btn btn-quiet btn-sm" href="${q("/dashboard/setup")}">Open the checklist</a>`,
       });
 

@@ -1,10 +1,12 @@
 // A lodge's own accounts with outside services, set up under Connections: WhatsApp calling (Meta Cloud API),
-// MTN MoMo and Airtel Money collections. Plain settings are stored as JSON; secrets (tokens, keys, the SIP
+// M-Pesa (Daraja), MTN MoMo and Airtel Money collections, and the Paypack and IremboPay payment gateways.
+// Every payment account here belongs to the lodge: guests' money goes straight to it, never through Simu Desk
+// (see src/payments/payee.ts). Plain settings are stored as JSON; secrets (tokens, keys, the SIP
 // password) are encrypted with the server's SECRET_KEY and only decrypted when a request is made.
 import { db, nowIso } from "./db";
 import { decryptSecret, encryptSecret, maskSecret } from "./lib/secrets";
 
-export type ConnectionKind = "whatsapp" | "mtn_momo" | "airtel_money";
+export type ConnectionKind = "whatsapp" | "mpesa" | "mtn_momo" | "airtel_money" | "paypack" | "irembopay";
 export type ConnectionStatus = "saved" | "ok" | "error";
 
 export interface FieldSpec {
@@ -32,6 +34,18 @@ export const SPECS: Record<ConnectionKind, { name: string; fields: FieldSpec[] }
       },
     ],
   },
+  mpesa: {
+    name: "M-Pesa",
+    fields: [
+      { key: "environment", label: "Account", options: [["sandbox", "Sandbox (testing)"], ["production", "Live"]] },
+      { key: "type", label: "Account type", options: [["till", "Till number (Buy Goods)"], ["paybill", "Paybill"]] },
+      { key: "shortcode", label: "Business short code", required: true, placeholder: "174379", help: "For a till: the store number (head office) Safaricom gave you. For a paybill: the paybill number." },
+      { key: "till", label: "Till number (Buy Goods only)", placeholder: "5123456", help: "The till guests pay into. Leave empty for a paybill." },
+      { key: "consumerKey", label: "Consumer key", secret: true, required: true, help: "From your app on developer.safaricom.co.ke (Lipa na M-Pesa Online)." },
+      { key: "consumerSecret", label: "Consumer secret", secret: true, required: true },
+      { key: "passkey", label: "Lipa na M-Pesa passkey", secret: true, required: true, help: "Safaricom emails it when your short code goes live. The sandbox passkey is on the Daraja test credentials page." },
+    ],
+  },
   mtn_momo: {
     name: "MTN MoMo",
     fields: [
@@ -53,6 +67,24 @@ export const SPECS: Record<ConnectionKind, { name: string; fields: FieldSpec[] }
       { key: "clientId", label: "Client ID", required: true, help: "From your app on developers.airtel.africa." },
       { key: "clientSecret", label: "Client secret", secret: true, required: true },
       { key: "baseUrl", label: "API address (optional)", placeholder: "https://openapi.airtel.africa", help: "Leave empty for the usual address." },
+    ],
+  },
+  paypack: {
+    name: "Paypack",
+    fields: [
+      { key: "clientId", label: "Application ID (client ID)", required: true, help: "Paypack dashboard → Applications. Create one for Simu Desk." },
+      { key: "clientSecret", label: "Application secret", secret: true, required: true },
+      { key: "mode", label: "Mode", options: [["production", "Live"], ["development", "Development (testing)"]], help: "Must match the mode of the webhook you add in Paypack." },
+      { key: "webhookSecret", label: "Webhook secret (optional)", secret: true, help: "Shown under your webhook's address in Paypack. Simu Desk checks every payment with Paypack itself either way." },
+    ],
+  },
+  irembopay: {
+    name: "IremboPay",
+    fields: [
+      { key: "environment", label: "Account", options: [["sandbox", "Sandbox (testing)"], ["production", "Live"]] },
+      { key: "accountIdentifier", label: "Payment account identifier", required: true, placeholder: "PI-…", help: "IremboPay portal → Payment accounts. The account sets the currency (RWF, USD, EUR or GBP)." },
+      { key: "productCode", label: "Product code for deposits", required: true, placeholder: "PC-…", help: "Create a product called \"Booking deposit\" in the IremboPay portal and paste its code." },
+      { key: "secretKey", label: "Secret key", secret: true, required: true, help: "IremboPay portal → Settings → API keys." },
     ],
   },
 };

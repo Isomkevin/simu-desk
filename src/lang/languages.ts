@@ -349,6 +349,8 @@ export interface Market {
   autoDeposit: "mpesa" | null;
   /** Mobile-money accounts a lodge here can connect under Connections for automatic deposits. */
   connectable: ("mtn_momo" | "airtel_money")[];
+  /** Payment gateways a lodge here can connect instead (one account for every network; IremboPay also takes cards). */
+  gateways: ("irembopay" | "paypack")[];
   /** Mobile money guests use there, for the prompt and SMS. */
   mobileMoney: string;
   timezone: string;
@@ -359,6 +361,7 @@ export interface Market {
 export const MARKETS: Market[] = [
   {
     code: "KE",
+    gateways: [],
     dial: "254",
     connectable: [],
     name: "Kenya",
@@ -371,6 +374,7 @@ export const MARKETS: Market[] = [
   },
   {
     code: "RW",
+    gateways: ["irembopay", "paypack"],
     dial: "250",
     connectable: ["mtn_momo", "airtel_money"],
     name: "Rwanda",
@@ -383,6 +387,7 @@ export const MARKETS: Market[] = [
   },
   {
     code: "UG",
+    gateways: [],
     dial: "256",
     connectable: ["mtn_momo", "airtel_money"],
     name: "Uganda",
@@ -395,6 +400,7 @@ export const MARKETS: Market[] = [
   },
   {
     code: "TZ",
+    gateways: [],
     dial: "255",
     connectable: ["airtel_money"],
     name: "Tanzania",
@@ -407,6 +413,7 @@ export const MARKETS: Market[] = [
   },
   {
     code: "BI",
+    gateways: [],
     dial: "257",
     connectable: [],
     name: "Burundi",

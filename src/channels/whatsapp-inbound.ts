@@ -1,6 +1,6 @@
-// Guests' replies on WhatsApp about their deposit: "Resend request", "Another number", "MTN MoMo"/"Airtel Money",
-// and the number they then type. Everything else they write is left for the owner to read in WhatsApp; this is
-// not a chatbot. Replies are only acted on for the guest's own booking at this lodge.
+// Guests' messages on WhatsApp. Deposit buttons ("Resend request", "Another number", "MTN MoMo"/"Airtel Money")
+// and the number they then type are handled here, only for the guest's own booking at this lodge. Everything else
+// they write goes to the receptionist (./whatsapp-chat.ts), which answers in the guest's language.
 import { getBooking } from "../booking";
 import { connections } from "../connections";
 import type { Booking, Property } from "../db";
@@ -8,9 +8,10 @@ import { depositAppName, depositButtons, payMethodFor, requestDeposit, smsLangua
 import { market } from "../lang/languages";
 import { phrase } from "../lang/phrases";
 import { log, money, normalizePhone } from "../lib/util";
-import { MONEY_NAME, type MoneyKind } from "../payments/mobilemoney";
+import { connectedMoney, MONEY_NAME, type MoneyKind } from "../payments/mobilemoney";
 import { properties } from "../repo";
 import { sendWhatsappText, type InboundWhatsapp } from "./whatsapp";
+import { handleWhatsappChat } from "./whatsapp-chat";
 
 /** Guests asked for a number to pay from, waiting for their reply. Key: "<lodge>:<phone>". */
 const awaitingNumber = new Map<string, { bookingId: number; kind: MoneyKind | null; until: number }>();
@@ -29,14 +30,15 @@ async function reply(p: Property, b: Booking, key: Parameters<typeof phrase>[1],
 
 async function ask(p: Property, b: Booking, payer: string) {
   const method = payMethodFor(p, payer);
-  await requestDeposit(b, payer);
+  const asked = await requestDeposit(b, payer);
   const after = getBooking(b.id)!;
-  if (after.payment_status === "pending") {
+  if (after.payment_status === "pending" && asked.linkOnly && asked.link) await reply(p, after, "sms.deposit_link", { pay_link: asked.link });
+  else if (after.payment_status === "pending") {
     lastPayer.set(b.id, { phone: payer, at: Date.now() });
-    await reply(p, after, "wa.request_sent", { money_app: depositAppName(method, p), phone: fmt(payer) });
+    await reply(p, after, "wa.request_sent", { money_app: depositAppName(method, p, payer), phone: fmt(payer) });
   }
   // A refused request already texted the owner; the guest gets the buttons back to try again.
-  else await reply(p, after, "sms.deposit_failed", { money_app: depositAppName(method, p), reason: "the request could not be sent" }, true);
+  else await reply(p, after, "sms.deposit_failed", { money_app: depositAppName(method, p, payer), reason: "the request could not be sent" }, true);
 }
 
 export async function handleWhatsappInbound(propertyId: number, msgs: InboundWhatsapp[]): Promise<void> {
@@ -83,13 +85,17 @@ async function askForNumber(p: Property, b: Booking, kind: MoneyKind | null, fro
 function connectedNames(p: Property, b: Booking): string {
   const m = payMethodFor(p, b.guest_phone);
   if (m === "mpesa") return "M-Pesa";
-  return market(p.country).connectable.filter((k) => connections.ready(p.id, k)).map((k) => MONEY_NAME[k]).join(" / ") || "mobile money";
+  return connectedMoney(p).map((k) => MONEY_NAME[k]).join(" / ") || "mobile money";
 }
 
 async function onText(p: Property, m: InboundWhatsapp) {
   const key = `${p.id}:${m.from}`;
   const wait = awaitingNumber.get(key);
-  if (!wait || wait.until < Date.now()) return void awaitingNumber.delete(key);
+  // Not the number they were asked for: a message for the receptionist, answered in the guest's language.
+  if (!wait || wait.until < Date.now()) {
+    awaitingNumber.delete(key);
+    return handleWhatsappChat(p, m);
+  }
   const b = getBooking(wait.bookingId);
   if (!b || b.payment_status === "paid" || b.payment_status === "demo_paid") return void awaitingNumber.delete(key);
   const digits = (m.text ?? "").replace(/[^\d+]/g, "");

@@ -9,7 +9,9 @@ import { addDays, eachNight, today } from "../lib/util";
 import { config } from "../config";
 import { calendarFeeds, conflicts } from "../integrations/calendar";
 import { connections } from "../connections";
-import { connectedMoney, MONEY_NAME } from "../payments/mobilemoney";
+import { connectedMoney, MONEY_NAME, readyGateways } from "../payments/mobilemoney";
+import { GATEWAY_NAME } from "../payments/gateways";
+import { serverMpesaFor } from "../payments/payee";
 import { lodgeMarket } from "../lang/settings";
 import { callbackRepo } from "../callbacks";
 import { sipStatus } from "../voice/sip/ua";
@@ -193,7 +195,23 @@ export function goLiveChecks(p: Property): Check[] {
     { key: "callback", done: realCalls > 0, title: "Point your number at Simu Desk", detail: realCalls ? `${realCalls} call${realCalls === 1 ? "" : "s"} received so far. The voice link is working.` : "Paste the voice link into Africa's Talking, then call your number once to test it.", href: "/dashboard/settings#links", action: "Get the links" },
     { key: "try", done: consoleChats > 0 || realCalls > 0, title: "Try a conversation", detail: "Chat with the receptionist the way a guest would before you share the number.", href: "/dashboard/console", action: "Open the test chat" },
     ...(lodgeMarket(p).autoDeposit === "mpesa"
-      ? [{ key: "mpesa", done: config.mpesa.mode === "daraja" && !!config.mpesa.consumerKey, title: "M-Pesa deposits", detail: config.mpesa.mode === "daraja" && config.mpesa.consumerKey ? `Live Daraja (${config.mpesa.environment}). Deposits go to your till or paybill.` : "Running in demo mode: deposits are simulated. Add Daraja keys to collect real money.", href: "/dashboard/integrations", action: "See how", optional: true }]
+      ? [
+          {
+            key: "mpesa",
+            done: connections.ready(p.id, "mpesa") || serverMpesaFor(p) === "live",
+            title: "M-Pesa deposits",
+            detail: connections.ready(p.id, "mpesa")
+              ? "Your till or paybill is connected. Deposits go straight to it."
+              : serverMpesaFor(p) === "live"
+                ? `Live Daraja (${config.mpesa.environment}) on this server's account, which belongs to your business.`
+                : serverMpesaFor(p) === "demo"
+                  ? "Demo mode: deposits are simulated. Connect your own till or paybill to collect real money."
+                  : "Optional. Connect your own till or paybill so deposits are requested automatically. Until then you collect them yourself.",
+            href: "/dashboard/integrations#lodge-connections",
+            action: "Connect M-Pesa",
+            optional: true,
+          },
+        ]
       : lodgeMarket(p).connectable.length
         ? [
             {
@@ -201,8 +219,8 @@ export function goLiveChecks(p: Property): Check[] {
               done: connectedMoney(p).length > 0,
               title: "Mobile-money deposits",
               detail: connectedMoney(p).length
-                ? `${connectedMoney(p).map((k) => MONEY_NAME[k]).join(" and ")} connected. Guests on that network get a payment request on their phone.`
-                : `Optional. Connect your ${lodgeMarket(p).connectable.map((k) => MONEY_NAME[k]).join(" or ")} merchant account so deposits are requested automatically.`,
+                ? `${readyGateways(p).length ? `${readyGateways(p).map((g) => GATEWAY_NAME[g]).join(" and ")} connected. ` : `${connectedMoney(p).map((k) => MONEY_NAME[k]).join(" and ")} connected. `}Guests get a payment request on their phone${readyGateways(p).includes("irembopay") ? ", or a payment link if they can't" : ""}.`
+                : `Optional. Connect your ${lodgeMarket(p).connectable.map((k) => MONEY_NAME[k]).join(" or ")} merchant account${lodgeMarket(p).gateways.length ? `, or ${lodgeMarket(p).gateways.map((g) => GATEWAY_NAME[g]).join(" or ")}` : ""}, so deposits are requested automatically.`,
               href: "/dashboard/integrations#lodge-connections",
               action: "Connect",
               optional: true,

@@ -393,7 +393,7 @@ export function activeAiCalls(propertyId: number): number {
   return (
     db
       .query<{ n: number }, [number, string]>(
-        "SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND status = 'active' AND started_at >= ? AND mode NOT IN ('message', 'forwarded', 'limited', 'voice-test')",
+        "SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND status = 'active' AND started_at >= ? AND mode NOT IN ('message', 'forwarded', 'limited', 'voice-test', 'chat')",
       )
       .get(propertyId, since)?.n ?? 0
   );

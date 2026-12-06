@@ -11,6 +11,7 @@ import { toolApiPanel, voiceBrainPanel, voiceBrainSheets } from "./voice";
 import { lodgeConnectionsPanel, lodgeConnectionsSheets, registerLodgeConnections } from "./connections";
 import { shownUrl } from "../../lib/origin";
 import { ago, badge, confirmForm, copyField, dateLabel, empty, field, href, icon, input, layout, pageHead, panel, plural, sheet } from "../ui";
+import { serverMpesaLodgeId, serverMpesaNote } from "../../payments/payee";
 
 export function registerIntegrations(r: Hono) {
   registerLodgeConnections(r);
@@ -49,10 +50,12 @@ export function registerIntegrations(r: Hono) {
         "M",
         "M-Pesa (Daraja)",
         "Deposit prompts sent to the guest's phone during the call.",
-        mpesaLive ? badge("ok", `Live, ${h(config.mpesa.environment)}`) : badge("info", "Demo mode"),
-        mpesaLive
-          ? ""
-          : `<p>Deposits are simulated so you can demo safely. To collect real money, add ${env("MPESA_MODE=daraja", "MPESA_CONSUMER_KEY", "MPESA_CONSUMER_SECRET", "MPESA_SHORTCODE", "MPESA_PASSKEY")} from your Safaricom Daraja app.</p>`,
+        mpesaLive ? badge(serverMpesaLodgeId() ? "ok" : "muted", serverMpesaLodgeId() ? `Live, ${h(config.mpesa.environment)}` : "Not used") : badge("info", "Demo mode"),
+        `<p>${h(serverMpesaNote())}</p>${
+          mpesaLive
+            ? ""
+            : `<p>Each lodge can connect its own till or paybill under WhatsApp and payments above. For a server that belongs to one lodge, you can instead add ${env("MPESA_MODE=daraja", "MPESA_CONSUMER_KEY", "MPESA_CONSUMER_SECRET", "MPESA_SHORTCODE", "MPESA_PASSKEY")} from that lodge's Safaricom Daraja app.</p>`
+        }`,
       ),
       svc(
         icon("volume", 18),

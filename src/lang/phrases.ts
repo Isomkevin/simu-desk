@@ -32,6 +32,7 @@ export type PhraseKey =
   | "sms.confirmed"
   | "sms.deposit_auto"
   | "sms.deposit_manual"
+  | "sms.deposit_link"
   | "sms.checkin"
   | "sms.deposit_received"
   | "sms.deposit_failed"
@@ -86,6 +87,7 @@ const en: PhrasePack = {
     "sms.confirmed": "{lodge}: booking {ref} confirmed. {room}, {in}-{out} ({n}n), {guests} guest(s). Total {total}.",
     "sms.deposit_auto": " Deposit {deposit}: approve the {money_app} request on your phone.",
     "sms.deposit_manual": " Deposit {deposit}: we'll text you how to pay by {money_app}.",
+    "sms.deposit_link": " Pay the {deposit} deposit by card, mobile money or bank here: {pay_link}",
     "sms.checkin": " Check-in from {checkin}. Directions: {directions}",
     "sms.deposit_received": "{lodge}: deposit received for {ref}{receipt}. Balance {balance} on arrival. Karibu!",
     "sms.deposit_failed": "{lodge}: we did not receive the deposit for {ref} ({reason}). Call us back and we will resend the {money_app} request.",
@@ -133,6 +135,7 @@ const sw: PhrasePack = {
     "sms.confirmed": "{lodge}: booking {ref} imethibitishwa. {room}, {in}-{out} (usiku {n}), wageni {guests}. Jumla {total}.",
     "sms.deposit_auto": " Amana {deposit}: kubali ombi la {money_app} kwenye simu yako.",
     "sms.deposit_manual": " Amana {deposit}: tutakutumia maelezo ya kulipa kwa {money_app}.",
+    "sms.deposit_link": " Lipa amana ya {deposit} kwa kadi, pesa za simu au benki hapa: {pay_link}",
     "sms.checkin": " Kuingia kuanzia {checkin}. Maelekezo: {directions}",
     "sms.deposit_received": "{lodge}: tumepokea amana ya {ref}{receipt}. Salio {balance} utalipa ukifika. Karibu!",
     "sms.deposit_failed": "{lodge}: hatukupokea amana ya {ref} ({reason}). Tupigie tutakutumia ombi la {money_app} tena.",
@@ -180,6 +183,7 @@ const fr: PhrasePack = {
     "sms.confirmed": "{lodge} : réservation {ref} confirmée. {room}, {in}-{out} ({n} nuit(s)), {guests} pers. Total {total}.",
     "sms.deposit_auto": " Acompte {deposit} : validez la demande {money_app} sur votre téléphone.",
     "sms.deposit_manual": " Acompte {deposit} : nous vous enverrons les détails de paiement par {money_app}.",
+    "sms.deposit_link": " Payez l'acompte de {deposit} par carte, mobile money ou virement ici : {pay_link}",
     "sms.checkin": " Arrivée à partir de {checkin}. Itinéraire : {directions}",
     "sms.deposit_received": "{lodge} : acompte reçu pour {ref}{receipt}. Solde {balance} à l'arrivée. Bienvenue !",
     "sms.deposit_failed": "{lodge} : acompte non reçu pour {ref} ({reason}). Rappelez-nous et nous renverrons la demande {money_app}.",
@@ -228,6 +232,7 @@ const rw: PhrasePack = {
     "sms.confirmed": "{lodge}: icyumba {ref} cyafashwe. {room}, {in}-{out} (amajoro {n}), abashyitsi {guests}. Igiteranyo {total}.",
     "sms.deposit_auto": " Avansi {deposit}: emeza ubusabe bwa {money_app} kuri telefoni yanyu.",
     "sms.deposit_manual": " Avansi {deposit}: tuzaboherereza uko mwishyura kuri {money_app}.",
+    "sms.deposit_link": " Mwishyure avansi ya {deposit} mukoresheje ikarita, mobile money cyangwa banki hano: {pay_link}",
     "sms.checkin": " Kwakirwa guhera {checkin}. Inzira: {directions}",
     "sms.deposit_received": "{lodge}: twakiriye avansi ya {ref}{receipt}. Asigaye {balance} muzayishyura mugeze. Murakaza neza!",
     "sms.deposit_failed": "{lodge}: ntitwakiriye avansi ya {ref} ({reason}). Muduhamagare tuboherereze ubusabe bwa {money_app} indi nshuro.",
