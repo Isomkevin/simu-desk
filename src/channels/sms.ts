@@ -5,6 +5,7 @@ import { log, normalizePhone } from "../lib/util";
 import { meterSms, setAlertSender } from "../governance";
 import { ownerLang, ownerText } from "../i18n/owner";
 import { properties } from "../repo";
+import { burnBus } from "../burn/bus";
 
 const smsUrl = () =>
   config.at.smsUrl ||
@@ -24,7 +25,11 @@ export async function sendSms(to: string, message: string, propertyId: number | 
   let status = "dry-run";
   let ref = "";
   if (!phone) status = "no-recipient";
-  else if (config.at.apiKey) {
+  else if (burnBus.isEmulator(phone)) {
+    // A Burn the Chat demo call: the message goes to the on-screen phone, not the network.
+    status = "emulator";
+    burnBus.emit({ type: "sms", to: phone, body: message, kind });
+  } else if (config.at.apiKey) {
     try {
       const body = new URLSearchParams({ username: config.at.username, to: phone, message });
       if (config.at.smsSenderId) body.set("from", config.at.smsSenderId);

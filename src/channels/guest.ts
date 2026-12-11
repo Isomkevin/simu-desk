@@ -6,6 +6,8 @@ import type { MessageRecord } from "../db";
 import { hasPack } from "../lang/phrases";
 import { translateInto } from "../lang/anylang";
 import { sendSms } from "./sms";
+import { burnBus } from "../burn/bus";
+import { normalizePhone } from "../lib/util";
 import { prefersWhatsapp, sendWhatsappText, type ReplyButton } from "./whatsapp";
 import { chatLanguage } from "./whatsapp-chat";
 
@@ -16,7 +18,7 @@ export async function sendGuestText(
   kind: string,
   opts: { buttons?: ReplyButton[]; smsBody?: string } = {},
 ): Promise<MessageRecord> {
-  if (prefersWhatsapp(propertyId, to)) {
+  if (!burnBus.isEmulator(normalizePhone(to)) && prefersWhatsapp(propertyId, to)) {
     const lang = chatLanguage(propertyId, to);
     const text = lang && !hasPack(lang) ? await translateInto(body, lang, "und") : body;
     const sent = await sendWhatsappText(propertyId, to, text, kind, opts.buttons ?? []);

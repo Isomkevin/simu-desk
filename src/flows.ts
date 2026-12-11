@@ -1,6 +1,7 @@
 // Business flows shared by every channel: what happens when a booking is confirmed, changed, cancelled or paid,
 // and what the owner hears about after a call.
 import { bookingByCheckoutId, confirmBooking, getBooking, setPayment } from "./booking";
+import { burnBus } from "./burn/bus";
 import type { Booking, Property } from "./db";
 import { properties, roomTypes, calls } from "./repo";
 import { notifyOwner } from "./notify/owner";
@@ -167,6 +168,7 @@ export interface DepositAsk {
 export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise<DepositAsk> {
   const p = properties.byId(b.property_id)!;
   const method = payMethodFor(p, payer);
+  if (burnBus.isEmulator(payer)) return promptOnEmulator(b, p, method, payer);
   if (method === "mtn_momo" || method === "airtel_money") return requestMobileMoney(b, p, method, payer);
   if (isGateway(method)) return requestThroughGateway(b, p, method, payer);
   if (method !== "mpesa") return {};
@@ -188,6 +190,19 @@ export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise
     }, 6_000);
   }
   log.info(`Deposit of ${money(b.deposit, p.currency)} requested for ${b.ref}`);
+  return {};
+}
+
+/**
+ * Burn the Chat demo call: the deposit prompt (M-Pesa STK, MoMo…) appears on the on-screen phone, and the
+ * guest approves it there (POST /dashboard/burn/pay). Nothing is sent to a payment network.
+ */
+function promptOnEmulator(b: Booking, p: Property, method: string, payer: string): DepositAsk {
+  const checkoutId = `emu-${crypto.randomUUID()}`;
+  setPayment(b.id, "pending", { checkoutId });
+  const app = method === "mtn_momo" ? "MoMo" : method === "airtel_money" ? "Airtel Money" : method === "mpesa" ? "M-PESA" : lodgeMarket(p).mobileMoney;
+  burnBus.emit({ type: "deposit-prompt", to: payer, checkoutId, bookingId: b.id, amount: b.deposit, currency: p.currency, lodge: p.name, app, ref: b.ref });
+  log.info(`Deposit of ${money(b.deposit, p.currency)} for ${b.ref} sent to the on-screen phone`);
   return {};
 }
 
@@ -332,6 +347,7 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
   if (!cb.success) {
     if (b.payment_status === "failed") return b;
     setPayment(b.id, "failed");
+    burnBus.emit({ type: "payment", bookingId: b.id, status: "failed" });
     const lang = smsLanguage(b, p);
     await sendGuestText(b.guest_phone, phrase(lang, "sms.deposit_failed", { ...vars(b, p), money_app: via, reason: cb.resultDesc }), p.id, "payment", {
       buttons: await depositButtons(getBooking(b.id)!, p, lang),
@@ -339,6 +355,7 @@ export async function handlePaymentResult(cb: StkCallback, demo = false): Promis
     return getBooking(b.id);
   }
   setPayment(b.id, demo ? "demo_paid" : "paid", { receipt: cb.receipt });
+  burnBus.emit({ type: "payment", bookingId: b.id, status: demo ? "demo_paid" : "paid" });
   await sendGuestText(b.guest_phone, phrase(smsLanguage(b, p), "sms.deposit_received", { ...vars(b, p), receipt: cb.receipt ? ` (${via} ${cb.receipt})` : "" }), p.id, "payment");
   if (p.owner_phone)
     await notifyOwner(p, `Simu Desk: deposit ${money(b.deposit, p.currency)} PAID for ${b.ref} (${b.guest_name})${via !== "M-Pesa" ? ` by ${via}` : ""}${cb.gateway && cb.gateway !== via ? ` through ${cb.gateway}` : ""}.`, "owner-alert");

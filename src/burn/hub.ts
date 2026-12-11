@@ -1,0 +1,337 @@
+// Burn the Chat: one live call, two OpenUI screens.
+//
+// A call from the phone emulator streams its audio to a normal Simu Desk voice session (webcall.ts). Everything
+// that happens on the call (what each side said, the booking tools, deposit prompts, payments) lands here, and
+// after each step the model redraws two screens in OpenUI Lang:
+//   desk  — what the lodge's staff need to see right now
+//   guest — what the caller sees on their own phone, while still talking
+// Both stream to the browser over SSE. Taps on either screen go back into the call as notes to the receptionist.
+import type { Booking, Property } from "../db";
+import { db } from "../db";
+import { roomTypes } from "../repo";
+import { calls as callRecords } from "../repo";
+import { log } from "../lib/util";
+import { burnBus, type BurnEvent } from "./bus";
+import { mergeProgram, stripFences, systemPrompt, type Screen } from "./prompt";
+import { streamText } from "./stream";
+
+export interface Sub {
+  send(ev: Record<string, unknown>): void;
+}
+
+interface ScreenState {
+  program: string;
+  v: number;
+  busy: boolean;
+  dirty: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  ctrl: AbortController | null;
+}
+
+interface LiveHandle {
+  pushNote(note: string): void;
+  language(): string;
+}
+
+const MAX_TRANSCRIPT = 24;
+const TOOLS_THAT_SHOW = new Set(["check_availability", "hold_booking", "confirm_booking", "find_my_booking", "change_booking", "cancel_booking", "resend_payment_request"]);
+
+export class BurnCall {
+  readonly id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  readonly sessionId = `web-${this.id}`;
+  status: "connecting" | "live" | "ended" = "connecting";
+  readonly createdAt = Date.now();
+  liveAt = 0;
+  endedAt = 0;
+  transcript: { role: string; text: string; at: number }[] = [];
+  tools: { name: string; args: unknown; result: unknown; at: number }[] = [];
+  actions: { from: Screen; text: string; at: number }[] = [];
+  messages: { body: string; kind: string; at: number }[] = [];
+  deposit: { checkoutId: string; amount: number; app: string; ref: string; state: "asked" | "paid" | "failed" } | null = null;
+  brain = "";
+  live: LiveHandle | null = null;
+  guestOffered = false;
+  private subs = new Set<Sub>();
+  private screens: Record<Screen, ScreenState> = { desk: blank(), guest: blank() };
+  private off: () => void;
+
+  constructor(readonly property: Property, readonly phone: string) {
+    burnBus.register(phone, this.id);
+    this.off = burnBus.on((e) => this.onBus(e));
+  }
+
+  // ── Subscribers (SSE) ──
+
+  subscribe(s: Sub) {
+    this.subs.add(s);
+    s.send({
+      type: "snapshot",
+      status: this.status,
+      lodge: this.property.name,
+      phone: this.phone,
+      transcript: this.transcript,
+      desk: this.screens.desk.program,
+      guest: this.screens.guest.program,
+      guestOffered: this.guestOffered,
+      deposit: this.deposit,
+      messages: this.messages,
+    });
+    return () => this.subs.delete(s);
+  }
+
+  private broadcast(ev: Record<string, unknown>) {
+    for (const s of this.subs) {
+      try {
+        s.send(ev);
+      } catch {}
+    }
+  }
+
+  // ── Call events ──
+
+  attach(live: LiveHandle) {
+    this.live = live;
+  }
+
+  onLive(e: { type: string; text: string; role?: string; data?: any }) {
+    switch (e.type) {
+      case "brain":
+        this.brain = e.text;
+        break;
+      case "ready":
+        this.status = "live";
+        this.liveAt = Date.now();
+        this.broadcast({ type: "status", status: "live", brain: this.brain });
+        this.schedule("desk", 50);
+        break;
+      case "transcript":
+        if (!e.text) break;
+        this.transcript.push({ role: e.role ?? "agent", text: e.text, at: Date.now() });
+        if (this.transcript.length > 200) this.transcript.shift();
+        this.broadcast({ type: "transcript", role: e.role, text: e.text });
+        // The guest's words change what the desk needs; the agent's reply rarely does on its own.
+        if (e.role === "guest") this.schedule("desk", 700);
+        break;
+      case "tool": {
+        const d = e.data ?? {};
+        this.tools.push({ name: d.name, args: d.args, result: d.result, at: Date.now() });
+        this.broadcast({ type: "tool", name: d.name });
+        this.schedule("desk", 150);
+        if (TOOLS_THAT_SHOW.has(d.name)) this.schedule("guest", 250);
+        break;
+      }
+      case "failed":
+        this.broadcast({ type: "notice", text: e.text });
+        break;
+      case "ended":
+        this.end();
+        break;
+    }
+  }
+
+  private onBus(e: BurnEvent) {
+    if (this.status === "ended" && e.type !== "payment") return;
+    if (e.type === "sms" && e.to === this.phone) {
+      this.messages.push({ body: e.body, kind: e.kind, at: Date.now() });
+      this.broadcast({ type: "sms", body: e.body, kind: e.kind });
+      this.schedule("desk", 400);
+    } else if (e.type === "deposit-prompt" && e.to === this.phone) {
+      this.deposit = { checkoutId: e.checkoutId, amount: e.amount, app: e.app, ref: e.ref, state: "asked" };
+      this.broadcast({ type: "deposit-prompt", checkoutId: e.checkoutId, amount: e.amount, currency: e.currency, lodge: e.lodge, app: e.app, ref: e.ref });
+      this.schedule("desk", 100);
+      this.schedule("guest", 150);
+    } else if (e.type === "payment" && this.bookings().some((b) => b.id === e.bookingId)) {
+      const paid = e.status === "paid" || e.status === "demo_paid";
+      if (this.deposit) this.deposit.state = paid ? "paid" : "failed";
+      this.broadcast({ type: "payment", status: paid ? "paid" : "failed" });
+      if (this.status !== "ended")
+        this.live?.pushNote(
+          paid
+            ? "The guest's deposit has just come through: it is paid. Tell them warmly that their booking is confirmed."
+            : "The guest's deposit did not go through. Offer to send the payment request again.",
+        );
+      this.schedule("desk", 100);
+      this.schedule("guest", 100);
+    }
+  }
+
+  /** A tap on one of the screens: goes to the receptionist as a note, so it answers out loud. */
+  action(from: Screen, text: string, form?: Record<string, unknown>) {
+    const clean = text.replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!clean) return;
+    this.actions.push({ from, text: clean, at: Date.now() });
+    const filled = form && Object.keys(form).length ? ` They filled in: ${JSON.stringify(form).slice(0, 300)}.` : "";
+    const note =
+      from === "guest"
+        ? `The guest tapped "${clean}" on the screen we sent to their phone.${filled} Respond to it out loud and act on it, as if they had said it.`
+        : `The lodge staff watching the dashboard asked you: "${clean}".${filled} Do it now if it is reasonable, and tell the guest naturally.`;
+    this.live?.pushNote(note);
+    callRecords.appendLine(this.sessionId, "system", `${from === "guest" ? "Guest tapped" : "Desk asked"}: ${clean}`);
+    this.broadcast({ type: "action", from, text: clean });
+    this.schedule("desk", 200);
+    if (from === "guest") this.schedule("guest", 200);
+  }
+
+  end() {
+    if (this.status === "ended") return;
+    this.status = "ended";
+    this.endedAt = Date.now();
+    this.broadcast({ type: "status", status: "ended" });
+    this.schedule("desk", 300);
+    if (this.guestOffered) this.schedule("guest", 300);
+    // Payments can still land after hang-up; stop routing texts to the emulator a little later.
+    setTimeout(() => {
+      burnBus.release(this.phone, this.id);
+      this.off();
+    }, 5 * 60_000);
+  }
+
+  // ── Screens ──
+
+  private schedule(screen: Screen, delay: number) {
+    const s = this.screens[screen];
+    if (s.busy) {
+      s.dirty = true;
+      return;
+    }
+    if (s.timer) clearTimeout(s.timer);
+    s.timer = setTimeout(() => {
+      s.timer = null;
+      void this.generate(screen);
+    }, delay);
+  }
+
+  private async generate(screen: Screen) {
+    const s = this.screens[screen];
+    s.busy = true;
+    s.dirty = false;
+    const v = ++s.v;
+    const base = s.program;
+    const edit = !!base.trim();
+    const ctrl = new AbortController();
+    s.ctrl = ctrl;
+    let raw = "";
+    this.broadcast({ type: "screen-start", screen, v, base });
+    try {
+      const system = await systemPrompt(screen, edit);
+      const user = this.context(screen, base);
+      await streamText({
+        system,
+        user,
+        signal: ctrl.signal,
+        onText: (delta) => {
+          raw += delta;
+          this.broadcast({ type: "screen-chunk", screen, v, text: delta });
+        },
+      });
+      const patch = stripFences(raw).trim();
+      if (patch) s.program = edit ? await mergeProgram(base, patch) : patch;
+      this.broadcast({ type: "screen-end", screen, v, program: s.program });
+      if (screen === "guest" && !this.guestOffered && s.program) this.offerGuestScreen();
+    } catch (err) {
+      if (!ctrl.signal.aborted) {
+        log.warn(`burn: ${screen} screen failed: ${(err as Error).message}`);
+        this.broadcast({ type: "screen-end", screen, v, program: s.program, error: String((err as Error).message ?? err) });
+      }
+    } finally {
+      s.busy = false;
+      s.ctrl = null;
+      if (s.dirty) this.schedule(screen, 150);
+    }
+  }
+
+  /** The first guest screen: a notification on the phone, and the receptionist is told it can point to it. */
+  private offerGuestScreen() {
+    this.guestOffered = true;
+    this.broadcast({ type: "guest-link", lodge: this.property.name });
+    if (this.status === "live")
+      this.live?.pushNote(
+        "A screen with these details was just sent to the guest's phone. Mention once, briefly, that they can look at it and tap to choose or confirm.",
+      );
+  }
+
+  private bookings(): Booking[] {
+    const rec = callRecords.bySession(this.sessionId);
+    if (!rec) return [];
+    return db.query<Booking, [number]>("SELECT * FROM bookings WHERE call_id = ? ORDER BY id").all(rec.id);
+  }
+
+  private context(screen: Screen, current: string): string {
+    const p = this.property;
+    const rooms = roomTypes.forProperty(p.id);
+    const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? "Room";
+    const now = Date.now();
+    const state = {
+      screen: screen === "desk" ? "lodge dashboard (wide)" : "guest's phone (narrow)",
+      today: new Date().toISOString().slice(0, 10),
+      lodge: {
+        name: p.name,
+        location: p.location,
+        currency: p.currency,
+        check_in_time: p.checkin_time,
+        check_out_time: p.checkout_time,
+        deposit_percent: p.deposit_percent,
+        directions: p.directions,
+        rooms: rooms.map((r) => ({ id: r.id, name: r.name, description: r.description, sleeps: r.capacity, price_per_night: r.price_per_night })),
+      },
+      call: {
+        status: this.status,
+        caller: this.phone,
+        seconds: this.liveAt ? Math.round(((this.endedAt || now) - this.liveAt) / 1000) : 0,
+        language: this.live?.language() ?? "en",
+        receptionist: this.brain,
+      },
+      transcript: this.transcript.slice(-MAX_TRANSCRIPT).map((t) => ({ who: t.role === "guest" ? "caller" : "receptionist", said: t.text })),
+      tool_results: this.tools.slice(-8).map((t) => ({ tool: t.name, args: t.args, result: clip(t.result) })),
+      bookings: this.bookings().map((b) => ({
+        reference: b.ref,
+        room: roomName(b.room_type_id),
+        guest_name: b.guest_name,
+        check_in: b.check_in,
+        check_out: b.check_out,
+        nights: b.nights,
+        guests: b.guests,
+        total: b.total,
+        deposit: b.deposit,
+        status: b.status,
+        payment: b.payment_status,
+        hold_expires_at: b.hold_expires_at,
+      })),
+      deposit_request: this.deposit,
+      texts_sent_to_guest: this.messages.slice(-3).map((m) => m.body),
+      taps: this.actions.slice(-6).map((a) => `${a.from === "guest" ? "guest" : "staff"}: ${a.text}`),
+    };
+    const head = current
+      ? `The screen currently on display:\n${current}\n\nThe call now:\n`
+      : "Draw the first screen for this call.\n\nThe call now:\n";
+    return head + JSON.stringify(state, null, 1);
+  }
+}
+
+function blank(): ScreenState {
+  return { program: "", v: 0, busy: false, dirty: false, timer: null, ctrl: null };
+}
+
+function clip(v: unknown): unknown {
+  const s = JSON.stringify(v ?? null);
+  return s.length <= 1500 ? v : s.slice(0, 1500) + "…";
+}
+
+// ── Registry ──
+
+const live = new Map<string, BurnCall>();
+
+export function createBurnCall(property: Property, phone: string): BurnCall {
+  // One emulator number, one call: a new call from the same number replaces the old one.
+  for (const c of live.values()) if (c.phone === phone && c.status !== "ended") c.end();
+  const call = new BurnCall(property, phone);
+  live.set(call.id, call);
+  // Keep the last few calls so a page reload can still show them.
+  if (live.size > 20) {
+    const oldest = [...live.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (oldest) live.delete(oldest.id);
+  }
+  return call;
+}
+
+export const burnCall = (id: string) => live.get(id) ?? null;

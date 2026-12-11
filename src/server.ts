@@ -32,6 +32,11 @@ const server = Bun.serve<RealtimeData>({
       const ok = srv.upgrade(req, { data: { provider: "voice-test", query: Object.fromEntries(url.searchParams) } });
       return ok ? undefined : new Response("WebSocket upgrade required", { status: 426 });
     }
+    if (url.pathname === "/web-call") {
+      // Burn the Chat phone emulator: authorised by a one-time token from /dashboard/burn/call (behind the login).
+      const ok = srv.upgrade(req, { data: { provider: "web-call", query: Object.fromEntries(url.searchParams) } });
+      return ok ? undefined : new Response("WebSocket upgrade required", { status: 426 });
+    }
     if (url.pathname.startsWith("/realtime/")) {
       if (config.webhookSecret && url.searchParams.get("key") !== config.webhookSecret) return new Response("forbidden", { status: 403 });
       const provider = url.pathname.split("/")[2] || "stream";

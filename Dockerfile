@@ -4,6 +4,15 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 
+# The Live call page (Burn the Chat): a React app bundled into src/web/assets/burn.
+FROM oven/bun:1-alpine AS burn
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+COPY burn-ui ./burn-ui
+COPY scripts/burn-build.ts ./scripts/burn-build.ts
+RUN bun run burn:build
+
 FROM oven/bun:1-alpine
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -12,6 +21,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
+COPY --from=burn /app/src/web/assets/burn ./src/web/assets/burn
 COPY scripts/brain-test.ts ./scripts/brain-test.ts
 RUN mkdir -p /data /app/data && chown -R bun:bun /data /app/data
 USER bun

@@ -24,6 +24,7 @@ import { getSession, openingLine, runTurn } from "./ai/agent";
 import { calls, properties, roomTypes } from "./repo";
 import { log, normalizePhone } from "./lib/util";
 import { dashboardRoutes } from "./web/dashboard";
+import { burnRoutes } from "./burn/routes";
 import { translateDashboard } from "./i18n/owner";
 import { registerPwa } from "./web/pwa";
 import { setRealtimeEnabled, sipStatus } from "./voice/sip/ua";
@@ -329,6 +330,8 @@ app.route("/", reviewRoutes);
 
 // Public PWA files (manifest, service worker, icons, offline page). No owner password: they hold no data.
 registerPwa(app);
+// Burn the Chat: the live call as two OpenUI screens, with a phone emulator (src/burn/).
+app.route("/", burnRoutes);
 app.route("/", dashboardRoutes);
 
 app.notFound((c) => c.text("Simu Desk: not found", 404));

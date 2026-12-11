@@ -13,6 +13,7 @@ import { b64ToBytes, bytesToB64, bytesToInt16, int16ToBytes, mulawDecode, mulawE
 import { log, normalizePhone } from "../lib/util";
 import { LiveSession, type AudioSink } from "./live";
 import { VoiceTestBridge } from "./voicetest";
+import { WebCallBridge } from "../burn/webcall";
 
 export interface RealtimeData {
   provider: string;
@@ -108,7 +109,12 @@ class StreamBridge implements AudioSink {
 export const realtimeHandlers = {
   open(ws: ServerWebSocket<RealtimeData>) {
     // "voice-test" = the dashboard's Talk to it (browser mic); everything else is a phone media stream.
-    ws.data.bridge = ws.data.provider === "voice-test" ? new VoiceTestBridge(ws, ws.data.query) : new StreamBridge(ws, ws.data.provider, ws.data.query);
+    ws.data.bridge =
+      ws.data.provider === "voice-test"
+        ? new VoiceTestBridge(ws, ws.data.query)
+        : ws.data.provider === "web-call"
+          ? new WebCallBridge(ws, ws.data.query)
+          : new StreamBridge(ws, ws.data.provider, ws.data.query);
   },
   message(ws: ServerWebSocket<RealtimeData>, message: string | Buffer) {
     const bridge = ws.data.bridge!;

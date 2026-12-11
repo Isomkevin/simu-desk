@@ -14,3 +14,6 @@ graphify-out/cache/
 graphify-out/cost.json
 graphify-out/.graphify_*
 !graphify-out/.graphify_labels.json
+
+# Built by `bun run burn:build` (Live call page)
+src/web/assets/burn/

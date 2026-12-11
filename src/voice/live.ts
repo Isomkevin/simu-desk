@@ -57,7 +57,7 @@ export interface LiveSessionOptions {
   /** Force the cascade on (true) or off (false); default: follow the language's route. */
   cascade?: boolean;
   /** Progress events for the dashboard test page. */
-  onEvent?: (e: { type: "brain" | "ready" | "failed" | "transcript" | "tool" | "ended"; text: string; role?: string }) => void;
+  onEvent?: (e: { type: "brain" | "ready" | "failed" | "transcript" | "tool" | "ended"; text: string; role?: string; data?: any }) => void;
 }
 
 const connectTimeoutMs = () => Number(process.env.VOICE_CONNECT_TIMEOUT_MS ?? 8000);
@@ -370,7 +370,7 @@ export class LiveSession {
       }
       if (action?.type === "hangup") this.hangupAfterTurn = true;
       calls.appendLine(ctx.sessionId, "system", `${fc.name}: ${JSON.stringify(result).slice(0, 300)}`);
-      this.emit("tool", `${fc.name}: ${JSON.stringify(result).slice(0, 160)}`);
+      this.emit("tool", `${fc.name}: ${JSON.stringify(result).slice(0, 160)}`, undefined, { name: fc.name, args: fc.args, result });
       results.push({ id: fc.id, name: fc.name, result });
     }
     if (this.engine === engine && !this.closed) engine.sendToolResults(results);
@@ -423,9 +423,9 @@ export class LiveSession {
     }
   }
 
-  private emit(type: Parameters<NonNullable<LiveSessionOptions["onEvent"]>>[0]["type"], text: string, role?: string) {
+  private emit(type: Parameters<NonNullable<LiveSessionOptions["onEvent"]>>[0]["type"], text: string, role?: string, data?: any) {
     try {
-      this.opts.onEvent?.({ type, text, role });
+      this.opts.onEvent?.({ type, text, role, data });
     } catch {}
   }
 
