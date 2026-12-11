@@ -287,7 +287,7 @@ class CallStore {
     }
     ws.onmessage = (e) => {
       if (typeof e.data !== "string") {
-        if (this.copilotScripted) this.speaker?.play(e.data);
+        if (this.copilotScripted) this.speaker?.play(e.data, side);
         return;
       }
       const m = JSON.parse(e.data);

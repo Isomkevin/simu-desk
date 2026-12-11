@@ -4,12 +4,12 @@
   --display:"Bricolage",ui-sans-serif,system-ui,sans-serif;--body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--body)}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font-family:var(--body)}
 button{font:inherit;cursor:pointer}
-.stage{display:grid;grid-template-columns:1fr auto;height:100vh;gap:0}
+.stage{display:grid;grid-template-columns:1fr auto;height:100vh;gap:0;overflow:hidden}
 
 /* ── Desk ── */
-.desk{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.desk{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-right:1px solid var(--line)}
 .desk-top{display:flex;align-items:center;gap:18px;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:680;font-size:18px;white-space:nowrap}
 .brand-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--forest);color:#fff;font-size:15px}
@@ -38,7 +38,7 @@ button{font:inherit;cursor:pointer}
 .idle h2{font-family:var(--display);font-weight:620;margin:0 0 8px;font-size:24px}
 .idle p{color:var(--ink2);line-height:1.5}
 .idle ol{color:var(--ink2);line-height:1.8;padding-left:20px}
-.desk-side{border-left:1px solid var(--line);display:grid;grid-template-rows:auto 1.4fr 1fr;min-height:0;background:#FAFBFA}
+.desk-side{border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1.4fr) minmax(0,1fr);min-height:0;overflow:hidden;background:#FAFBFA}
 .panel{display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--line)}
 .panel-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);padding:12px 16px 6px;font-weight:600}
 .transcript,.activity{overflow:auto;padding:0 16px 14px;font-size:13px;line-height:1.45}
@@ -54,7 +54,7 @@ button{font:inherit;cursor:pointer}
 .source pre{margin:0;background:#0F1A16;color:#CDE8DA;border-radius:12px;padding:12px;font-size:11.5px;line-height:1.5;max-height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 
 /* ── Phone ── */
-.phone-col{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 28px;background:linear-gradient(160deg,#E9EEEA,#DDE6E0)}
+.phone-col{min-height:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 28px;background:linear-gradient(160deg,#E9EEEA,#DDE6E0)}
 .phone-caption{margin-top:12px;font-size:12px;color:var(--ink2)}
 .phone{--w:min(390px,calc((100vh - 70px) * 0.462));width:var(--w);aspect-ratio:390/844;border-radius:calc(var(--w) * .15);background:#111;padding:calc(var(--w) * .035);box-shadow:0 30px 60px rgba(20,33,28,.25),inset 0 0 0 2px #333}
 .phone-screen{position:relative;width:100%;height:100%;border-radius:calc(var(--w) * .12);overflow:hidden;background:#F6F7F6;font-size:15px;display:flex;flex-direction:column}
@@ -274,7 +274,7 @@ button{font:inherit;cursor:pointer}
 .dp-key small{font:600 8px/1 system-ui;letter-spacing:.12em;color:#83958E}
 .dp-key:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 rgba(255,255,255,.09) inset,0 0 0 #0A0D0C}
 .dp-key:disabled{opacity:.45;cursor:default}
-.dp-said{margin:10px 0 9px;padding:10px 11px;border-radius:10px;background:rgba(245,184,61,.12);border:1px solid rgba(245,184,61,.35);font-size:12.5px;line-height:1.4;color:#FCE7B6;min-height:84px;animation:dpin .35s ease}
+.dp-said{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;max-height:142px;margin:10px 0 9px;padding:10px 11px;border-radius:10px;background:rgba(245,184,61,.12);border:1px solid rgba(245,184,61,.35);font-size:12.5px;line-height:1.4;color:#FCE7B6;min-height:84px;animation:dpin .35s ease}
 @keyframes dpin{from{opacity:0;transform:translateY(4px)}}
 .dp-said-tag{display:inline-block;font:700 9.5px/1 system-ui;letter-spacing:.12em;text-transform:uppercase;color:#1B1405;background:#F5B83D;border-radius:4px;padding:3px 5px;margin-right:7px;vertical-align:1px}
 .dp-row{display:grid;grid-template-columns:1fr 2fr;gap:8px}

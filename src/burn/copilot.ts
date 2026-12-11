@@ -195,14 +195,22 @@ export class CopilotCall {
         .slice(-16)
         .map((t) => `${t.role === "guest" ? "Guest" : "Staff"}: ${t.text}`)
         .join("\n");
-      const r = await runTurn(session, {
+      const note = (retry: boolean) => ({
         systemNote:
           `CO-PILOT MODE. The lodge's staff member is on the phone with the guest; you are not speaking to the guest. ` +
           `What was said so far:\n${heard || "(nothing yet)"}\n\nStaff asked you: ${note}\n` +
           `Do it now with your tools when it is clear (use the guest's name, dates and phone from the conversation). ` +
           `Then reply in one or two short lines addressed to the staff member: what you did, and one sentence they could say to the guest next. ` +
-          `Write the reply in the language the staff member is speaking on this call (English if they speak English), whatever language the lodge usually uses.`,
+          `Write the reply in the language the staff member is speaking on this call (English if they speak English), whatever language the lodge usually uses. ` +
+          `Keep it under 220 characters.` +
+          (retry ? ` (Your last attempt didn't go through: check what is already done before doing it again.)` : ""),
       });
+      let r = await runTurn(session, note(false));
+      // A busy model (free-tier limits) shouldn't leave staff with "having trouble": try once more after a pause
+      for (let i = 0; r.failed && i < 2; i++) {
+        await Bun.sleep(4000 + i * 4000);
+        r = await runTurn(session, note(true));
+      }
       this.burn.onLive({ type: "tool", text: "", data: { name: "copilot", args: { asked: note }, result: { reply: r.reply } } });
       this.burn.copilotSays(r.reply);
     } catch (err) {

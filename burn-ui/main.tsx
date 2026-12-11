@@ -108,7 +108,7 @@ function App() {
               <Screen
                 stream={s.desk}
                 onAction={(text, form) => void call.action("desk", text, form)}
-                empty={<Idle phase={s.phase} notice={s.notice} />}
+                empty={<Idle phase={s.phase} notice={s.notice} copilot={s.copilotCall} />}
               />
               {source && <Source s={s} />}
             </main>
@@ -170,13 +170,13 @@ function CallBadge({ s }: { s: CallState }) {
   );
 }
 
-function Idle({ phase, notice }: { phase: CallState["phase"]; notice: string }) {
+function Idle({ phase, notice, copilot }: { phase: CallState["phase"]; notice: string; copilot?: boolean }) {
   return (
     <div className="idle">
       {phase === "idle" && (
         <>
           <h2>Waiting for a call</h2>
-          <p>Call the lodge from the phone on the right. As the guest talks, this screen builds itself for each moment of the call, and the guest gets their own screen on their phone.</p>
+          <p>Call the lodge from the phone on the right, or turn on Co-Pilot on the desk phone and call the guest yourself. As the guest talks, this screen builds itself for each moment of the call, and the guest gets their own screen on their phone.</p>
           <ol>
             <li>Open Phone and press the green button</li>
             <li>Ask for a room for your dates</li>
@@ -184,7 +184,7 @@ function Idle({ phase, notice }: { phase: CallState["phase"]; notice: string }) 
           </ol>
         </>
       )}
-      {phase === "dialing" && <h2>Connecting the receptionist…</h2>}
+      {phase === "dialing" && <h2>{copilot ? "Calling the guest… the co-pilot listens once they answer" : "Connecting the receptionist…"}</h2>}
       {phase === "live" && <h2>Listening…</h2>}
       {(phase === "failed" || notice) && <p className="err">{notice}</p>}
     </div>

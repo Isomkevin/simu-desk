@@ -9,7 +9,12 @@ export const TTS_MODEL = process.env.BURN_TTS_MODEL || "gemini-2.5-flash-preview
 const DIR = join(import.meta.dir, "..", "..", "record", "voice");
 mkdirSync(DIR, { recursive: true });
 
+// VOICE_SERVER: an OpenAI-compatible speech server (e.g. Kokoro) used instead of Gemini; Gemini names map to its voices
+const VOICE_SERVER = process.env.VOICE_SERVER || "";
+const LOCAL_VOICE: Record<string, string> = { Kore: "bf_emma", Charon: "am_michael", Puck: "am_puck", Aoede: "af_heart" };
+
 export async function speak(text: string, voice: string, style: string, rate = 16000): Promise<Int16Array> {
+  if (VOICE_SERVER) return speakLocal(text, LOCAL_VOICE[voice] ?? voice, rate);
   const id = createHash("sha1").update([TTS_MODEL, voice, style, text, rate].join("|")).digest("hex").slice(0, 16);
   const file = join(DIR, `${id}.pcm${rate / 1000}k`);
   if (existsSync(file)) {
@@ -35,7 +40,14 @@ export async function speak(text: string, voice: string, style: string, rate = 1
       continue;
     }
     const b64 = j?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)?.inlineData?.data;
-    if (!b64) throw new Error(`TTS failed (${res.status}): ${JSON.stringify(j).slice(0, 300)}`);
+    if (!b64) {
+      // The preview model now and then ends with finishReason OTHER and no audio: just ask again
+      if (res.ok && attempt < 7) {
+        await Bun.sleep(2000);
+        continue;
+      }
+      throw new Error(`TTS failed (${res.status}): ${JSON.stringify(j).slice(0, 300)}`);
+    }
     const raw = Buffer.from(b64, "base64");
     let pcm: Int16Array = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1);
     if (rate !== 24000) pcm = resample(pcm, 24000, rate);
@@ -53,4 +65,21 @@ function resample(src: Int16Array, from: number, to: number): Int16Array {
     out[k] = Math.round(src[a]! + ((src[Math.min(a + 1, src.length - 1)] ?? 0) - src[a]!) * f);
   }
   return out;
+}
+
+async function speakLocal(text: string, voice: string, rate: number): Promise<Int16Array> {
+  const id = createHash("sha1").update(["local", voice, text, rate].join("|")).digest("hex").slice(0, 16);
+  const file = join(DIR, `${id}.pcm${rate / 1000}k`);
+  if (existsSync(file)) {
+    const b = readFileSync(file);
+    return new Int16Array(b.buffer, b.byteOffset, b.byteLength >> 1);
+  }
+  const res = await fetch(`${VOICE_SERVER.replace(/\/$/, "")}/v1/audio/speech`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: text, voice }) });
+  if (!res.ok) throw new Error(`voice server HTTP ${res.status}`);
+  const wav = Buffer.from(await res.arrayBuffer());
+  // 16-bit mono PCM after the 44-byte header (the server writes plain WAV)
+  const src = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.byteLength - ((wav.byteLength - 44) % 2)));
+  const pcm = rate === 24000 ? src : resample(src, 24000, rate);
+  writeFileSync(file, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+  return pcm;
 }

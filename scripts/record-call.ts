@@ -11,6 +11,12 @@ import { chromium } from "playwright-core";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { speak } from "./lib/voice";
+import { resetDemoBookings } from "./lib/demo-reset";
+resetDemoBookings();
+// RAW=1: no title cards or captions burnt in (the film is edited afterwards); moments are logged to marks.json
+const RAW = !!process.env.RAW;
+const marks: { t: number; what: string }[] = [];
 
 const BASE = process.env.BURN_URL || `http://localhost:${process.env.PORT || 3000}`;
 const OUT = join(import.meta.dir, "..", "record", "out");
@@ -30,30 +36,9 @@ const SCRIPT: { text: string; after?: "deposit" | "paid"; caption: string }[] = 
   { text: "Perfect. Asante sana, bye!", caption: "Every screen is written live in <b>OpenUI Lang</b> as the call goes on" },
 ];
 
-async function tts(text: string, i: number): Promise<string> {
-  const file = join(VOICE, `${i}-${Buffer.from(text).toString("base64url").slice(0, 24)}.pcm16k`);
-  if (existsSync(file)) return readFileSync(file).toString("base64");
-  if (!KEY) throw new Error("Set GEMINI_API_KEY to synthesize the caller's voice (or put PCM16 16 kHz files in record/voice/)");
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${TTS}:generateContent?key=${KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: `Say warmly, like a guest phoning a lodge in Kenya: ${text}` }] }],
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE_NAME } } } },
-    }),
-  });
-  const j: any = await res.json();
-  const b64 = j?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData)?.inlineData?.data;
-  if (!b64) throw new Error(`TTS failed: ${JSON.stringify(j).slice(0, 300)}`);
-  // 24 kHz → 16 kHz, linear
-  const src = new Int16Array(Uint8Array.from(Buffer.from(b64, "base64")).buffer);
-  const out = new Int16Array(Math.floor((src.length * 2) / 3));
-  for (let k = 0; k < out.length; k++) {
-    const x = k * 1.5, a = Math.floor(x), f = x - a;
-    out[k] = Math.round(src[a]! + ((src[Math.min(a + 1, src.length - 1)] ?? 0) - src[a]!) * f);
-  }
-  writeFileSync(file, Buffer.from(out.buffer));
-  return Buffer.from(out.buffer).toString("base64");
+async function tts(text: string, _i: number): Promise<string> {
+  const pcm = await speak(text, VOICE_NAME, "Warmly and naturally, like a guest phoning a lodge in Kenya");
+  return Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64");
 }
 
 const lines = await Promise.all(SCRIPT.map((l, i) => tts(l.text, i)));
@@ -63,10 +48,14 @@ const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }),
   args: ["--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--force-device-scale-factor=1", "--hide-scrollbars"],
 });
-const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, recordVideo: { dir: OUT, size: { width: 1920, height: 1080 } } });
+const ctx = await browser.newContext({ httpCredentials: { username: "owner", password: process.env.DASHBOARD_PASSWORD || "simu-desk" }, viewport: { width: 1920, height: 1080 }, recordVideo: { dir: OUT, size: { width: 1920, height: 1080 } } });
 const page = await ctx.newPage();
 const videoStart = Date.now();
 const wait = (ms: number) => page.waitForTimeout(ms);
+/** Click without Playwright's scroll-into-view (it would move the filmed layout). */
+const tap = (sel: string | import("playwright-core").Locator) =>
+  (typeof sel === "string" ? page.locator(sel).first() : sel).evaluate((el: HTMLElement) => el.click());
+
 await page.addInitScript(() => ((window as any).__scriptedCall = true));
 await page.goto(`${BASE}/dashboard/burn`);
 await page.waitForSelector(".phone");
@@ -78,8 +67,9 @@ await page.addStyleTag({
 #rec-card{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#0f3d2e,#06140f 70%);color:#fff;font-family:ui-sans-serif,system-ui;transition:opacity .6s;text-align:center}
 #rec-card .t{font-size:72px;font-weight:900;letter-spacing:-.02em}#rec-card .s{font-size:26px;opacity:.85;margin-top:14px}#rec-card .b{margin-top:36px;font-size:18px;opacity:.6;letter-spacing:.2em;text-transform:uppercase}`,
 });
+const mark = (what: string) => marks.push({ t: (Date.now() - videoStart) / 1000, what });
 const caption = (h: string) =>
-  page.evaluate((h) => {
+  RAW ? Promise.resolve(void mark("cap:" + h)) : page.evaluate((h) => {
     let c = document.getElementById("rec-cap");
     if (!c) {
       c = document.createElement("div");
@@ -90,6 +80,7 @@ const caption = (h: string) =>
     c.classList.toggle("on", !!h);
   }, h);
 const card = async (t: string, s: string, b: string, ms: number) => {
+  if (RAW) return void mark("card:" + t);
   await page.evaluate(([t, s, b]) => {
     const d = document.createElement("div");
     d.id = "rec-card";
@@ -104,6 +95,14 @@ const card = async (t: string, s: string, b: string, ms: number) => {
   });
   await wait(700);
 };
+process.on("uncaughtException", async (e) => {
+  console.error("FAILED:", e.message.split("\n")[0]);
+  try {
+    await page.screenshot({ path: "/tmp/record-fail.jpg", type: "jpeg", quality: 70 });
+    console.error(JSON.stringify(await page.evaluate(() => { const s = (window as any).simuCall.get(); return { phase: s.phase, deposit: s.deposit, notice: s.notice, lines: s.transcript.slice(-3) }; })));
+  } catch {}
+  process.exit(1);
+});
 const state = () => page.evaluate(() => {
   const s = (window as any).simuCall.get();
   return { phase: s.phase, lines: s.transcript.length, agent: s.transcript.filter((t: any) => t.role !== "guest").length, deposit: s.deposit?.state ?? "", guest: s.guestOffered };
@@ -125,9 +124,9 @@ async function answered(prevAgent: number, maxMs = 30_000) {
 
 await card("Simu Desk <span style='color:#9be7c4'>Live</span>", "One phone call. Two screens that build themselves.", "Built with OpenUI · Burn the Chat", 3200);
 await caption("Calling the lodge from the guest's phone…");
-await page.click(".home-grid >> text=Phone");
+await tap(".home-grid >> text=Phone");
 await wait(800);
-await page.click(".dialer .btn-call");
+await tap(".dialer .btn-call");
 await page.waitForFunction(() => (window as any).simuCall.get().phase === "live", null, { timeout: 30_000 });
 await answered(0, 15_000); // the greeting
 
@@ -135,15 +134,15 @@ for (let i = 0; i < SCRIPT.length; i++) {
   const step = SCRIPT[i]!;
   if (step.after === "paid") {
     // The deposit prompt: open the stay details first if they came, then pay with the PIN
-    await page.waitForFunction(() => ["asked"].includes((window as any).simuCall.get().deposit?.state), null, { timeout: 45_000 });
+    await page.waitForFunction(() => ["asked"].includes((window as any).simuCall.get().deposit?.state), null, { timeout: 90_000 });
     await wait(1200);
     for (const k of "1234") {
-      await page.click(`.numpad >> text='${k}'`);
+      await tap(`.numpad >> text='${k}'`);
       await wait(180);
     }
     await wait(500);
-    await page.click(".stk .send");
-    await page.waitForFunction(() => (window as any).simuCall.get().deposit?.state === "paid", null, { timeout: 30_000 });
+    await tap(".stk .send");
+    await page.waitForFunction(() => (window as any).simuCall.get().deposit?.state === "paid", null, { timeout: 60_000 });
     await wait(2500);
   }
   await caption(step.caption);
@@ -154,17 +153,18 @@ for (let i = 0; i < SCRIPT.length; i++) {
   const s = await state();
   if (s.guest && i === 2) {
     const banner = page.locator(".banner");
-    if (await banner.count()) await banner.click();
-    else await page.locator(".round", { hasText: "stay details" }).click().catch(() => {});
+    if (await banner.count()) await tap(banner);
+    else await tap(page.locator(".round", { hasText: "stay details" })).catch(() => {});
     await wait(4500);
   }
 }
 await caption("");
-await page.click(".btn-end").catch(() => {});
+await tap(".btn-end").catch(() => {});
 await wait(2500);
 await card("Simu Desk <span style='color:#9be7c4'>Live</span>", "Real calls on Africa's Talking · 21 mobile-money networks · any language", "OpenUI · @openuidev · #BurnTheChat", 3500);
 
 const tape = await page.evaluate(() => (window as any).simuCall.tape());
+
 const video = page.video()!;
 await ctx.close();
 await browser.close();
@@ -173,6 +173,7 @@ const audio = join(OUT, "call-audio.webm");
 writeFileSync(audio, Buffer.from(tape.b64, "base64"));
 const offset = Math.max(0, (tape.startedAt - videoStart) / 1000);
 const mp4 = join(OUT, "simu-desk-live.mp4");
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", webm, "-itsoffset", offset.toFixed(3), "-i", audio, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", mp4]);
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", webm, "-itsoffset", offset.toFixed(3), "-i", audio, "-map", "0:v", "-map", "1:a", "-af", "aresample=async=1:first_pts=0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", mp4]);
 rmSync(webm, { force: true });
+writeFileSync(join(OUT, "simu-desk-live.marks.json"), JSON.stringify({ offset, marks }, null, 1));
 console.log("Saved", mp4);

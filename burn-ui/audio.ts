@@ -159,7 +159,9 @@ export class Speaker {
   async resume() {
     if (this.ctx.state !== "running") await this.ctx.resume();
   }
-  play(buf: ArrayBuffer) {
+  /** Each lane (a voice on the line) keeps its own playback cursor, so two voices mix instead of queueing. */
+  private lanes = new Map<string, number>();
+  play(buf: ArrayBuffer, lane = "") {
     const pcm = new Int16Array(buf);
     if (!pcm.length) return;
     const audio = this.ctx.createBuffer(1, pcm.length, 24000);
@@ -169,9 +171,12 @@ export class Speaker {
     src.buffer = audio;
     src.connect(this.analyser);
     const now = this.ctx.currentTime;
-    if (this.at < now + 0.02) this.at = now + 0.05;
-    src.start(this.at);
-    this.at += audio.duration;
+    let at = lane ? (this.lanes.get(lane) ?? 0) : this.at;
+    if (at < now + 0.02) at = now + 0.05;
+    src.start(at);
+    at += audio.duration;
+    if (lane) this.lanes.set(lane, at);
+    else this.at = at;
     this.sources.add(src);
     src.onended = () => this.sources.delete(src);
   }
@@ -184,6 +189,7 @@ export class Speaker {
     }
     this.sources.clear();
     this.at = 0;
+    this.lanes.clear();
   }
   level(): number {
     const d = new Uint8Array(this.analyser.frequencyBinCount);

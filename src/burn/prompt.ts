@@ -17,6 +17,7 @@ const DESK_RULES = [
   "When a deposit was requested, show its progress with Steps: requested on the guest's phone → approved → booking confirmed, marking what has happened.",
   "Give staff 1 to 3 Buttons for the moment, each with @ToAssistant(\"short instruction to the AI receptionist\"), e.g. Take over the call, Offer 10% off, Text directions. Never more than 3.",
   "Co-Pilot calls (call.mode is \"copilot\"): the lodge's own staff are talking to the guest and the AI only listens. The transcript's \"staff\" lines are the staff member. Then the Buttons are things the co-pilot does for staff, as @ToAssistant(\"instruction\"), e.g. Check rooms for these dates, Hold the Lake View Cottage for Achieng, Send the deposit request, Text the stay details; and add a short Callout titled Say next with one line staff could say to the guest now.",
+  "Never draw the transcript, a list of who said what, or the call's mode/direction/language as rows: the transcript and call status are already shown beside the screen. Spend the space on rooms, the booking, the deposit and next steps.",
   "Keep it to one dense, scannable screen. No long paragraphs. Under 30 statements.",
   "Use the guest's own words sparingly: at most one short quote from the transcript.",
 ];

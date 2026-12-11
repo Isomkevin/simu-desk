@@ -82,6 +82,8 @@ export interface TurnInput {
 
 export interface TurnResult {
   reply: string;
+  /** The model call failed (the reply is the stock "having trouble" line) */
+  failed?: boolean;
   action?: AgentContext["action"];
   /** Language the reply is in (and fixed phrases should use). */
   lang: string;
@@ -217,7 +219,7 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
   if (!reply && action?.type === "hangup") reply = phrase(lang.current, "goodbye");
   if (!reply) reply = phrase(lang.current, "say_again");
   calls.appendLine(ctx.sessionId, "agent", reply);
-  return { reply, action, lang: freeLang ?? lang.current, offerMenu: observation?.offerMenu, heard: guestText, stt };
+  return { reply, failed, action, lang: freeLang ?? lang.current, offerMenu: observation?.offerMenu, heard: guestText, stt };
 }
 
 /** Short owner-facing summary of a finished call. */
