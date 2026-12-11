@@ -17,6 +17,7 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   const [keypad, setKeypad] = useState(false);
   const [banner, setBanner] = useState<{ title: string; body: string; open: App } | null>(null);
   const [pin, setPin] = useState("");
+  const [thread, setThread] = useState<string | null>(null);
   const clock = useClock();
   const initials = lodge.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const site = lodge.toLowerCase().replace(/[^a-z]+/g, "").slice(0, 14) + ".simudesk.app";
@@ -34,7 +35,8 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   const lastSms = s.sms[s.sms.length - 1];
   useEffect(() => {
     if (!lastSms) return;
-    setBanner({ title: "Messages · " + shortName(lodge), body: lastSms.body, open: "messages" });
+    setBanner({ title: lastSms.from === "MPESA" ? "MPESA" : shortName(lodge).toUpperCase(), body: lastSms.body, open: "messages" });
+    setThread(lastSms.from);
     const t = setTimeout(() => setBanner(null), 6000);
     return () => clearTimeout(t);
   }, [lastSms?.id]);
@@ -53,7 +55,7 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   }, [s.deposit?.checkoutId]);
 
   const inCall = s.phase === "dialing" || s.phase === "live";
-  const dial = () => void call.dial(caller, slug);
+  const dial = () => void call.dial(caller, slug, lodge);
 
   return (
     <div className="phone">
@@ -181,20 +183,50 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
 
         {app === "messages" && (
           <div className="messages">
-            <div className="m-head">
-              <Back onClick={() => setApp(inCall ? "call" : "home")} />
-              <div className="avatar">{initials}</div>
-              <div className="m-title">{shortName(lodge).toUpperCase()}</div>
-            </div>
-            <div className="m-thread">
-              {!s.sms.length && <div className="m-empty">Texts from the lodge show up here.</div>}
-              {s.sms.map((m) => (
-                <div key={m.id} className="bubble">
-                  {linkify(m.body)}
-                  <time>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            {thread ? (
+              <>
+                <div className="m-head">
+                  <Back onClick={() => setThread(null)} />
+                  <div className={`avatar${thread === "MPESA" ? " mpesa" : ""}`}>{thread === "MPESA" ? "M" : initials}</div>
+                  <div className="m-title">{thread === "MPESA" ? "MPESA" : shortName(lodge).toUpperCase()}</div>
                 </div>
-              ))}
-            </div>
+                <div className="m-thread">
+                  {s.sms
+                    .filter((m) => m.from === thread)
+                    .map((m) => (
+                      <div key={m.id} className="bubble">
+                        {linkify(m.body)}
+                        <time>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+                      </div>
+                    ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="m-list-head">
+                  <Back onClick={() => setApp(inCall ? "call" : "home")} />
+                  <span>Messages</span>
+                </div>
+                <div className="m-list">
+                  {!s.sms.length && <div className="m-empty">No messages yet.</div>}
+                  {[...new Set(s.sms.map((m) => m.from))].reverse().map((from) => {
+                    const last = [...s.sms].reverse().find((m) => m.from === from)!;
+                    return (
+                      <button key={from} className="m-row" onClick={() => setThread(from)}>
+                        <span className={`avatar${from === "MPESA" ? " mpesa" : ""}`}>{from === "MPESA" ? "M" : initials}</span>
+                        <span className="m-row-text">
+                          <b>
+                            {from === "MPESA" ? "MPESA" : shortName(lodge).toUpperCase()}
+                            <time>{new Date(last.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+                          </b>
+                          <span>{last.body}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -215,44 +247,36 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
         )}
 
         {s.deposit && (s.deposit.state === "asked" || s.deposit.state === "paying") && (
+          // The SIM toolkit prompt as the phone shows it: a plain system alert, and the phone's own number pad
           <div className="stk-scrim">
             <div className="stk">
-              <div className="stk-title">{s.deposit.app}</div>
-              <p>
-                Do you want to pay {s.deposit.currency} {s.deposit.amount.toLocaleString()} to {s.deposit.lodge.toUpperCase()}?
-                <br />
-                Account no. {s.deposit.ref}
-              </p>
-              <p className="stk-pin-label">Enter {s.deposit.app} PIN:</p>
-              <div className="stk-pin">
-                {[0, 1, 2, 3].map((i) => (
-                  <span key={i} className={i < pin.length ? "on" : ""} />
+              <div className="stk-body">
+                <div className="stk-title">{s.deposit.app}</div>
+                <p>
+                  Do you want to pay Ksh{s.deposit.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} to {s.deposit.lodge.toUpperCase()} account no. {s.deposit.ref}?
+                </p>
+                <p>Enter {s.deposit.app} PIN:</p>
+                <div className="stk-field">{"•".repeat(pin.length)}<span className="caret" /></div>
+              </div>
+              <div className="stk-actions">
+                <button disabled={s.deposit.state === "paying"} onClick={() => void call.pay(false)}>
+                  Cancel
+                </button>
+                <button className="send" disabled={pin.length < 4 || s.deposit.state === "paying"} onClick={() => void call.pay(true)}>
+                  Send
+                </button>
+              </div>
+            </div>
+            {s.deposit.state === "asked" && (
+              <div className="numpad">
+                {[["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["", ""], ["0", ""], ["⌫", ""]].map(([k, sub], i) => (
+                  <button key={i} className={k === "" ? "blank" : k === "⌫" ? "del" : ""} disabled={!k} onClick={() => setPin((p) => (k === "⌫" ? p.slice(0, -1) : p.length < 6 ? p + k : p))}>
+                    <span>{k}</span>
+                    {sub && <small>{sub}</small>}
+                  </button>
                 ))}
               </div>
-              {s.deposit.state === "paying" ? (
-                <div className="stk-wait">Processing…</div>
-              ) : (
-                <>
-                  <div className="stk-keys">
-                    {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k, i) => (
-                      <button
-                        key={i}
-                        disabled={!k}
-                        onClick={() => setPin((p) => (k === "⌫" ? p.slice(0, -1) : p.length < 4 ? p + k : p))}
-                      >
-                        {k}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="stk-actions">
-                    <button onClick={() => void call.pay(false)}>Cancel</button>
-                    <button disabled={pin.length < 4} onClick={() => void call.pay(true)}>
-                      OK
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+            )}
           </div>
         )}
         <div className="homebar" onClick={() => setApp("home")} />

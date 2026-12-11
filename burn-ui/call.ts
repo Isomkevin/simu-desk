@@ -16,6 +16,8 @@ export interface ScreenStream {
 
 export interface Sms {
   id: number;
+  /** Sender as the phone shows it: the lodge's name, or MPESA */
+  from: string;
   body: string;
   at: number;
 }
@@ -92,6 +94,8 @@ class CallStore {
   private speaker: Speaker | null = null;
   private ringTimer: ReturnType<typeof setInterval> | null = null;
   private lodge = "";
+  private lodgeName = "";
+  private receipt = "";
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -113,9 +117,10 @@ class CallStore {
     return this.speaker?.level() ?? 0;
   }
 
-  async dial(caller: string, lodge: string) {
+  async dial(caller: string, lodge: string, lodgeName = "") {
     if (this.state.phase === "dialing" || this.state.phase === "live") return;
     this.lodge = lodge;
+    this.lodgeName = lodgeName;
     this.reset();
     this.set({ phase: "dialing", caller, startedAt: Date.now(), notice: "" });
     this.speaker = new Speaker();
@@ -206,11 +211,15 @@ class CallStore {
     const d = this.state.deposit;
     if (!d || !this.state.callId) return;
     this.set({ deposit: { ...d, state: approve ? "paying" : "declined" } });
-    await fetch("/dashboard/burn/pay", {
+    // The network takes a moment before the PIN is checked, as it does on a real phone
+    if (approve) await new Promise((r) => setTimeout(r, 1800));
+    const r = await fetch("/dashboard/burn/pay", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ call: this.state.callId, checkoutId: d.checkoutId, approve }),
     });
+    const j = await r.json().catch(() => ({}));
+    if (approve && j.receipt) this.receipt = String(j.receipt);
   }
 
   private listen(callId: string) {
@@ -247,7 +256,7 @@ class CallStore {
         this.log(m.from === "guest" ? `Guest tapped “${m.text}”` : `Desk: ${m.text}`, m.from === "guest" ? "guest" : "desk");
         break;
       case "sms":
-        this.set((s) => ({ sms: [...s.sms, { id: seq++, body: m.body, at: Date.now() }], smsUnread: s.smsUnread + 1 }));
+        this.set((s) => ({ sms: [...s.sms, { id: seq++, from: this.lodgeName || "Lodge", body: m.body, at: Date.now() }], smsUnread: s.smsUnread + 1 }));
         this.log("Text sent to the guest's phone", "sms");
         break;
       case "deposit-prompt":
@@ -256,6 +265,7 @@ class CallStore {
         break;
       case "payment":
         this.set((s) => ({ deposit: s.deposit ? { ...s.deposit, state: m.status === "paid" ? "paid" : s.deposit.state === "declined" ? "declined" : "failed" } : null }));
+        if (m.status === "paid" && this.state.deposit) this.mpesaConfirmation(this.state.deposit);
         this.log(m.status === "paid" ? "Deposit paid" : "Deposit not paid", "pay");
         break;
       case "guest-link":
@@ -281,6 +291,17 @@ class CallStore {
         break;
       }
     }
+  }
+
+  /** The SMS M-PESA itself sends after a payment, in its usual shape */
+  private mpesaConfirmation(d: DepositPrompt) {
+    const now = new Date();
+    const date = `${now.getDate()}/${now.getMonth() + 1}/${String(now.getFullYear()).slice(2)}`;
+    const time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const code = (this.receipt || "SL" + Math.random().toString(36).slice(2, 10)).toUpperCase().slice(0, 10);
+    const amount = d.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const body = `${code} Confirmed. Ksh${amount} sent to ${d.lodge.toUpperCase()} for account ${d.ref} on ${date} at ${time}. New M-PESA balance is Ksh14,220.50. Transaction cost, Ksh0.00.`;
+    setTimeout(() => this.set((s) => ({ sms: [...s.sms, { id: seq++, from: "MPESA", body, at: Date.now() }], smsUnread: s.smsUnread + 1 })), 1200);
   }
 
   private startRingback() {
