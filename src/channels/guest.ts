@@ -22,7 +22,11 @@ export async function sendGuestText(
     const lang = chatLanguage(propertyId, to);
     const text = lang && !hasPack(lang) ? await translateInto(body, lang, "und") : body;
     const sent = await sendWhatsappText(propertyId, to, text, kind, opts.buttons ?? []);
-    if (sent) return sent;
+    if (sent) {
+      const phone = normalizePhone(to);
+      if (phone) burnBus.emit({ type: "sms", to: phone, body: text, kind, network: true });
+      return sent;
+    }
   }
   return sendSms(to, opts.smsBody ?? body, propertyId, kind);
 }

@@ -7,8 +7,19 @@ import { ThemeProvider, createTheme } from "@openuidev/react-ui";
 import { call, useCall, type CallState } from "./call";
 import { Phone } from "./Phone";
 import { Screen } from "./Screen";
+import { numberOn } from "./sim/networks";
 
-const boot = (window as any).__BURN__ as { lodge: { name: string; slug: string; number: string; location: string }; caller: string };
+const boot = (window as any).__BURN__ as { lodge: { name: string; slug: string; number: string; location: string }; caller: string; watch?: string };
+
+interface CallRow {
+  id: string;
+  kind: "emulator" | "phone";
+  phone: string;
+  status: string;
+  liveAt: number;
+  startedAt: number;
+  lastLine: string;
+}
 
 const theme = createTheme({
   interactiveAccentDefault: "#0E5A43",
@@ -17,13 +28,27 @@ const theme = createTheme({
 
 function App() {
   const s = useCall();
-  const [caller, setCaller] = useState(() => localStorage.getItem("burn.caller") || boot.caller);
+  const [caller, setCaller] = useState(() => localStorage.getItem("burn.caller") || numberOn(s.sim.net));
   const [source, setSource] = useState(false);
+  const calls = useCalls();
   useEffect(() => {
     try {
       localStorage.setItem("burn.caller", caller);
     } catch {}
   }, [caller]);
+  // A new SIM network means a number on that network.
+  const firstNet = useRef(true);
+  useEffect(() => {
+    if (firstNet.current) {
+      firstNet.current = false;
+      return;
+    }
+    setCaller(numberOn(s.sim.net));
+  }, [s.sim.net.id]);
+  useEffect(() => {
+    if (boot.watch) call.watch(boot.watch);
+  }, []);
+  const realCalls = calls.filter((c) => c.kind === "phone");
 
   return (
     <ThemeProvider mode="light" lightTheme={theme}>
@@ -38,14 +63,39 @@ function App() {
               <span>{boot.lodge.location}</span>
             </div>
             <CallBadge s={s} />
-            <label className="caller-field" title="The number the on-screen phone calls from">
-              Demo caller
-              <input value={caller} disabled={s.phase === "dialing" || s.phase === "live"} onChange={(e) => setCaller(e.target.value)} />
-            </label>
+            {s.watching ? (
+              <button className="watch-back" onClick={() => call.stopWatching()} title="Back to the on-screen phone">
+                ← Demo phone
+              </button>
+            ) : (
+              <label className="caller-field" title="The number the on-screen phone calls from (Settings on the phone picks its network)">
+                Demo caller
+                <input value={caller} disabled={s.phase === "dialing" || s.phase === "live"} onChange={(e) => setCaller(e.target.value)} />
+              </label>
+            )}
             <button className={`src-toggle${source ? " on" : ""}`} onClick={() => setSource(!source)} title="Show the OpenUI Lang the model is writing">
               {"</>"} OpenUI Lang
             </button>
           </header>
+
+          {realCalls.length > 0 && (
+            <div className="line-calls">
+              <span className="lc-label">Phone line</span>
+              {realCalls.slice(0, 6).map((c) => (
+                <button
+                  key={c.id}
+                  className={`lc${c.status !== "ended" ? " live" : ""}${s.watching === c.id ? " on" : ""}`}
+                  disabled={s.phase === "dialing" || (s.phase === "live" && !s.watching)}
+                  onClick={() => call.watch(c.id)}
+                  title={c.lastLine}
+                >
+                  <span className="dot" />
+                  {c.phone}
+                  <small>{c.status === "ended" ? new Date(c.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "live"}</small>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="desk-body">
             <main className="desk-screen">
@@ -68,12 +118,43 @@ function App() {
           </div>
         </section>
         <section className="phone-col">
-          <Phone lodge={boot.lodge.name} number={boot.lodge.number} slug={boot.lodge.slug} caller={caller} />
-          <div className="phone-caption">Guest's phone · {caller}</div>
+          {s.watching ? (
+            <div className="phone-away">
+              <b>Real call on the lodge's line</b>
+              <p>The caller {s.caller} is on their own phone. If they open the link we texted, they see the guest screen live, and their taps come back here.</p>
+            </div>
+          ) : (
+            <>
+              <Phone lodge={boot.lodge.name} number={boot.lodge.number} slug={boot.lodge.slug} caller={caller} />
+              <div className="phone-caption">
+                Guest's phone · {s.sim.net.flag} {s.sim.net.carrier} · {caller}
+              </div>
+            </>
+          )}
         </section>
       </div>
     </ThemeProvider>
   );
+}
+
+/** Live and recent calls on the lodge (real lines included), refreshed every few seconds. */
+function useCalls(): CallRow[] {
+  const [rows, setRows] = useState<CallRow[]>([]);
+  useEffect(() => {
+    let on = true;
+    const load = () =>
+      fetch(`/dashboard/burn/calls?lodge=${encodeURIComponent(boot.lodge.slug)}`)
+        .then((r) => r.json())
+        .then((j) => on && setRows(j.calls ?? []))
+        .catch(() => {});
+    void load();
+    const t = setInterval(load, 4000);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  }, []);
+  return rows;
 }
 
 function CallBadge({ s }: { s: CallState }) {
@@ -161,6 +242,9 @@ function Source({ s }: { s: CallState }) {
     </div>
   );
 }
+
+// For console debugging and scripted recordings.
+(window as any).simuCall = call;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

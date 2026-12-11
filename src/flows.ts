@@ -181,6 +181,7 @@ export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise
     return {};
   }
   setPayment(b.id, "pending", { checkoutId: res.checkoutRequestId });
+  observeDeposit(b, p, payer, res.checkoutRequestId, "M-PESA");
   if (res.demo) {
     // Demo mode: behave like a guest who approves the prompt ~6 seconds later.
     setTimeout(() => {
@@ -193,6 +194,11 @@ export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise
   return {};
 }
 
+/** A real deposit request went out: tell the live desk watching this call (if any). Nothing else listens. */
+function observeDeposit(b: Booking, p: Property, payer: string, checkoutId: string, app: string) {
+  burnBus.emit({ type: "deposit-prompt", to: payer, checkoutId, bookingId: b.id, amount: b.deposit, currency: p.currency, lodge: p.name, app, ref: b.ref });
+}
+
 /**
  * Burn the Chat demo call: the deposit prompt (M-Pesa STK, MoMo…) appears on the on-screen phone, and the
  * guest approves it there (POST /dashboard/burn/pay). Nothing is sent to a payment network.
@@ -200,7 +206,9 @@ export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise
 function promptOnEmulator(b: Booking, p: Property, method: string, payer: string): DepositAsk {
   const checkoutId = `emu-${crypto.randomUUID()}`;
   setPayment(b.id, "pending", { checkoutId });
-  const app = method === "mtn_momo" ? "MoMo" : method === "airtel_money" ? "Airtel Money" : method === "mpesa" ? "M-PESA" : lodgeMarket(p).mobileMoney;
+  const app =
+    burnBus.walletFor(payer) ??
+    (method === "mtn_momo" ? "MoMo" : method === "airtel_money" ? "Airtel Money" : method === "mpesa" ? "M-PESA" : lodgeMarket(p).mobileMoney);
   burnBus.emit({ type: "deposit-prompt", to: payer, checkoutId, bookingId: b.id, amount: b.deposit, currency: p.currency, lodge: p.name, app, ref: b.ref });
   log.info(`Deposit of ${money(b.deposit, p.currency)} for ${b.ref} sent to the on-screen phone`);
   return {};
@@ -221,6 +229,7 @@ async function requestMobileMoney(b: Booking, p: Property, kind: MoneyKind, paye
     return {};
   }
   setPayment(b.id, "pending", { checkoutId: res.checkoutId });
+  observeDeposit(b, p, payer, res.checkoutId, MONEY_NAME[kind]);
   watchDeposit(res.checkoutId, res.demo ? 6_000 : undefined);
   log.info(`Deposit of ${money(b.deposit, p.currency)} requested by ${MONEY_NAME[kind]} for ${b.ref}`);
   return {};
@@ -245,6 +254,7 @@ async function requestThroughGateway(b: Booking, p: Property, kind: GatewayKind,
     return {};
   }
   setPayment(b.id, "pending", { checkoutId: res.checkoutId, payLink: res.link });
+  observeDeposit(b, p, payer, res.checkoutId, GATEWAY_NAME[kind]);
   const linkOnly = isLinkCheckout(res.checkoutId);
   watchDeposit(res.checkoutId, res.demo ? 6_000 : linkOnly ? LINK_POLL.intervalMs : undefined);
   log.info(`Deposit of ${money(b.deposit, p.currency)} requested through ${GATEWAY_NAME[kind]} for ${b.ref}${linkOnly ? " (payment link)" : ""}`);

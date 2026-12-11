@@ -18,7 +18,8 @@
     "tunnel": "bun scripts/tunnel.ts",
     "stt-eval": "bun scripts/stt-eval.ts",
     "burn:build": "bun scripts/burn-build.ts",
-    "burn:check": "tsc --noEmit -p burn-ui"
+    "burn:check": "tsc --noEmit -p burn-ui",
+    "burn:e2e": "bun scripts/burn-e2e.test.ts"
   },
   "dependencies": {
     "@openuidev/lang-core": "1.3.0",

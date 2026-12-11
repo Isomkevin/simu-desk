@@ -51,6 +51,8 @@ export async function sendSms(to: string, message: string, propertyId: number | 
     log.info(`SMS (dry-run, no AT_API_KEY) to ${phone}: ${message}`);
   }
   db.query("UPDATE messages SET status = ?, provider_ref = ? WHERE id = ?").run(status, String(ref), id);
+  // A live desk watching this caller's phone call shows the text too.
+  if (phone && status !== "emulator" && !/^error/.test(status)) burnBus.emit({ type: "sms", to: phone, body: message, kind, network: true });
   if (status !== "no-recipient" && !/^error/.test(status)) meterSms(propertyId, message, kind);
   return db.query<MessageRecord, [number]>("SELECT * FROM messages WHERE id = ?").get(id)!;
 }

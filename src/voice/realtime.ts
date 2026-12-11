@@ -14,6 +14,10 @@ import { log, normalizePhone } from "../lib/util";
 import { LiveSession, type AudioSink } from "./live";
 import { VoiceTestBridge } from "./voicetest";
 import { WebCallBridge } from "../burn/webcall";
+import { createBurnCall, type BurnCall } from "../burn/hub";
+
+/** Real calls also get the live OpenUI desk (Dashboard → Live call). "off" saves the extra model calls. */
+const LIVE_DESK = (process.env.BURN_LIVE_DESK ?? "on") !== "off";
 
 export interface RealtimeData {
   provider: string;
@@ -23,6 +27,7 @@ export interface RealtimeData {
 
 class StreamBridge implements AudioSink {
   private live: LiveSession | null = null;
+  private desk: BurnCall | null = null;
   private streamId = "";
   private encoding: "mulaw" | "pcm16" = "mulaw";
   private rate = 8000;
@@ -75,8 +80,21 @@ class StreamBridge implements AudioSink {
       this.ws.close();
       return;
     }
-    this.live = new LiveSession({ property, sessionId, callerPhone: normalizePhone(caller), provider: this.provider, mode: "realtime", sink: this });
-    this.live.start();
+    const callerPhone = normalizePhone(caller);
+    const desk = LIVE_DESK && callerPhone ? createBurnCall(property, callerPhone, { kind: "phone", sessionId }) : null;
+    this.desk = desk;
+    const live = new LiveSession({
+      property,
+      sessionId,
+      callerPhone,
+      provider: this.provider,
+      mode: "realtime",
+      sink: this,
+      onEvent: desk ? (e) => desk.onLive(e) : undefined,
+    });
+    desk?.attach({ pushNote: (n) => live.pushNote(n), language: () => live.lang.current });
+    this.live = live;
+    live.start();
   }
 
   // ── AudioSink ──
@@ -100,6 +118,7 @@ class StreamBridge implements AudioSink {
 
   close() {
     this.live?.close();
+    this.desk?.end();
     try {
       this.ws.close();
     } catch {}

@@ -1,11 +1,16 @@
 // The phone emulator: the guest's side of the call, on screen, for demos and recordings.
 // Dial the lodge, talk through the computer's microphone, get the lodge's texts, see the screen it sends,
 // and approve the deposit prompt, all without a real phone line.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { call, useCall } from "./call";
 import { Screen } from "./Screen";
+import { NETWORKS, numberOn, type Network } from "./sim/networks";
+import { PushPrompt, UssdSession } from "./sim/SimLayer";
+import { Session, walletMenu, type Node } from "./sim/ussd";
 
-type App = "home" | "dialer" | "call" | "messages" | "web";
+type App = "home" | "dialer" | "call" | "messages" | "web" | "settings";
+
+const boot = (window as any).__BURN__ as { lodge: { payTo?: { type: string; number: string }; currency?: string } };
 
 const KEYS: [string, string][] = [
   ["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["*", ""], ["0", "+"], ["#", ""],
@@ -16,8 +21,13 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   const [app, setApp] = useState<App>("home");
   const [keypad, setKeypad] = useState(false);
   const [banner, setBanner] = useState<{ title: string; body: string; open: App } | null>(null);
-  const [pin, setPin] = useState("");
   const [thread, setThread] = useState<string | null>(null);
+  const [digits, setDigits] = useState("");
+  const [ussd, setUssd] = useState<{ session: Session; title?: string; id: number } | null>(null);
+  const [toast, setToast] = useState("");
+  const sim = s.sim;
+  const net = sim.net;
+  const payTo = boot.lodge.payTo ?? { type: "paybill", number: "522533" };
   const clock = useClock();
   const initials = lodge.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const site = lodge.toLowerCase().replace(/[^a-z]+/g, "").slice(0, 14) + ".simudesk.app";
@@ -35,7 +45,7 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   const lastSms = s.sms[s.sms.length - 1];
   useEffect(() => {
     if (!lastSms) return;
-    setBanner({ title: lastSms.from === "MPESA" ? "MPESA" : shortName(lodge).toUpperCase(), body: lastSms.body, open: "messages" });
+    setBanner({ title: lastSms.from === net.sender ? net.sender : shortName(lodge).toUpperCase(), body: lastSms.body, open: "messages" });
     setThread(lastSms.from);
     const t = setTimeout(() => setBanner(null), 6000);
     return () => clearTimeout(t);
@@ -51,18 +61,45 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
     if (app === "web") call.markGuestSeen();
   }, [app, s.sms.length]);
   useEffect(() => {
-    if (s.deposit?.state === "asked") setPin("");
-  }, [s.deposit?.checkoutId]);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const inCall = s.phase === "dialing" || s.phase === "live";
   const dial = () => void call.dial(caller, slug, lodge);
 
+  /** The wallet's own menu, wired to the real booking (Pay Bill settles the deposit on the server). */
+  const wallet = (): Node =>
+    walletMenu(net, {
+      payTo: { number: payTo.number, name: lodge },
+      currency: s.deposit?.currency || boot.lodge.currency || "KES",
+      pin: () => call.get().sim.pin,
+      balance: () => call.balanceFor(call.get().deposit?.amount || 3000),
+      payBill: (account, amount) => call.paybill(account, amount),
+      wrongPin: () => call.receive(net.sender, net.wrongPin(), 900),
+    });
+  const openWallet = () => setUssd({ session: new Session(wallet(), net), title: net.kind === "stk" ? net.wallet : undefined, id: Date.now() });
+
+  /** The green button: the lodge, the wallet's short code, or another code / number the phone can't reach. */
+  const press = () => {
+    const d = digits.trim();
+    const lodgeDigits = number.replace(/\D/g, "");
+    if (!d || d.replace(/\D/g, "") === lodgeDigits || lodgeDigits.endsWith(d.replace(/\D/g, "").replace(/^0/, ""))) return dial();
+    if (/^[*#][\d*#]*#$/.test(d)) {
+      setDigits("");
+      if (d === net.code) return openWallet();
+      return setUssd({ session: new Session({ type: "end", text: "Connection problem or invalid MMI code." }, net), id: Date.now() });
+    }
+    setToast("Call failed");
+  };
+
   return (
-    <div className="phone">
+    <div className={`phone os-${sim.os}`}>
       <div className="phone-screen">
         <div className="island" />
         <div className={`statusbar${app === "call" || app === "home" ? " on-dark" : ""}`}>
-          <span className="sb-time">{clock}</span>
+          <span className="sb-time">{sim.os === "android" ? `${clock}  ${net.carrier}` : clock}</span>
           <span className="sb-right">
             <Signal />
             <Battery />
@@ -102,7 +139,12 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
               <AppIcon label="Phone" cls="ic-phone" glyph="📞" onClick={() => setApp("dialer")} />
               <AppIcon label="Messages" cls="ic-msg" glyph="💬" badge={s.smsUnread} onClick={() => setApp("messages")} />
               {s.guestOffered && <AppIcon label={shortName(lodge)} cls="ic-lodge" glyph={initials} badge={s.guestSeen ? 0 : 1} onClick={() => setApp("web")} />}
-              <AppIcon label="M-PESA" cls="ic-mpesa" glyph="M" onClick={() => {}} />
+              {net.kind === "stk" ? (
+                <AppIcon label="SIM Toolkit" cls="ic-stk" glyph="▦" onClick={openWallet} />
+              ) : (
+                <AppIcon label={net.wallet} cls="ic-wallet" glyph={net.wallet.replace(/[^A-Za-z]/g, "").slice(0, 2)} style={{ background: net.color, color: net.ink }} onClick={openWallet} />
+              )}
+              <AppIcon label="Settings" cls="ic-settings" glyph="⚙︎" onClick={() => setApp("settings")} />
             </div>
             <div className="home-hint">{s.phase === "idle" ? "Open Phone and call the lodge" : ""}</div>
             <div className="dock">
@@ -115,22 +157,40 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
         {app === "dialer" && (
           <div className="dialer">
             <Back onClick={() => setApp("home")} />
-            <div className="contact">
-              <div className="avatar big">{initials}</div>
-              <div className="c-name">{lodge}</div>
-              <div className="c-num">{number}</div>
-            </div>
+            {digits ? (
+              <div className="dial-digits">
+                <span>{digits}</span>
+                {/^[*#]/.test(digits) ? <small>{digits === net.code ? net.wallet : "USSD"}</small> : null}
+              </div>
+            ) : (
+              <div className="contact">
+                <div className="avatar big">{initials}</div>
+                <div className="c-name">{lodge}</div>
+                <div className="c-num">{number}</div>
+              </div>
+            )}
             <div className="keypad">
               {KEYS.map(([k, sub]) => (
-                <button key={k} className="key" onClick={() => call.dtmf(k)}>
+                <button key={k} className="key" onClick={() => setDigits((d) => (d + k).slice(0, 24))}>
                   <span>{k}</span>
                   <small>{sub}</small>
                 </button>
               ))}
             </div>
-            <button className="btn-call" onClick={dial} disabled={inCall} aria-label="Call">
-              📞
-            </button>
+            <div className="dial-row">
+              <span />
+              <button className="btn-call" onClick={press} disabled={inCall && !/^[*#]/.test(digits)} aria-label="Call">
+                📞
+              </button>
+              {digits ? (
+                <button className="dial-del" onClick={() => setDigits((d) => d.slice(0, -1))} aria-label="Delete">
+                  ⌫
+                </button>
+              ) : (
+                <span />
+              )}
+            </div>
+            <div className="dial-hint">Call the lodge, or dial {net.code} for {net.wallet}</div>
           </div>
         )}
 
@@ -187,8 +247,8 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
               <>
                 <div className="m-head">
                   <Back onClick={() => setThread(null)} />
-                  <div className={`avatar${thread === "MPESA" ? " mpesa" : ""}`}>{thread === "MPESA" ? "M" : initials}</div>
-                  <div className="m-title">{thread === "MPESA" ? "MPESA" : shortName(lodge).toUpperCase()}</div>
+                  <Sender from={thread} lodge={lodge} initials={initials} net={net} />
+                  <div className="m-title">{thread === net.sender ? net.sender : shortName(lodge).toUpperCase()}</div>
                 </div>
                 <div className="m-thread">
                   {s.sms
@@ -213,10 +273,10 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
                     const last = [...s.sms].reverse().find((m) => m.from === from)!;
                     return (
                       <button key={from} className="m-row" onClick={() => setThread(from)}>
-                        <span className={`avatar${from === "MPESA" ? " mpesa" : ""}`}>{from === "MPESA" ? "M" : initials}</span>
+                        <Sender from={from} lodge={lodge} initials={initials} net={net} />
                         <span className="m-row-text">
                           <b>
-                            {from === "MPESA" ? "MPESA" : shortName(lodge).toUpperCase()}
+                            {from === net.sender || NETWORKS.some((n) => n.sender === from) ? from : shortName(lodge).toUpperCase()}
                             <time>{new Date(last.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
                           </b>
                           <span>{last.body}</span>
@@ -246,38 +306,15 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
           </div>
         )}
 
+        {app === "settings" && <Settings net={net} inCall={inCall} onBack={() => setApp("home")} />}
+
+        {toast && <div className="phone-toast">{toast}</div>}
+
+        {ussd && <UssdSession key={ussd.id} sim={sim} session={ussd.session} title={ussd.title} onClose={() => setUssd(null)} />}
+
         {s.deposit && (s.deposit.state === "asked" || s.deposit.state === "paying") && (
-          // The SIM toolkit prompt as the phone shows it: a plain system alert, and the phone's own number pad
-          <div className="stk-scrim">
-            <div className="stk">
-              <div className="stk-body">
-                <div className="stk-title">{s.deposit.app}</div>
-                <p>
-                  Do you want to pay Ksh{s.deposit.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} to {s.deposit.lodge.toUpperCase()} account no. {s.deposit.ref}?
-                </p>
-                <p>Enter {s.deposit.app} PIN:</p>
-                <div className="stk-field">{"•".repeat(pin.length)}<span className="caret" /></div>
-              </div>
-              <div className="stk-actions">
-                <button disabled={s.deposit.state === "paying"} onClick={() => void call.pay(false)}>
-                  Cancel
-                </button>
-                <button className="send" disabled={pin.length < 4 || s.deposit.state === "paying"} onClick={() => void call.pay(true)}>
-                  Send
-                </button>
-              </div>
-            </div>
-            {s.deposit.state === "asked" && (
-              <div className="numpad">
-                {[["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["", ""], ["0", ""], ["⌫", ""]].map(([k, sub], i) => (
-                  <button key={i} className={k === "" ? "blank" : k === "⌫" ? "del" : ""} disabled={!k} onClick={() => setPin((p) => (k === "⌫" ? p.slice(0, -1) : p.length < 6 ? p + k : p))}>
-                    <span>{k}</span>
-                    {sub && <small>{sub}</small>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          // The deposit push as this network sends it: SIM Toolkit alert (M-PESA Kenya) or USSD push dialog
+          <PushPrompt key={s.deposit.checkoutId} sim={sim} deposit={s.deposit} onAnswer={(o) => void call.pay(o)} />
         )}
         <div className="homebar" onClick={() => setApp("home")} />
       </div>
@@ -285,10 +322,87 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   );
 }
 
-function AppIcon({ label, cls, glyph, onClick, badge = 0 }: { label: string; cls: string; glyph: string; onClick: () => void; badge?: number }) {
+function Sender({ from, lodge, initials, net }: { from: string; lodge: string; initials: string; net: Network }) {
+  const n = from === net.sender ? net : NETWORKS.find((x) => x.sender === from);
+  if (!n) return <span className="avatar">{initials}</span>;
+  return (
+    <span className="avatar" style={{ background: n.color, color: n.ink }} title={lodge}>
+      {n.wallet.replace(/[^A-Za-z]/g, "").slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** Settings → the SIM: which network it's on (and so which wallet), the phone's look, and the wallet PIN. */
+function Settings({ net, inCall, onBack }: { net: Network; inCall: boolean; onBack: () => void }) {
+  const s = useCall();
+  const groups = useMemo(() => {
+    const m = new Map<string, Network[]>();
+    for (const n of NETWORKS) m.set(n.country, [...(m.get(n.country) ?? []), n]);
+    return [...m.entries()];
+  }, []);
+  return (
+    <div className="settings">
+      <div className="m-list-head">
+        <Back onClick={onBack} />
+        <span>Settings</span>
+      </div>
+      <div className="set-body">
+        <div className="set-group">
+          <div className="set-label">Phone</div>
+          <div className="seg">
+            {(["ios", "android"] as const).map((os) => (
+              <button key={os} className={s.sim.os === os ? "on" : ""} onClick={() => call.setSim({ os })}>
+                {os === "ios" ? "iPhone" : "Android"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="set-group">
+          <div className="set-label">
+            {net.wallet} PIN <small>({net.pin} digits, demo only)</small>
+          </div>
+          <input
+            className="set-pin"
+            inputMode="numeric"
+            value={s.sim.pin}
+            maxLength={net.pin}
+            onChange={(e) => call.setSim({ pin: e.target.value.replace(/\D/g, "").slice(0, net.pin) })}
+          />
+          <div className="set-note">A wrong PIN fails at the network, the way a real one does. Balance: {s.sim.balance === null ? "set at first payment" : net.money(s.sim.balance, s.deposit?.currency || boot.lodge.currency || "KES")}</div>
+        </div>
+        <div className="set-group">
+          <div className="set-label">
+            SIM network <small>{inCall ? "(hang up to change)" : numberOn(net)}</small>
+          </div>
+          {groups.map(([country, nets]) => (
+            <div key={country} className="set-country">
+              <div className="set-cname">
+                {nets[0]!.flag} {country}
+              </div>
+              {nets.map((n) => (
+                <button key={n.id} disabled={inCall} className={`set-net${n.id === net.id ? " on" : ""}`} onClick={() => call.setSim({ net: n })}>
+                  <span className="dot" style={{ background: n.color }} />
+                  <span className="set-net-name">
+                    {n.carrier} · {n.wallet}
+                  </span>
+                  <span className="set-net-meta">
+                    {n.kind === "stk" ? "SIM Toolkit" : "USSD push"} · {n.code} · {n.limit} ch
+                  </span>
+                  {n.id === net.id && <span className="tick">✓</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AppIcon({ label, cls, glyph, onClick, badge = 0, style }: { label: string; cls: string; glyph: string; onClick: () => void; badge?: number; style?: React.CSSProperties }) {
   return (
     <button className="appicon" onClick={onClick}>
-      <span className={`ai-tile ${cls}`}>
+      <span className={`ai-tile ${cls}`} style={style}>
         {glyph}
         {badge > 0 && <span className="badge">{badge}</span>}
       </span>

@@ -6,22 +6,32 @@
 // No imports from the rest of the app: sms.ts and flows.ts import this file.
 
 export type BurnEvent =
-  | { type: "sms"; to: string; body: string; kind: string }
+  | { type: "sms"; to: string; body: string; kind: string; network?: boolean }
   | { type: "deposit-prompt"; to: string; checkoutId: string; bookingId: number; amount: number; currency: string; lodge: string; app: string; ref: string }
   | { type: "payment"; bookingId: number; status: string };
 
 type Listener = (e: BurnEvent) => void;
 
-/** Emulator caller number → call id. */
+/** Emulator caller number → call id, and the mobile-money wallet on its SIM ("M-PESA", "MoMo"…). */
 const phones = new Map<string, string>();
+const wallets = new Map<string, string>();
 const listeners = new Set<Listener>();
 
 export const burnBus = {
-  register(phone: string, callId: string) {
-    if (phone) phones.set(phone, callId);
+  register(phone: string, callId: string, wallet?: string) {
+    if (!phone) return;
+    phones.set(phone, callId);
+    if (wallet) wallets.set(phone, wallet);
+    else wallets.delete(phone);
   },
   release(phone: string, callId: string) {
-    if (phones.get(phone) === callId) phones.delete(phone);
+    if (phones.get(phone) !== callId) return;
+    phones.delete(phone);
+    wallets.delete(phone);
+  },
+  /** The wallet the emulator's SIM network uses, so the prompt and receipts name the right service. */
+  walletFor(phone: string): string | undefined {
+    return wallets.get(phone);
   },
   /** True when this number belongs to a live emulator call: send to the screen, not the network. */
   isEmulator(phone: string | null | undefined): boolean {

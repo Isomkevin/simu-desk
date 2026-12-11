@@ -1,6 +1,8 @@
 // Burn the Chat: one live call, two OpenUI screens.
 //
-// A call from the phone emulator streams its audio to a normal Simu Desk voice session (webcall.ts). Everything
+// Works for both kinds of call: a call from the phone emulator (webcall.ts) and a real call on the lodge's number
+// (voice/realtime.ts). On a real call the guest screen reaches the caller's own phone as a link by SMS (/s/:token).
+// Everything
 // that happens on the call (what each side said, the booking tools, deposit prompts, payments) lands here, and
 // after each step the model redraws two screens in OpenUI Lang:
 //   desk  — what the lodge's staff need to see right now
@@ -11,6 +13,8 @@ import { db } from "../db";
 import { roomTypes } from "../repo";
 import { calls as callRecords } from "../repo";
 import { log } from "../lib/util";
+import { config } from "../config";
+import { sendSms } from "../channels/sms";
 import { burnBus, type BurnEvent } from "./bus";
 import { mergeProgram, stripFences, systemPrompt, type Screen } from "./prompt";
 import { streamText } from "./stream";
@@ -36,9 +40,28 @@ interface LiveHandle {
 const MAX_TRANSCRIPT = 24;
 const TOOLS_THAT_SHOW = new Set(["check_availability", "hold_booking", "confirm_booking", "find_my_booking", "change_booking", "cancel_booking", "resend_payment_request"]);
 
+export type CallKind = "emulator" | "phone";
+
+export interface CallOpts {
+  kind?: CallKind;
+  /** The voice session id when the call already has one (a real phone call). */
+  sessionId?: string;
+  /** Emulator only: the wallet on its SIM ("M-PESA", "MoMo"…) and the network's name. */
+  wallet?: string;
+  network?: string;
+}
+
+/** Send the guest screen link by SMS on real calls ("off" to disable). */
+const GUEST_LINKS = (process.env.BURN_GUEST_LINKS ?? "on") !== "off";
+
 export class BurnCall {
   readonly id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  readonly sessionId = `web-${this.id}`;
+  readonly kind: CallKind;
+  readonly sessionId: string;
+  readonly network: string;
+  /** Opaque token for the caller's own guest screen page (/s/:token). */
+  readonly guestToken = crypto.randomUUID().replace(/-/g, "");
+  guestLinkSent = false;
   status: "connecting" | "live" | "ended" = "connecting";
   readonly createdAt = Date.now();
   liveAt = 0;
@@ -47,7 +70,9 @@ export class BurnCall {
   tools: { name: string; args: unknown; result: unknown; at: number }[] = [];
   actions: { from: Screen; text: string; at: number }[] = [];
   messages: { body: string; kind: string; at: number }[] = [];
-  deposit: { checkoutId: string; amount: number; app: string; ref: string; state: "asked" | "paid" | "failed" } | null = null;
+  deposit: { checkoutId: string; bookingId: number; amount: number; app: string; ref: string; state: "asked" | "paid" | "failed" } | null = null;
+  /** Bookings this call asked a deposit for or paid, besides those the call record links. */
+  private touched = new Set<number>();
   brain = "";
   live: LiveHandle | null = null;
   guestOffered = false;
@@ -55,9 +80,28 @@ export class BurnCall {
   private screens: Record<Screen, ScreenState> = { desk: blank(), guest: blank() };
   private off: () => void;
 
-  constructor(readonly property: Property, readonly phone: string) {
-    burnBus.register(phone, this.id);
+  constructor(readonly property: Property, readonly phone: string, opts: CallOpts = {}) {
+    this.kind = opts.kind ?? "emulator";
+    this.sessionId = opts.sessionId ?? `web-${this.id}`;
+    this.network = opts.network ?? "";
+    // Only the emulator takes over the number: on a real call, texts and prompts go to the real phone.
+    if (this.kind === "emulator") burnBus.register(phone, this.id, opts.wallet);
     this.off = burnBus.on((e) => this.onBus(e));
+  }
+
+  /** For the live-calls list. */
+  summary() {
+    return {
+      id: this.id,
+      kind: this.kind,
+      phone: this.phone,
+      lodge: this.property.name,
+      status: this.status,
+      startedAt: this.createdAt,
+      liveAt: this.liveAt,
+      endedAt: this.endedAt,
+      lastLine: this.transcript[this.transcript.length - 1]?.text ?? "",
+    };
   }
 
   // ── Subscribers (SSE) ──
@@ -67,9 +111,13 @@ export class BurnCall {
     s.send({
       type: "snapshot",
       status: this.status,
+      kind: this.kind,
       lodge: this.property.name,
       phone: this.phone,
+      liveAt: this.liveAt,
+      brain: this.brain,
       transcript: this.transcript,
+      tools: this.tools.map((t) => t.name),
       desk: this.screens.desk.program,
       guest: this.screens.guest.program,
       guestOffered: this.guestOffered,
@@ -131,16 +179,17 @@ export class BurnCall {
 
   private onBus(e: BurnEvent) {
     if (this.status === "ended" && e.type !== "payment") return;
-    if (e.type === "sms" && e.to === this.phone) {
+    if (e.type === "sms" && e.to === this.phone && (this.kind === "phone") === !!e.network) {
       this.messages.push({ body: e.body, kind: e.kind, at: Date.now() });
       this.broadcast({ type: "sms", body: e.body, kind: e.kind });
       this.schedule("desk", 400);
-    } else if (e.type === "deposit-prompt" && e.to === this.phone) {
-      this.deposit = { checkoutId: e.checkoutId, amount: e.amount, app: e.app, ref: e.ref, state: "asked" };
+    } else if (e.type === "deposit-prompt" && e.to === this.phone && (this.kind === "phone" || e.checkoutId.startsWith("emu-"))) {
+      this.deposit = { checkoutId: e.checkoutId, bookingId: e.bookingId, amount: e.amount, app: e.app, ref: e.ref, state: "asked" };
+      this.touched.add(e.bookingId);
       this.broadcast({ type: "deposit-prompt", checkoutId: e.checkoutId, amount: e.amount, currency: e.currency, lodge: e.lodge, app: e.app, ref: e.ref });
       this.schedule("desk", 100);
       this.schedule("guest", 150);
-    } else if (e.type === "payment" && this.bookings().some((b) => b.id === e.bookingId)) {
+    } else if (e.type === "payment" && (this.touched.has(e.bookingId) || this.bookings().some((b) => b.id === e.bookingId))) {
       const paid = e.status === "paid" || e.status === "demo_paid";
       if (this.deposit) this.deposit.state = paid ? "paid" : "failed";
       this.broadcast({ type: "payment", status: paid ? "paid" : "failed" });
@@ -181,7 +230,7 @@ export class BurnCall {
     if (this.guestOffered) this.schedule("guest", 300);
     // Payments can still land after hang-up; stop routing texts to the emulator a little later.
     setTimeout(() => {
-      burnBus.release(this.phone, this.id);
+      if (this.kind === "emulator") burnBus.release(this.phone, this.id);
       this.off();
     }, 5 * 60_000);
   }
@@ -243,11 +292,27 @@ export class BurnCall {
   /** The first guest screen: a notification on the phone, and the receptionist is told it can point to it. */
   private offerGuestScreen() {
     this.guestOffered = true;
+    if (this.kind === "phone") {
+      // A real caller: the screen goes to their own phone as a link. Without the link there's nothing to point to.
+      if (!GUEST_LINKS || this.guestLinkSent) return;
+      this.guestLinkSent = true;
+      const url = `${config.publicBaseUrl}/s/${this.guestToken}`;
+      void sendSms(this.phone, `${this.property.name}: your stay details, live while we talk. Tap to view and confirm: ${url}`, this.property.id, "burn-guest-screen").catch((err) =>
+        log.warn(`burn: guest link SMS failed: ${(err as Error).message}`),
+      );
+    }
     this.broadcast({ type: "guest-link", lodge: this.property.name });
     if (this.status === "live")
       this.live?.pushNote(
-        "A screen with these details was just sent to the guest's phone. Mention once, briefly, that they can look at it and tap to choose or confirm.",
+        this.kind === "phone"
+          ? "We just texted the guest a link to a screen with these details. Mention once, briefly, that they can open it and tap to choose or confirm while you talk."
+          : "A screen with these details was just sent to the guest's phone. Mention once, briefly, that they can look at it and tap to choose or confirm.",
       );
+  }
+
+  /** A booking paid from this phone (Pay Bill quoting its reference) belongs to the call too. */
+  touch(bookingId: number) {
+    this.touched.add(bookingId);
   }
 
   private bookings(): Booking[] {
@@ -321,17 +386,31 @@ function clip(v: unknown): unknown {
 
 const live = new Map<string, BurnCall>();
 
-export function createBurnCall(property: Property, phone: string): BurnCall {
-  // One emulator number, one call: a new call from the same number replaces the old one.
-  for (const c of live.values()) if (c.phone === phone && c.status !== "ended") c.end();
-  const call = new BurnCall(property, phone);
+export function createBurnCall(property: Property, phone: string, opts: CallOpts = {}): BurnCall {
+  // One number, one call: a new call from the same number replaces the old one.
+  for (const c of live.values()) if (c.phone === phone && c.kind === (opts.kind ?? "emulator") && c.status !== "ended") c.end();
+  const call = new BurnCall(property, phone, opts);
   live.set(call.id, call);
   // Keep the last few calls so a page reload can still show them.
-  if (live.size > 20) {
-    const oldest = [...live.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
+  if (live.size > 50) {
+    const oldest = [...live.values()].filter((c) => c.status === "ended").sort((a, b) => a.createdAt - b.createdAt)[0];
     if (oldest) live.delete(oldest.id);
   }
   return call;
 }
 
 export const burnCall = (id: string) => live.get(id) ?? null;
+
+/** The guest screen page's call. Links work for a day after the call. */
+export function callByGuestToken(token: string): BurnCall | null {
+  for (const c of live.values()) if (c.guestToken === token && (!c.endedAt || Date.now() - c.endedAt < 24 * 3600_000)) return c;
+  return null;
+}
+
+/** Calls for the desk's list: live ones first, then the most recent. */
+export function recentCalls(propertyId?: number) {
+  return [...live.values()]
+    .filter((c) => propertyId === undefined || c.property.id === propertyId)
+    .sort((a, b) => Number(b.status !== "ended") - Number(a.status !== "ended") || b.createdAt - a.createdAt)
+    .map((c) => c.summary());
+}

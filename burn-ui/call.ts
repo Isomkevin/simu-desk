@@ -1,6 +1,28 @@
 // The emulator call: dialling, audio over the WebSocket, and the server's events (SSE) folded into one state.
 import { useSyncExternalStore } from "react";
 import { startMic, Speaker, tone, type Mic } from "./audio";
+import { defaultNetworkFor, defaultPin, networkById, type Network } from "./sim/networks";
+
+/** The emulator's SIM: its network, the phone's look, and the wallet's PIN and balance. */
+export interface Sim {
+  net: Network;
+  os: "ios" | "android";
+  pin: string;
+  /** Wallet balance in the lodge's currency; set on first use. */
+  balance: number | null;
+}
+
+function loadSim(): Sim {
+  let saved: any = {};
+  try {
+    saved = JSON.parse(localStorage.getItem("burn.sim") || "{}");
+  } catch {}
+  const boot = (window as any).__BURN__;
+  const net = saved.net ? networkById(saved.net) : null;
+  // First visit: the network that suits the lodge's country.
+  const pick = net ?? defaultNetworkFor(boot?.lodge?.country);
+  return { net: pick, os: saved.os === "android" ? "android" : "ios", pin: saved.pin && String(saved.pin).length === pick.pin ? String(saved.pin) : defaultPin(pick), balance: null };
+}
 
 export interface ScreenStream {
   v: number;
@@ -24,12 +46,14 @@ export interface Sms {
 
 export interface DepositPrompt {
   checkoutId: string;
+  /** When it reached the phone (for the prompt's timeout). */
+  at: number;
   amount: number;
   currency: string;
   lodge: string;
   app: string;
   ref: string;
-  state: "asked" | "paying" | "paid" | "failed" | "declined";
+  state: "asked" | "paying" | "paid" | "failed" | "declined" | "expired";
 }
 
 export interface Activity {
@@ -59,6 +83,9 @@ export interface CallState {
   notice: string;
   muted: boolean;
   micLevel: number;
+  sim: Sim;
+  /** Another call the desk is watching (a real phone line): read-only, no phone. */
+  watching: string;
 }
 
 const emptyScreen = (): ScreenStream => ({ v: 0, base: "", raw: "", program: "", streaming: false });
@@ -86,6 +113,8 @@ class CallStore {
     notice: "",
     muted: false,
     micLevel: 0,
+    sim: loadSim(),
+    watching: "",
   };
   private listeners = new Set<() => void>();
   private ws: WebSocket | null = null;
@@ -117,6 +146,39 @@ class CallStore {
     return this.speaker?.level() ?? 0;
   }
 
+  setSim(patch: Partial<Sim>) {
+    const sim = { ...this.state.sim, ...patch };
+    if (patch.net && patch.net.id !== this.state.sim.net.id) {
+      if (!patch.pin) sim.pin = defaultPin(patch.net);
+      sim.balance = null;
+    }
+    this.set({ sim });
+    try {
+      localStorage.setItem("burn.sim", JSON.stringify({ net: sim.net.id, os: sim.os, pin: sim.pin }));
+    } catch {}
+  }
+
+  /** Wallet balance, starting a few deposits' worth above the first amount it meets. */
+  balanceFor(amount: number) {
+    if (this.state.sim.balance === null) this.setSim({ balance: Math.round(amount * 4.6) + 0.5 });
+    return this.state.sim.balance!;
+  }
+
+  /** Add a text to the phone, as if it had just arrived. */
+  receive(from: string, body: string, delay = 0) {
+    const add = () => this.set((s) => ({ sms: [...s.sms, { id: seq++, from, body, at: Date.now() }], smsUnread: s.smsUnread + 1 }));
+    if (delay) setTimeout(add, delay);
+    else add();
+  }
+
+  /** Watch another call on the desk (a real phone line). Hangs up nothing; the phone stays as it is. */
+  watch(callId: string) {
+    if (this.state.phase === "dialing" || this.state.phase === "live") return;
+    this.reset();
+    this.set({ watching: callId, callId, phase: "live", caller: "" });
+    this.listen(callId);
+  }
+
   async dial(caller: string, lodge: string, lodgeName = "") {
     if (this.state.phase === "dialing" || this.state.phase === "live") return;
     this.lodge = lodge;
@@ -130,7 +192,7 @@ class CallStore {
       const r = await fetch("/dashboard/burn/call", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ caller, lodge }),
+        body: JSON.stringify({ caller, lodge, wallet: this.state.sim.net.wallet, network: this.state.sim.net.id }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -207,19 +269,40 @@ class CallStore {
     });
   }
 
-  async pay(approve: boolean) {
+  /** The guest answered the push prompt: PIN sent (right or wrong), cancelled, or it timed out. */
+  async pay(outcome: "approved" | "wrong_pin" | "cancelled" | "expired") {
     const d = this.state.deposit;
     if (!d || !this.state.callId) return;
-    this.set({ deposit: { ...d, state: approve ? "paying" : "declined" } });
-    // The network takes a moment before the PIN is checked, as it does on a real phone
-    if (approve) await new Promise((r) => setTimeout(r, 1800));
+    this.set({ deposit: { ...d, state: outcome === "approved" || outcome === "wrong_pin" ? "paying" : outcome === "expired" ? "expired" : "declined" } });
     const r = await fetch("/dashboard/burn/pay", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ call: this.state.callId, checkoutId: d.checkoutId, approve }),
+      body: JSON.stringify({ call: this.state.callId, checkoutId: d.checkoutId, outcome: outcome === "expired" ? "timeout" : outcome }),
     });
     const j = await r.json().catch(() => ({}));
-    if (approve && j.receipt) this.receipt = String(j.receipt);
+    if (j.receipt) this.receipt = String(j.receipt);
+    if (outcome === "wrong_pin") this.receive(this.state.sim.net.sender, this.state.sim.net.wrongPin(), 900);
+  }
+
+  /** Pay Bill from the wallet's own menu, quoting the booking reference. The server settles the booking. */
+  async paybill(account: string, amount: number): Promise<{ ok: boolean; message?: string }> {
+    if (!this.state.callId) return { ok: false, message: "No network service. Call the lodge first." };
+    const net = this.state.sim.net;
+    const r = await fetch("/dashboard/burn/paybill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call: this.state.callId, account, amount, wallet: net.wallet }),
+    });
+    const j = await r.json().catch(() => ({ ok: false, message: "Connection problem" }));
+    if (!j.ok) return { ok: false, message: j.message };
+    const balance = this.balanceFor(amount) - amount;
+    this.setSim({ balance });
+    this.receive(net.sender, net.receipt({ amount, currency: this.currency(), merchant: j.lodge, ref: j.ref, code: j.receipt, balance, at: new Date() }), 1500);
+    return { ok: true };
+  }
+
+  private currency() {
+    return this.state.deposit?.currency || (window as any).__BURN__?.lodge?.currency || "KES";
   }
 
   private listen(callId: string) {
@@ -233,6 +316,7 @@ class CallStore {
     switch (m.type) {
       case "snapshot":
         this.set({
+          ...(this.state.watching ? { phase: m.status === "ended" ? "ended" : "live", caller: m.phone, liveAt: m.liveAt || Date.now(), brain: m.brain || "" } : {}),
           transcript: m.transcript.map((t: any) => ({ role: t.role, text: t.text })),
           desk: { ...emptyScreen(), program: m.desk },
           guest: { ...emptyScreen(), program: m.guest },
@@ -241,6 +325,7 @@ class CallStore {
         break;
       case "status":
         if (m.brain) this.set({ brain: m.brain });
+        if (m.status === "ended" && this.state.watching) this.set({ phase: "ended", endedAt: Date.now() });
         if (m.status === "live" && this.state.phase === "dialing") {
           this.stopRingback();
           this.set({ phase: "live", liveAt: Date.now() });
@@ -256,18 +341,21 @@ class CallStore {
         this.log(m.from === "guest" ? `Guest tapped “${m.text}”` : `Desk: ${m.text}`, m.from === "guest" ? "guest" : "desk");
         break;
       case "sms":
-        this.set((s) => ({ sms: [...s.sms, { id: seq++, from: this.lodgeName || "Lodge", body: m.body, at: Date.now() }], smsUnread: s.smsUnread + 1 }));
-        this.log("Text sent to the guest's phone", "sms");
+        if (!this.state.watching) this.receive(this.lodgeName || "Lodge", m.body);
+        this.log(this.state.watching ? `Text sent: ${String(m.body).slice(0, 70)}…` : "Text sent to the guest's phone", "sms");
         break;
       case "deposit-prompt":
-        this.set({ deposit: { checkoutId: m.checkoutId, amount: m.amount, currency: m.currency, lodge: m.lodge, app: m.app, ref: m.ref, state: "asked" } });
+        this.set({ deposit: { checkoutId: m.checkoutId, at: Date.now(), amount: m.amount, currency: m.currency, lodge: m.lodge, app: m.app, ref: m.ref, state: "asked" } });
         this.log(`${m.app} prompt sent: ${m.currency} ${Number(m.amount).toLocaleString()}`, "pay");
         break;
-      case "payment":
-        this.set((s) => ({ deposit: s.deposit ? { ...s.deposit, state: m.status === "paid" ? "paid" : s.deposit.state === "declined" ? "declined" : "failed" } : null }));
-        if (m.status === "paid" && this.state.deposit) this.mpesaConfirmation(this.state.deposit);
+      case "payment": {
+        const was = this.state.deposit?.state;
+        this.set((s) => ({ deposit: s.deposit ? { ...s.deposit, state: m.status === "paid" ? "paid" : s.deposit.state === "declined" || s.deposit.state === "expired" ? s.deposit.state : "failed" } : null }));
+        // The network's own receipt, for a push the phone approved (a Pay Bill receipt is sent by paybill()).
+        if (m.status === "paid" && was === "paying" && this.state.deposit && !this.state.watching) this.networkReceipt(this.state.deposit);
         this.log(m.status === "paid" ? "Deposit paid" : "Deposit not paid", "pay");
         break;
+      }
       case "guest-link":
         this.set({ guestOffered: true });
         this.log("Screen sent to the guest's phone", "system");
@@ -293,15 +381,13 @@ class CallStore {
     }
   }
 
-  /** The SMS M-PESA itself sends after a payment, in its usual shape */
-  private mpesaConfirmation(d: DepositPrompt) {
-    const now = new Date();
-    const date = `${now.getDate()}/${now.getMonth() + 1}/${String(now.getFullYear()).slice(2)}`;
-    const time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    const code = (this.receipt || "SL" + Math.random().toString(36).slice(2, 10)).toUpperCase().slice(0, 10);
-    const amount = d.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const body = `${code} Confirmed. Ksh${amount} sent to ${d.lodge.toUpperCase()} for account ${d.ref} on ${date} at ${time}. New M-PESA balance is Ksh14,220.50. Transaction cost, Ksh0.00.`;
-    setTimeout(() => this.set((s) => ({ sms: [...s.sms, { id: seq++, from: "MPESA", body, at: Date.now() }], smsUnread: s.smsUnread + 1 })), 1200);
+  /** The SMS the network itself sends after a payment, in its own shape, with the wallet's new balance. */
+  private networkReceipt(d: DepositPrompt) {
+    const net = this.state.sim.net;
+    const balance = this.balanceFor(d.amount) - d.amount;
+    this.setSim({ balance });
+    const code = (this.receipt || Math.random().toString(36).slice(2, 12)).toUpperCase().slice(0, 10);
+    this.receive(net.sender, net.receipt({ amount: d.amount, currency: d.currency, merchant: d.lodge, ref: d.ref, code, balance, at: new Date() }), 1200);
   }
 
   private startRingback() {
@@ -336,10 +422,18 @@ class CallStore {
     }, 400);
   }
 
+  /** Back to the emulator after watching another call. */
+  stopWatching() {
+    if (!this.state.watching) return;
+    this.reset();
+    this.set({ phase: "idle", watching: "" });
+  }
+
   private reset() {
     this.es?.close();
     this.es = null;
     this.set({
+      watching: "",
       callId: "",
       transcript: [],
       desk: emptyScreen(),

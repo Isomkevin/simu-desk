@@ -6,10 +6,12 @@ import { rmSync } from "node:fs";
 const root = join(import.meta.dir, "..");
 const out = join(root, "src", "web", "assets", "burn");
 rmSync(out, { recursive: true, force: true });
+// app.* = the desk + phone emulator (dashboard); guest.* = a real caller's guest screen (public /s/:token).
+for (const [entry, name] of [["main.tsx", "app"], ["guest.tsx", "guest"]] as const) {
 const res = await Bun.build({
-  entrypoints: [join(root, "burn-ui", "main.tsx")],
+  entrypoints: [join(root, "burn-ui", entry)],
   outdir: out,
-  naming: { entry: "app.[ext]", asset: "[name].[ext]" },
+  naming: { entry: `${name}.[ext]`, asset: "[name].[ext]" },
   target: "browser",
   minify: true,
   sourcemap: "none",
@@ -21,3 +23,4 @@ if (!res.success) {
   process.exit(1);
 }
 for (const o of res.outputs) console.log(`${o.path.replace(root, ".")}  ${(o.size / 1024).toFixed(0)} KB`);
+}
