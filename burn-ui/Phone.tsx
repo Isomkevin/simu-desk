@@ -67,7 +67,8 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
   }, [toast]);
 
   const inCall = s.phase === "dialing" || s.phase === "live";
-  const dial = () => void call.dial(caller, slug, lodge);
+  // A recording (scripts/record-call.ts) sets __scriptedCall: the caller is a scripted voice, not the microphone
+  const dial = () => void call.dial(caller, slug, lodge, { scripted: !!(window as any).__scriptedCall });
 
   /** The wallet's own menu, wired to the real booking (Pay Bill settles the deposit on the server). */
   const wallet = (): Node =>

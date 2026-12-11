@@ -1,6 +1,6 @@
 // The emulator call: dialling, audio over the WebSocket, and the server's events (SSE) folded into one state.
 import { useSyncExternalStore } from "react";
-import { startMic, Speaker, tone, type Mic } from "./audio";
+import { startMic, startScriptedMic, Speaker, tone, type Mic, type ScriptedMic } from "./audio";
 import { defaultNetworkFor, defaultPin, networkById, type Network } from "./sim/networks";
 
 /** The emulator's SIM: its network, the phone's look, and the wallet's PIN and balance. */
@@ -179,7 +179,35 @@ class CallStore {
     this.listen(callId);
   }
 
-  async dial(caller: string, lodge: string, lodgeName = "") {
+  // ── Recording hooks (scripts/record-call.ts) ──
+  private scripted: ScriptedMic | null = null;
+  private tapeSpeaker: Speaker | null = null;
+
+  /** The scripted caller says one line (PCM16 16 kHz, base64). Resolves when it has been sent. */
+  async say(b64: string) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+    this.speaker?.playCaller(pcm);
+    await this.scripted?.say(pcm);
+  }
+  /** Is the receptionist's voice playing right now? */
+  agentSpeaking() {
+    return (this.speaker?.level() ?? 0) > 0.015;
+  }
+  /** The call's soundtrack so far, as base64 webm, and when it started (ms since epoch). */
+  async tape(): Promise<{ b64: string; startedAt: number }> {
+    const sp = this.tapeSpeaker;
+    if (!sp) return { b64: "", startedAt: 0 };
+    const blob = await sp.stopTape();
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = "";
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return { b64: btoa(s), startedAt: sp.tapeStartedAt };
+  }
+
+  async dial(caller: string, lodge: string, lodgeName = "", opts: { scripted?: boolean } = {}) {
     if (this.state.phase === "dialing" || this.state.phase === "live") return;
     this.lodge = lodge;
     this.lodgeName = lodgeName;
@@ -187,6 +215,10 @@ class CallStore {
     this.set({ phase: "dialing", caller, startedAt: Date.now(), notice: "" });
     this.speaker = new Speaker();
     await this.speaker.resume();
+    if (opts.scripted) {
+      this.tapeSpeaker = this.speaker;
+      this.speaker.startTape();
+    }
     this.startRingback();
     try {
       const r = await fetch("/dashboard/burn/call", {
@@ -198,14 +230,16 @@ class CallStore {
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       this.set({ callId: j.callId, caller: j.phone });
       this.listen(j.callId);
-      this.mic = await startMic(
-        (pcm) => {
-          if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(pcm);
-        },
-        (peak) => {
-          if (Math.abs(peak - this.state.micLevel) > 0.02) this.set({ micLevel: peak });
-        },
-      );
+      const onFrame = (pcm: ArrayBuffer) => {
+        if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(pcm);
+      };
+      const onLevel = (peak: number) => {
+        if (Math.abs(peak - this.state.micLevel) > 0.02) this.set({ micLevel: peak });
+      };
+      if (opts.scripted) {
+        this.scripted = startScriptedMic(onFrame, onLevel);
+        this.mic = this.scripted;
+      } else this.mic = await startMic(onFrame, onLevel);
       const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/web-call?token=" + j.token);
       ws.binaryType = "arraybuffer";
       ws.onmessage = (e) => {
@@ -417,6 +451,7 @@ class CallStore {
     } catch {}
     this.ws = null;
     setTimeout(() => {
+      if (this.speaker === this.tapeSpeaker) return; // a recording still needs its soundtrack
       this.speaker?.close();
       this.speaker = null;
     }, 400);

@@ -64,14 +64,97 @@ export async function startMic(onFrame: (pcm: ArrayBuffer) => void, onLevel: (pe
   };
 }
 
+/**
+ * A scripted caller instead of the microphone, for recordings (scripts/record-call.ts): it sends the line it is given
+ * as PCM16 16 kHz frames in real time, and silence in between, exactly like the microphone would.
+ */
+export interface ScriptedMic extends Mic {
+  say(pcm: Int16Array): Promise<void>;
+}
+
+export function startScriptedMic(onFrame: (pcm: ArrayBuffer) => void, onLevel: (peak: number) => void): ScriptedMic {
+  const FRAME = 640; // 40 ms
+  let queue: Int16Array | null = null;
+  let pos = 0;
+  let done: (() => void) | null = null;
+  let muted = false;
+  let stopped = false;
+  const timer = setInterval(() => {
+    const out = new Int16Array(FRAME);
+    let peak = 0;
+    if (queue) {
+      out.set(queue.subarray(pos, pos + FRAME));
+      pos += FRAME;
+      for (const v of out) peak = Math.max(peak, Math.abs(v) / 0x8000);
+      if (pos >= queue.length) {
+        queue = null;
+        done?.();
+        done = null;
+      }
+    }
+    onLevel(muted ? 0 : peak);
+    if (!muted) onFrame(out.buffer);
+  }, 40);
+  return {
+    say(pcm) {
+      if (stopped) return Promise.resolve();
+      queue = pcm;
+      pos = 0;
+      return new Promise((r) => (done = r));
+    },
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+      done?.();
+      done = null;
+    },
+    setMuted(m) {
+      muted = m;
+    },
+  };
+}
+
 export class Speaker {
   private ctx = new AudioContext({ sampleRate: 24000 });
   private at = 0;
   private sources = new Set<AudioBufferSourceNode>();
   private analyser = this.ctx.createAnalyser();
+  /** Both sides of the call, for a recording's soundtrack */
+  private tape = this.ctx.createMediaStreamDestination();
+  private recorder: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
+  tapeStartedAt = 0;
   constructor() {
     this.analyser.fftSize = 256;
     this.analyser.connect(this.ctx.destination);
+    this.analyser.connect(this.tape);
+  }
+  /** The scripted caller's line, onto the soundtrack (and the speakers) */
+  playCaller(pcm16k: Int16Array) {
+    if (!pcm16k.length) return;
+    const audio = this.ctx.createBuffer(1, pcm16k.length, 16000);
+    const ch = audio.getChannelData(0);
+    for (let i = 0; i < pcm16k.length; i++) ch[i] = pcm16k[i] / 0x8000;
+    const src = this.ctx.createBufferSource();
+    src.buffer = audio;
+    src.connect(this.tape);
+    src.connect(this.ctx.destination);
+    src.start();
+  }
+  startTape() {
+    this.chunks = [];
+    this.recorder = new MediaRecorder(this.tape.stream, { mimeType: "audio/webm;codecs=opus" });
+    this.recorder.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
+    this.recorder.start(1000);
+    this.tapeStartedAt = Date.now();
+  }
+  stopTape(): Promise<Blob> {
+    const r = this.recorder;
+    if (!r) return Promise.resolve(new Blob());
+    return new Promise((res) => {
+      r.onstop = () => res(new Blob(this.chunks, { type: "audio/webm" }));
+      r.stop();
+    });
   }
   async resume() {
     if (this.ctx.state !== "running") await this.ctx.resume();

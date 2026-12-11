@@ -17,3 +17,5 @@ graphify-out/.graphify_*
 
 # Built by `bun run burn:build` (Live call page)
 src/web/assets/burn/
+record/out/
+record/voice/
