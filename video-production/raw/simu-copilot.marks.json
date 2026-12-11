@@ -1,0 +1,81 @@
+{
+ "offset": 3.509,
+ "marks": [
+  {
+   "t": 2.212,
+   "what": "copilot-on"
+  },
+  {
+   "t": 3.453,
+   "what": "dial"
+  },
+  {
+   "t": 3.583,
+   "what": "ringing"
+  },
+  {
+   "t": 6.186,
+   "what": "answer"
+  },
+  {
+   "t": 7.233,
+   "what": "staff:Hello, this is Grace from Kijani Lakeview Cottages. You left us a message about a stay?"
+  },
+  {
+   "t": 13.844,
+   "what": "guest:Yes, hi Grace! I'm looking for a cottage this Friday, two nights, for me and my wife."
+  },
+  {
+   "t": 19.879,
+   "what": "staff:Lovely. Give me one second, I'm checking for you now."
+  },
+  {
+   "t": 24.526,
+   "what": "tap:rooms:Check rooms for these dates"
+  },
+  {
+   "t": 28.303,
+   "what": "copilot:rooms"
+  },
+  {
+   "t": 30.503,
+   "what": "staff:Good news. The Lake View Cottage is free, seven thousand five hundred shillings a night, right on the water."
+  },
+  {
+   "t": 37.809,
+   "what": "guest:That sounds perfect. Please hold it. The name is Brian Mwangi."
+  },
+  {
+   "t": 43.732,
+   "what": "tap:hold:Hold the Lake View Cottage"
+  },
+  {
+   "t": 45.377,
+   "what": "copilot:hold"
+  },
+  {
+   "t": 47.577,
+   "what": "staff:Done, it's held for you, Brian. I'm sending the deposit request to your phone now."
+  },
+  {
+   "t": 54.259,
+   "what": "tap:deposit:Send deposit request (KES 4,500)"
+  },
+  {
+   "t": 55.537,
+   "what": "copilot:deposit"
+  },
+  {
+   "t": 57.737,
+   "what": "guest:Great, thank you Grace. See you on Friday!"
+  },
+  {
+   "t": 63.528,
+   "what": "hangup"
+  },
+  {
+   "t": 66.807,
+   "what": "end"
+  }
+ ]
+}

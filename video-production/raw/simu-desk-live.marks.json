@@ -1,0 +1,41 @@
+{
+ "offset": 1.523,
+ "marks": [
+  {
+   "t": 0.606,
+   "what": "card:Simu Desk <span style='color:#9be7c4'>Live</span>"
+  },
+  {
+   "t": 0.606,
+   "what": "cap:Calling the lodge from the guest's phone…"
+  },
+  {
+   "t": 16.646,
+   "what": "cap:A guest calls the lodge. The AI receptionist answers, and the <b>desk screen builds itself</b>."
+  },
+  {
+   "t": 46.311,
+   "what": "cap:Rooms, prices and the booking appear as they're said"
+  },
+  {
+   "t": 80.885,
+   "what": "cap:The guest's phone gets its own screen, still on the call"
+  },
+  {
+   "t": 118.411,
+   "what": "cap:The deposit is paid with <b>M-PESA</b> on the phone, and the booking confirms"
+  },
+  {
+   "t": 139.111,
+   "what": "cap:Every screen is written live in <b>OpenUI Lang</b> as the call goes on"
+  },
+  {
+   "t": 157.397,
+   "what": "cap:"
+  },
+  {
+   "t": 189.9,
+   "what": "card:Simu Desk <span style='color:#9be7c4'>Live</span>"
+  }
+ ]
+}

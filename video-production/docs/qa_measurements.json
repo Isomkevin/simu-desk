@@ -1,0 +1,67 @@
+[
+ {
+  "file": "simu-desk-live_submission_v1.mp4",
+  "duration": 69.9,
+  "size_mb": 18.3,
+  "video": "h264 1920x1080 yuv420p 30/1",
+  "audio": "aac 48000 Hz 2 ch",
+  "video_s": 69.7,
+  "audio_s": 69.9,
+  "black": [],
+  "silence_starts": [],
+  "lufs": -14.16,
+  "true_peak": -1.32
+ },
+ {
+  "file": "simu-desk-live_extended_2m05.mp4",
+  "duration": 125.4,
+  "size_mb": 27.7,
+  "video": "h264 1920x1080 yuv420p 30/1",
+  "audio": "aac 48000 Hz 2 ch",
+  "video_s": 125.266667,
+  "audio_s": 125.4,
+  "black": [],
+  "silence_starts": [],
+  "lufs": -14.12,
+  "true_peak": -1.31
+ },
+ {
+  "file": "burn-the-inbox_submission_v1.mp4",
+  "duration": 54.8,
+  "size_mb": 20.0,
+  "video": "h264 1920x1080 yuv420p 30/1",
+  "audio": "aac 48000 Hz 2 ch",
+  "video_s": 54.7,
+  "audio_s": 54.8,
+  "black": [],
+  "silence_starts": [],
+  "lufs": -14.04,
+  "true_peak": -1.31
+ },
+ {
+  "file": "overline-paddock_submission_v1.mp4",
+  "duration": 60.4,
+  "size_mb": 28.0,
+  "video": "h264 1920x1080 yuv420p 30/1",
+  "audio": "aac 48000 Hz 2 ch",
+  "video_s": 60.366667,
+  "audio_s": 60.4,
+  "black": [],
+  "silence_starts": [],
+  "lufs": -14.07,
+  "true_peak": -1.24
+ },
+ {
+  "file": "overline-paddock_trailer_1m14.mp4",
+  "duration": 73.8,
+  "size_mb": 39.3,
+  "video": "h264 1920x1080 yuv420p 30/1",
+  "audio": "aac 48000 Hz 2 ch",
+  "video_s": 73.633333,
+  "audio_s": 73.8,
+  "black": [],
+  "silence_starts": [],
+  "lufs": -14.04,
+  "true_peak": -1.4
+ }
+]
