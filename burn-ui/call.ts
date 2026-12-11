@@ -86,6 +86,16 @@ export interface CallState {
   sim: Sim;
   /** Another call the desk is watching (a real phone line): read-only, no phone. */
   watching: string;
+  /** Co-Pilot mode: staff call the guest from the desk phone; the AI listens and drives the screens. */
+  copilot: boolean;
+  /** A Co-Pilot call ringing on the on-screen guest phone */
+  incoming: { from: string; number: string } | null;
+  /** What the co-pilot said to staff (what it did, a line to say) */
+  copilotSaid: { id: number; text: string }[];
+  /** This call is a Co-Pilot call (staff talking) */
+  copilotCall: boolean;
+  /** On a live Co-Pilot call on one computer: who the microphone speaks for */
+  talkingAs: "staff" | "guest";
 }
 
 const emptyScreen = (): ScreenStream => ({ v: 0, base: "", raw: "", program: "", streaming: false });
@@ -115,6 +125,17 @@ class CallStore {
     micLevel: 0,
     sim: loadSim(),
     watching: "",
+    copilot: (() => {
+      try {
+        return localStorage.getItem("burn.copilot") === "on";
+      } catch {
+        return false;
+      }
+    })(),
+    incoming: null,
+    copilotSaid: [],
+    copilotCall: false,
+    talkingAs: "staff",
   };
   private listeners = new Set<() => void>();
   private ws: WebSocket | null = null;
@@ -169,6 +190,126 @@ class CallStore {
     const add = () => this.set((s) => ({ sms: [...s.sms, { id: seq++, from, body, at: Date.now() }], smsUnread: s.smsUnread + 1 }));
     if (delay) setTimeout(add, delay);
     else add();
+  }
+
+  // ── Co-Pilot mode ──
+  // Both ends can be on this page: the desk phone (staff) and the on-screen guest phone. Scripted (recordings):
+  // each side has its own scripted voice, and each side's speaker plays the other, so every voice is heard once.
+  // Live on one computer: one microphone, sent as whoever is talking (staff unless the guest's talk key is held),
+  // and nothing is played back (the people are in the same room).
+  private lines: Partial<Record<"staff" | "guest", { ws: WebSocket; mic?: ScriptedMic }>> = {};
+  private guestToken = "";
+  private copilotScripted = false;
+  private sharedMic: Mic | null = null;
+  private talkingAs: "staff" | "guest" = "staff";
+
+  setCopilot(on: boolean) {
+    if (this.state.phase === "dialing" || this.state.phase === "live") return;
+    this.set({ copilot: on });
+    try {
+      localStorage.setItem("burn.copilot", on ? "on" : "off");
+    } catch {}
+  }
+
+  /** Who the one microphone speaks for on a live Co-Pilot call (the guest phone's hold-to-talk). */
+  talkAs(side: "staff" | "guest") {
+    this.talkingAs = side;
+    if (this.state.talkingAs !== side) this.set({ talkingAs: side });
+  }
+
+  /** Staff call the guest from the desk phone. The on-screen phone rings; the AI listens once it's answered. */
+  async callGuest(guest: string, lodge: string, lodgeName: string, opts: { scripted?: boolean } = {}) {
+    if (this.state.phase === "dialing" || this.state.phase === "live") return;
+    this.lodge = lodge;
+    this.lodgeName = lodgeName;
+    this.reset();
+    this.copilotScripted = !!opts.scripted;
+    this.set({ phase: "dialing", caller: guest, startedAt: Date.now(), notice: "", copilotSaid: [], copilotCall: true });
+    this.speaker = new Speaker();
+    await this.speaker.resume();
+    if (opts.scripted) {
+      this.tapeSpeaker = this.speaker;
+      this.speaker.startTape();
+    }
+    this.startRingback();
+    try {
+      const r = await fetch("/dashboard/burn/copilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ guest, lodge, relayed: true, wallet: this.state.sim.net.wallet }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      this.guestToken = j.guestToken;
+      this.set({ callId: j.callId, caller: j.guest });
+      this.listen(j.callId);
+      if (!opts.scripted) {
+        this.talkingAs = "staff";
+        this.sharedMic = await startMic(
+          (pcm) => {
+            const l = this.lines[this.talkingAs];
+            if (l && l.ws.readyState === WebSocket.OPEN && !this.state.muted) l.ws.send(pcm);
+          },
+          (peak) => Math.abs(peak - this.state.micLevel) > 0.02 && this.set({ micLevel: peak }),
+        );
+      }
+      this.openLine("staff", j.staffToken);
+      // The guest's phone rings (it's on this page)
+      this.set({ incoming: { from: lodgeName, number: (window as any).__BURN__?.lodge?.number ?? "" } });
+    } catch (err) {
+      this.stopRingback();
+      this.set({ phase: "failed", notice: String((err as Error).message || err) });
+      this.cleanupMedia();
+    }
+  }
+
+  /** The guest answers the Co-Pilot call on the on-screen phone. */
+  answerCopilot() {
+    if (!this.state.incoming || !this.guestToken) return;
+    this.set({ incoming: null });
+    this.openLine("guest", this.guestToken);
+  }
+
+  declineCopilot() {
+    this.set({ incoming: null });
+    this.hangup();
+  }
+
+  private openLine(side: "staff" | "guest", token: string) {
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/copilot?token=" + token);
+    ws.binaryType = "arraybuffer";
+    let mic: ScriptedMic | undefined;
+    if (this.copilotScripted) {
+      mic = startScriptedMic(
+        (pcm) => ws.readyState === WebSocket.OPEN && ws.send(pcm),
+        (peak) => side === "staff" && Math.abs(peak - this.state.micLevel) > 0.02 && this.set({ micLevel: peak }),
+      );
+    }
+    ws.onmessage = (e) => {
+      if (typeof e.data !== "string") {
+        if (this.copilotScripted) this.speaker?.play(e.data);
+        return;
+      }
+      const m = JSON.parse(e.data);
+      if (m.type === "connected") {
+        this.stopRingback();
+        if (this.state.phase === "dialing") this.set({ phase: "live", liveAt: Date.now() });
+      }
+      if (m.type === "failed") this.set({ notice: m.text });
+      if (m.type === "ended") this.finish();
+    };
+    ws.onclose = () => side === "staff" && this.state.phase === "live" && this.finish();
+    this.lines[side] = { ws, mic };
+  }
+
+  /** The scripted staff member or guest says a line on a Co-Pilot call (recordings). Resolves when it's said. */
+  async sayAs(side: "staff" | "guest", b64: string) {
+    const mic = this.lines[side]?.mic;
+    if (!mic) return;
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    await mic.say(new Int16Array(bytes.buffer, 0, bytes.length >> 1));
   }
 
   /** Watch another call on the desk (a real phone line). Hangs up nothing; the phone stays as it is. */
@@ -397,6 +538,10 @@ class CallStore {
       case "notice":
         this.set({ notice: m.text });
         break;
+      case "copilot":
+        this.set((s) => ({ copilotSaid: [...s.copilotSaid.slice(-5), { id: seq++, text: m.text }] }));
+        this.log(`Co-pilot: ${m.text}`, "system");
+        break;
       case "screen-start": {
         const key = m.screen as "desk" | "guest";
         this.set((s) => ({ [key]: { ...s[key], v: m.v, base: m.base, raw: "", streaming: true, error: undefined } }) as Partial<CallState>);
@@ -446,6 +591,19 @@ class CallStore {
   private cleanupMedia() {
     this.mic?.stop();
     this.mic = null;
+    this.sharedMic?.stop();
+    this.sharedMic = null;
+    for (const side of ["staff", "guest"] as const) {
+      const l = this.lines[side];
+      if (!l) continue;
+      l.mic?.stop();
+      try {
+        l.ws.send(JSON.stringify({ type: "hangup" }));
+        l.ws.close();
+      } catch {}
+    }
+    this.lines = {};
+    if (this.state.incoming) this.set({ incoming: null });
     try {
       this.ws?.close();
     } catch {}
@@ -479,6 +637,9 @@ class CallStore {
       smsUnread: 0,
       deposit: null,
       activity: [],
+      copilotCall: false,
+      copilotSaid: [],
+      talkingAs: "staff",
       liveAt: 0,
       endedAt: 0,
       brain: "",
@@ -497,6 +658,7 @@ function toolLabel(name: string) {
       change_booking: "Changed the booking",
       cancel_booking: "Cancelled the booking",
       resend_payment_request: "Re-sent the deposit request",
+      copilot: "Co-pilot acted",
       transfer_to_owner: "Asked the owner to call back",
       end_call: "Wrapped up the call",
     } as Record<string, string>

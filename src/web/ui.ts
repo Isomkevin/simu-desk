@@ -371,28 +371,50 @@ ${keySwitchDialog("server", null, (id, a) => `/admin/keys/switch/${id}/${a}`)}
 </body></html>`;
 }
 
-// ── Dashboard phone (Africa's Talking browser client) ──
+// ── Dashboard phone (Africa's Talking browser client), drawn as a handset ──
+// Co-Pilot: while staff talk, the browser taps their microphone and the guest's audio and streams both to
+// /copilot (src/burn/copilot.ts); the AI listens, drives the live desk and does what staff tap there.
 function PHONE_UI(p: Property): string {
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+  const keys: [string, string][] = [["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["*", ""], ["0", "+"], ["#", ""]];
+  const initials = p.name.split(/\s+/).slice(0, 2).map((w) => w[0] ?? "").join("").toUpperCase();
   return `<button class="fab" type="button" data-open="phone" aria-label="Open the phone" id="sp-fab">${icon("calls", 18)}<span>Phone</span></button>
 ${sheet(
   "phone",
   "Phone",
   `<div class="sp">
-<p class="sp-status" id="sp-status" role="status">Calls go out from ${h(p.at_number || "your lodge number")}.</p>
-<label class="sr" for="sp-num">Number to call</label>
-<input id="sp-num" class="sp-num" type="tel" inputmode="tel" autocomplete="off" placeholder="0712 345 678" value="">
-<p class="sp-timer" id="sp-timer" aria-live="off"></p>
-<div class="sp-keys">${keys.map((k) => `<button type="button" class="sp-key" data-key="${k}">${k}</button>`).join("")}</div>
-<div class="sp-actions">
- <button type="button" class="btn sp-call" id="sp-call">${icon("calls", 18)}Call</button>
- <button type="button" class="btn sp-answer" id="sp-answer" hidden>${icon("incoming", 18)}Answer</button>
- <button type="button" class="btn btn-quiet" id="sp-mute" hidden>Mute</button>
- <button type="button" class="btn btn-danger-solid" id="sp-hangup" hidden>${icon("x", 18)}Hang up</button>
+<div class="sp-device" id="sp-device" data-state="idle">
+ <div class="sp-notch"></div>
+ <div class="sp-screen">
+  <div class="sp-bar"><span id="sp-clock"></span><span class="sp-bar-r"><i class="sp-sig"></i><i class="sp-bat"></i></span></div>
+  <label class="sp-co" title="Co-Pilot: you talk, the AI listens, drives the live desk and does what you tap there">
+   <input type="checkbox" id="sp-copilot"><span class="sp-co-knob"></span>
+   <span class="sp-co-t"><b>Co-Pilot</b><small id="sp-co-sub">AI listens to your calls and drives the desk</small></span>
+  </label>
+  <div class="sp-who">
+   <div class="sp-avatar" id="sp-avatar">${h(initials)}</div>
+   <p class="sp-status" id="sp-status" role="status">Calls go out from ${h(p.at_number || "your lodge number")}.</p>
+   <label class="sr" for="sp-num">Number to call</label>
+   <input id="sp-num" class="sp-num" type="tel" inputmode="tel" autocomplete="off" placeholder="0712 345 678" value="">
+   <p class="sp-timer" id="sp-timer" aria-live="off"></p>
+  </div>
+  <div class="sp-ai" id="sp-ai" hidden>
+   <div class="sp-ai-h"><i></i><b>Co-pilot listening</b><a id="sp-desk" href="#" target="_blank" rel="noopener">Open live desk ↗</a></div>
+   <div class="sp-ai-lines"><span class="sp-ai-meter"><i id="sp-lvl-staff"></i></span><small>You</small><span class="sp-ai-meter"><i id="sp-lvl-guest"></i></span><small>Guest</small></div>
+   <p class="sp-ai-said" id="sp-ai-said">Talk as usual. Suggestions and the desk screen follow the conversation.</p>
+  </div>
+  <div class="sp-keys">${keys.map(([k, sub]) => `<button type="button" class="sp-key" data-key="${k}"><span>${k}</span><small data-l="${sub}"></small></button>`).join("")}</div>
+  <div class="sp-actions">
+   <button type="button" class="sp-round sp-mute" id="sp-mute" hidden aria-label="Mute">${icon("x", 16)}<small>Mute</small></button>
+   <button type="button" class="sp-round sp-call" id="sp-call" aria-label="Call">${icon("calls", 26)}</button>
+   <button type="button" class="sp-round sp-answer" id="sp-answer" hidden aria-label="Answer">${icon("incoming", 26)}</button>
+   <button type="button" class="sp-round sp-hangup" id="sp-hangup" hidden aria-label="Hang up">${icon("calls", 26)}</button>
+  </div>
+  <div class="sp-home"></div>
+ </div>
 </div>
 <p class="field-h" style="text-align:center;margin-top:14px">Uses your microphone and Africa's Talking's browser calling. Guests see ${h(p.at_number || "the lodge number")}. You can close this panel during a call.</p>
 </div>`,
-  { sub: "Call guests back from the lodge number" },
+  { sub: "Call guests from the lodge number" },
 )}
 <script>${PHONE_SCRIPT}</script>`;
 }
@@ -402,10 +424,35 @@ const T=s=>window.SD_TR?window.SD_TR(s):s;
 (()=>{
 const tokenUrl=document.body.dataset.phone;if(!tokenUrl)return;
 const $=id=>document.getElementById(id);
-const P={client:null,init:null,ready:false,pending:null,timer:null,t0:0,muted:false,state:'idle'};
+const P={client:null,init:null,ready:false,pending:null,timer:null,t0:0,muted:false,state:'idle',co:null};
+// Co-Pilot taps the call's audio: keep the remote streams the phone library's peer connection receives
+const RTC=window.RTCPeerConnection;if(RTC&&!RTC.__sdTap){const W=function(...a){const pc=new RTC(...a);pc.addEventListener('track',e=>{const st=(e.streams&&e.streams[0])||new MediaStream([e.track]);P.remote=st;if(P.co&&!P.co.guestTap)coTap('guest',st)});return pc};W.prototype=RTC.prototype;Object.setPrototypeOf(W,RTC);W.__sdTap=true;window.RTCPeerConnection=W}
+const coOn=()=>{try{return localStorage.getItem('sd.copilot')==='on'}catch(e){return false}};
+$('sp-copilot').checked=coOn();
+$('sp-copilot').addEventListener('change',e=>{try{localStorage.setItem('sd.copilot',e.target.checked?'on':'off')}catch(x){}$('sp-co-sub').textContent=e.target.checked?T('On: the AI listens to your next call'):T('AI listens to your calls and drives the desk');if(P.state==='incall'&&e.target.checked&&!P.co)coStart()});
+$('sp-co-sub').textContent=coOn()?T('On: the AI listens to your next call'):T('AI listens to your calls and drives the desk');
+setInterval(()=>{$('sp-clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})},1000);$('sp-clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+async function coStart(){if(P.co)return;P.co={ws:{},ctx:null,nodes:[],es:null};
+ try{const r=await fetch('/dashboard/burn/copilot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guest:P.number||$('sp-num').value,relayed:false})});const j=await r.json();if(!r.ok)throw new Error(j.error||'HTTP '+r.status);
+  if(!P.co)return;P.co.callId=j.callId;$('sp-ai').hidden=false;$('sp-desk').href='/dashboard/burn?call='+encodeURIComponent(j.callId);
+  const url=t=>(location.protocol==='https:'?'wss://':'ws://')+location.host+'/copilot?token='+t;
+  for(const [side,t] of [['staff',j.staffToken],['guest',j.guestToken]]){const w=new WebSocket(url(t));w.binaryType='arraybuffer';P.co.ws[side]=w}
+  P.co.ctx=new AudioContext({sampleRate:16000});
+  const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});P.co.mic=mic;coTap('staff',mic);
+  if(P.remote)coTap('guest',P.remote);
+  const es=new EventSource('/dashboard/burn/events/'+encodeURIComponent(j.callId));P.co.es=es;
+  es.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='copilot'&&m.text)$('sp-ai-said').textContent=m.text;if(m.type==='transcript'&&m.role==='guest'&&m.text&&!P.co.saidOnce)$('sp-ai-said').textContent=T('Guest')+': '+m.text}catch(x){}};
+ }catch(e){status(T('Co-Pilot could not start')+': '+e.message,'bad');coStop()}}
+function coTap(side,stream){const c=P.co;if(!c||!c.ctx||(side==='guest'&&c.guestTap))return;if(side==='guest'){c.guestTap=true;const a=new Audio();a.muted=true;a.srcObject=stream;a.play().catch(()=>{})}
+ const src=c.ctx.createMediaStreamSource(stream);const proc=c.ctx.createScriptProcessor(2048,1,1);const lvl=$('sp-lvl-'+side);
+ proc.onaudioprocess=e=>{const f=e.inputBuffer.getChannelData(0);const o=new Int16Array(f.length);let pk=0;for(let i=0;i<f.length;i++){const v=Math.max(-1,Math.min(1,f[i]));o[i]=v*32767;const a=Math.abs(v);if(a>pk)pk=a}
+  if(lvl)lvl.style.width=Math.min(100,Math.round(pk*260))+'%';const w=c.ws[side];if(w&&w.readyState===1&&!(side==='staff'&&P.muted))w.send(o.buffer)};
+ const sink=c.ctx.createGain();sink.gain.value=0;src.connect(proc);proc.connect(sink);sink.connect(c.ctx.destination);c.nodes.push(src,proc,sink)}
+function coStop(){const c=P.co;P.co=null;$('sp-ai').hidden=true;if(!c)return;for(const w of Object.values(c.ws)){try{w.send(JSON.stringify({type:'hangup'}));w.close()}catch(e){}}
+ try{c.es&&c.es.close()}catch(e){}try{c.mic&&c.mic.getTracks().forEach(t=>t.stop())}catch(e){}try{c.ctx&&c.ctx.close()}catch(e){}}
 function status(t,tone){const s=$('sp-status');s.textContent=t;s.dataset.tone=tone||''}
-function setState(st){P.state=st;$('sp-call').hidden=st!=='idle';$('sp-answer').hidden=st!=='incoming';$('sp-hangup').hidden=st==='idle';$('sp-mute').hidden=st!=='incall';
- const f=$('sp-fab');f.classList.toggle('live',st!=='idle');f.querySelector('span').textContent=st==='idle'?'Phone':st==='incoming'?T('Incoming…'):T('On a call');if(st==='idle'){$('sp-timer').textContent='';P.muted=false;$('sp-mute').textContent=T('Mute')}}
+function setState(st){P.state=st;$('sp-device').dataset.state=st;if(st==='idle')coStop();$('sp-call').hidden=st!=='idle';$('sp-answer').hidden=st!=='incoming';$('sp-hangup').hidden=st==='idle';$('sp-mute').hidden=st!=='incall';
+ const f=$('sp-fab');f.classList.toggle('live',st!=='idle');f.querySelector('span').textContent=st==='idle'?'Phone':st==='incoming'?T('Incoming…'):T('On a call');if(st==='idle'){$('sp-timer').textContent='';P.muted=false;$('sp-mute').classList.remove('on');$('sp-mute').querySelector('small').textContent=T('Mute')}}
 function tick(){clearInterval(P.timer);P.timer=setInterval(()=>{const s=Math.round((Date.now()-P.t0)/1000);$('sp-timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000)}
 function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
 async function sdk(){if(window.Africastalking)return;try{await load('https://unpkg.com/africastalking-client@1.0.7/build/africastalking.js')}catch(e){try{await load('https://cdn.jsdelivr.net/npm/africastalking-client@1.0.7/build/africastalking.js')}catch(e2){}}if(!window.Africastalking)throw new Error("The Africa's Talking phone library didn't load. Check your internet connection.")}
@@ -415,8 +462,8 @@ function init(){if(P.init)return P.init;P.init=(async()=>{status("Connecting to 
  c.on('ready',()=>{P.ready=true;status('Ready. Calls go out from your lodge number.','ok');if(P.pending){const n=P.pending;P.pending=null;dial(n)}},false);
  c.on('notready',()=>{P.ready=false;status('The phone is not ready. Check your internet connection.','bad')},false);
  c.on('calling',()=>{setState('calling');status('Calling '+(P.number||'')+'…')},false);
- c.on('incomingcall',(x)=>{setState('incoming');status('Incoming call from '+((x&&x.from)||'unknown number'));open()},false);
- c.on('callaccepted',()=>{setState('incall');status('Connected'+(P.number?' to '+P.number:'')+'.','ok');P.t0=Date.now();tick()},false);
+ c.on('incomingcall',(x)=>{P.number=(x&&x.from)||'';setState('incoming');status('Incoming call from '+((x&&x.from)||'unknown number'));open()},false);
+ c.on('callaccepted',()=>{setState('incall');status('Connected'+(P.number?' to '+P.number:'')+'.','ok');P.t0=Date.now();tick();if($('sp-copilot').checked)coStart()},false);
  c.on('hangup',(h)=>{clearInterval(P.timer);setState('idle');status('Call ended'+(h&&h.reason?': '+h.reason:'')+'.')},false);
  c.on('offline',()=>{P.client=null;P.init=null;P.ready=false;setState('idle');status('The phone session expired. Press Call to reconnect.','bad')},false);
  c.on('closed',()=>{P.ready=false;status("Disconnected from Africa's Talking.","bad")},false);
@@ -430,8 +477,8 @@ $('sp-call').addEventListener('click',()=>dial($('sp-num').value));
 $('sp-num').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();dial($('sp-num').value)}});
 $('sp-hangup').addEventListener('click',()=>{try{P.client&&P.client.hangup()}catch(e){}setState('idle');status('Call ended.')});
 $('sp-answer').addEventListener('click',()=>{try{P.client.answer()}catch(e){status('Could not answer: '+e.message,'bad')}});
-$('sp-mute').addEventListener('click',()=>{try{if(P.muted){P.client.unmuteAudio()}else{P.client.muteAudio()}P.muted=!P.muted;$('sp-mute').textContent=P.muted?T('Unmute'):T('Mute')}catch(e){}});
-document.querySelectorAll('.sp-key').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.key;if(P.state==='incall'){try{P.client.dtmf(k)}catch(e){}}else{$('sp-num').value+=k}}));
+$('sp-mute').addEventListener('click',()=>{try{if(P.muted){P.client.unmuteAudio()}else{P.client.muteAudio()}P.muted=!P.muted;$('sp-mute').classList.toggle('on',P.muted);$('sp-mute').querySelector('small').textContent=P.muted?T('Unmute'):T('Mute')}catch(e){}});
+document.querySelectorAll('.sp-key').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.key;if(P.state==='calling'||P.state==='incoming')return;if(P.state==='incall'){try{P.client.dtmf(k)}catch(e){}}else{$('sp-num').value+=k}}));
 document.addEventListener('click',e=>{const a=e.target.closest('[data-dial]');if(!a)return;e.preventDefault();open();dial(a.dataset.dial)});
 })();
 `;

@@ -94,7 +94,8 @@ export interface Faq {
 }
 
 export interface TranscriptLine {
-  role: "guest" | "agent" | "system";
+  /** "staff": the lodge's staff member on a Co-Pilot call (src/burn/copilot.ts) */
+  role: "guest" | "agent" | "system" | "staff";
   text: string;
   at: string;
 }

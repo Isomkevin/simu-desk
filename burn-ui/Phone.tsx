@@ -34,7 +34,8 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
 
   // Calls move the phone to the call screen; the end of a call goes home after a moment.
   useEffect(() => {
-    if (s.phase === "dialing") setApp("call");
+    if (s.phase === "dialing" && !s.copilotCall) setApp("call");
+    if (s.phase === "live" && s.copilotCall) setApp("call");
     if (s.phase === "ended" || s.phase === "failed") {
       const t = setTimeout(() => setApp((a) => (a === "call" ? "home" : a)), 2200);
       return () => clearTimeout(t);
@@ -201,7 +202,7 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
               <div className="avatar big">{initials}</div>
               <div className="c-name light">{lodge}</div>
               <div className="ic-status">
-                {s.phase === "dialing" && "calling…"}
+                {s.phase === "dialing" && (s.copilotCall ? "connecting…" : "calling…")}
                 {s.phase === "live" && <Timer from={s.liveAt} />}
                 {s.phase === "ended" && "Call ended"}
                 {s.phase === "failed" && (s.notice || "Call failed")}
@@ -229,6 +230,17 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
                 <RoundBtn label="stay details" glyph={initials} badge={s.guestOffered && !s.guestSeen ? 1 : 0} disabled={!s.guestOffered} onClick={() => setApp("web")} />
                 <RoundBtn label="home" glyph="◻︎" onClick={() => setApp("home")} />
               </div>
+            )}
+            {inCall && s.copilotCall && !(window as any).__scriptedCopilot && (
+              // One computer, one microphone: hold to speak as the guest (staff use it otherwise)
+              <button
+                className={`talk-guest${s.talkingAs === "guest" ? " on" : ""}`}
+                onPointerDown={() => call.talkAs("guest")}
+                onPointerUp={() => call.talkAs("staff")}
+                onPointerLeave={() => call.talkAs("staff")}
+              >
+                {s.talkingAs === "guest" ? "Speaking as the guest…" : "Hold to talk as the guest"}
+              </button>
             )}
             {inCall ? (
               <button className="btn-end" onClick={() => call.hangup()} aria-label="End call">
@@ -312,6 +324,32 @@ export function Phone({ lodge, number, slug, caller }: { lodge: string; number: 
         {toast && <div className="phone-toast">{toast}</div>}
 
         {ussd && <UssdSession key={ussd.id} sim={sim} session={ussd.session} title={ussd.title} onClose={() => setUssd(null)} />}
+
+        {s.incoming && (
+          <div className="incoming">
+            <div className="in-top">
+              <div className="in-label">{sim.os === "android" ? "Incoming call" : "mobile"}</div>
+              <div className="avatar huge">{initials}</div>
+              <div className="in-name">{s.incoming.from}</div>
+              <div className="in-num">{s.incoming.number}</div>
+              <div className="in-rings">
+                <i />
+                <i />
+                <i />
+              </div>
+            </div>
+            <div className="in-actions">
+              <button className="in-btn decline" onClick={() => call.declineCopilot()} aria-label="Decline">
+                <span>📞</span>
+                <small>Decline</small>
+              </button>
+              <button className="in-btn accept" onClick={() => call.answerCopilot()} aria-label="Accept">
+                <span>📞</span>
+                <small>Accept</small>
+              </button>
+            </div>
+          </div>
+        )}
 
         {s.deposit && (s.deposit.state === "asked" || s.deposit.state === "paying") && (
           // The deposit push as this network sends it: SIM Toolkit alert (M-PESA Kenya) or USSD push dialog

@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { ThemeProvider, createTheme } from "@openuidev/react-ui";
 import { call, useCall, type CallState } from "./call";
 import { Phone } from "./Phone";
+import { DeskPhone } from "./DeskPhone";
 import { Screen } from "./Screen";
 import { numberOn } from "./sim/networks";
 
@@ -112,6 +113,7 @@ function App() {
               {source && <Source s={s} />}
             </main>
             <aside className="desk-side">
+              {!s.watching && <DeskPhone guest={caller} lodge={boot.lodge.name} slug={boot.lodge.slug} />}
               <Transcript s={s} />
               <ActivityFeed s={s} />
             </aside>
@@ -200,8 +202,8 @@ function Transcript({ s }: { s: CallState }) {
       <div className="transcript" ref={ref}>
         {!s.transcript.length && <div className="muted">The conversation appears here.</div>}
         {s.transcript.map((t, i) => (
-          <div key={i} className={`line ${t.role === "guest" ? "guest" : "agent"}`}>
-            <b>{t.role === "guest" ? "Caller" : "Receptionist"}</b>
+          <div key={i} className={`line ${t.role === "guest" ? "guest" : t.role === "staff" ? "staff" : "agent"}`}>
+            <b>{t.role === "guest" ? (s.copilotCall ? "Guest" : "Caller") : t.role === "staff" ? "Staff" : "Receptionist"}</b>
             <span>{t.text}</span>
           </div>
         ))}

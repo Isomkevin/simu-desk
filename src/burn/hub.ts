@@ -46,6 +46,8 @@ export interface CallOpts {
   kind?: CallKind;
   /** The voice session id when the call already has one (a real phone call). */
   sessionId?: string;
+  /** "copilot": staff talk to the guest and the AI listens (src/burn/copilot.ts). Default: the AI receptionist talks. */
+  mode?: "receptionist" | "copilot";
   /** Emulator only: the wallet on its SIM ("M-PESA", "MoMo"…) and the network's name. */
   wallet?: string;
   network?: string;
@@ -59,6 +61,7 @@ export class BurnCall {
   readonly kind: CallKind;
   readonly sessionId: string;
   readonly network: string;
+  readonly mode: "receptionist" | "copilot";
   /** Opaque token for the caller's own guest screen page (/s/:token). */
   readonly guestToken = crypto.randomUUID().replace(/-/g, "");
   guestLinkSent = false;
@@ -84,6 +87,7 @@ export class BurnCall {
     this.kind = opts.kind ?? "emulator";
     this.sessionId = opts.sessionId ?? `web-${this.id}`;
     this.network = opts.network ?? "";
+    this.mode = opts.mode ?? "receptionist";
     // Only the emulator takes over the number: on a real call, texts and prompts go to the real phone.
     if (this.kind === "emulator") burnBus.register(phone, this.id, opts.wallet);
     this.off = burnBus.on((e) => this.onBus(e));
@@ -94,6 +98,7 @@ export class BurnCall {
     return {
       id: this.id,
       kind: this.kind,
+      mode: this.mode,
       phone: this.phone,
       lodge: this.property.name,
       status: this.status,
@@ -112,6 +117,7 @@ export class BurnCall {
       type: "snapshot",
       status: this.status,
       kind: this.kind,
+      mode: this.mode,
       lodge: this.property.name,
       phone: this.phone,
       liveAt: this.liveAt,
@@ -158,7 +164,7 @@ export class BurnCall {
         if (this.transcript.length > 200) this.transcript.shift();
         this.broadcast({ type: "transcript", role: e.role, text: e.text });
         // The guest's words change what the desk needs; the agent's reply rarely does on its own.
-        if (e.role === "guest") this.schedule("desk", 700);
+        if (e.role === "guest" || e.role === "staff") this.schedule("desk", 700);
         break;
       case "tool": {
         const d = e.data ?? {};
@@ -204,6 +210,17 @@ export class BurnCall {
     }
   }
 
+  /** The co-pilot's reply to staff (what it did, a line to say): shown on the page, fed to the next desk screen. */
+  copilotSays(text: string) {
+    const clean = text.trim().slice(0, 400);
+    if (!clean) return;
+    this.copilotLines.push({ text: clean, at: Date.now() });
+    this.broadcast({ type: "copilot", text: clean });
+    this.schedule("desk", 100);
+    this.schedule("guest", 300);
+  }
+  copilotLines: { text: string; at: number }[] = [];
+
   /** A tap on one of the screens: goes to the receptionist as a note, so it answers out loud. */
   action(from: Screen, text: string, form?: Record<string, unknown>) {
     const clean = text.replace(/\s+/g, " ").trim().slice(0, 200);
@@ -213,7 +230,9 @@ export class BurnCall {
     const note =
       from === "guest"
         ? `The guest tapped "${clean}" on the screen we sent to their phone.${filled} Respond to it out loud and act on it, as if they had said it.`
-        : `The lodge staff watching the dashboard asked you: "${clean}".${filled} Do it now if it is reasonable, and tell the guest naturally.`;
+        : this.mode === "copilot"
+          ? `${clean}.${filled}`
+          : `The lodge staff watching the dashboard asked you: "${clean}".${filled} Do it now if it is reasonable, and tell the guest naturally.`;
     this.live?.pushNote(note);
     callRecords.appendLine(this.sessionId, "system", `${from === "guest" ? "Guest tapped" : "Desk asked"}: ${clean}`);
     this.broadcast({ type: "action", from, text: clean });
@@ -340,13 +359,16 @@ export class BurnCall {
         rooms: rooms.map((r) => ({ id: r.id, name: r.name, description: r.description, sleeps: r.capacity, price_per_night: r.price_per_night })),
       },
       call: {
+        mode: this.mode,
+        who_called: this.mode === "copilot" ? "the lodge's staff called the guest" : "the guest called the lodge",
         status: this.status,
         caller: this.phone,
         seconds: this.liveAt ? Math.round(((this.endedAt || now) - this.liveAt) / 1000) : 0,
         language: this.live?.language() ?? "en",
         receptionist: this.brain,
       },
-      transcript: this.transcript.slice(-MAX_TRANSCRIPT).map((t) => ({ who: t.role === "guest" ? "caller" : "receptionist", said: t.text })),
+      transcript: this.transcript.slice(-MAX_TRANSCRIPT).map((t) => ({ who: t.role === "guest" ? "caller" : t.role === "staff" ? "staff" : "receptionist", said: t.text })),
+      copilot_said_to_staff: this.mode === "copilot" ? this.copilotLines.slice(-3).map((l) => l.text) : undefined,
       tool_results: this.tools.slice(-8).map((t) => ({ tool: t.name, args: t.args, result: clip(t.result) })),
       bookings: this.bookings().map((b) => ({
         reference: b.ref,

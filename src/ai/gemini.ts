@@ -1,7 +1,7 @@
 // Minimal Gemini REST client (no SDK, so the Docker image stays small).
 import { meterTextTokens } from "../governance";
 import { config } from "../config";
-import { classifyFailure, pickKeys, reportKeyFailure, reportKeyOk, serverGeminiKeys, type ServerKey } from "./keys";
+import { classifyFailure, pickKeys, rateLimitedKeys, reportKeyFailure, reportKeyOk, serverGeminiKeys, type ServerKey } from "./keys";
 
 export interface GeminiPart {
   text?: string;
@@ -43,6 +43,10 @@ export class GeminiError extends Error {
   }
 }
 
+/** A per-minute limit on one model (free tier): another model has its own allowance, and the key is fine. */
+export const isModelRateLimited = (err: unknown) =>
+  err instanceof GeminiError && err.status === 429 && classifyFailure("gemini", err.message, 429).kind === "busy";
+
 /** True when the error means "this model doesn't exist / was retired", so another model should be tried. */
 export const isModelUnavailable = (err: unknown) =>
   err instanceof GeminiError &&
@@ -55,7 +59,7 @@ export async function generateContent(model: string, body: GenerateRequest, opts
   let lastErr: unknown;
   // Use the keys in order; when one is used up or refused, move to the next one the switching policy allows.
   for (;;) {
-    const key = pickKeys("server", null, all).find((k) => !tried.has(k.ref));
+    const key = [...pickKeys("server", null, all), ...rateLimitedKeys(all)].find((k) => !tried.has(k.ref));
     if (!key) {
       if (lastErr) throw lastErr;
       throw new GeminiError("Every Gemini key is used up or waiting for approval to switch.", 429);
@@ -66,6 +70,12 @@ export async function generateContent(model: string, body: GenerateRequest, opts
     } catch (err) {
       lastErr = err;
       if (!(err instanceof GeminiError)) throw err;
+      // One model's per-minute limit: another key (another project) has its own allowance; when none is left,
+      // the caller tries another model. The key itself is fine, so its health isn't touched.
+      if (isModelRateLimited(err)) {
+        reportKeyFailure(key, err.message, err.status);
+        continue;
+      }
       const kind = reportKeyFailure(key, err.message, err.status);
       if (kind === "other") throw err;
     }
@@ -135,6 +145,10 @@ export async function generateWithFallback(kind: ModelKind, body: GenerateReques
       return res;
     } catch (err) {
       lastErr = err;
+      if (isModelRateLimited(err)) {
+        console.warn(`[gemini] ${model} is rate limited for ${kind}; trying the next model`);
+        continue;
+      }
       if (!isModelUnavailable(err)) throw err;
       console.warn(`[gemini] ${model} unavailable for ${kind}: ${(err as Error).message}`);
       if (working[kind] === model) delete working[kind];

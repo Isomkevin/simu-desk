@@ -16,11 +16,12 @@ const DESK_RULES = [
   "When a booking is held or confirmed, show its reference, room, dates, guests, total, deposit and status prominently.",
   "When a deposit was requested, show its progress with Steps: requested on the guest's phone → approved → booking confirmed, marking what has happened.",
   "Give staff 1 to 3 Buttons for the moment, each with @ToAssistant(\"short instruction to the AI receptionist\"), e.g. Take over the call, Offer 10% off, Text directions. Never more than 3.",
+  "Co-Pilot calls (call.mode is \"copilot\"): the lodge's own staff are talking to the guest and the AI only listens. The transcript's \"staff\" lines are the staff member. Then the Buttons are things the co-pilot does for staff, as @ToAssistant(\"instruction\"), e.g. Check rooms for these dates, Hold the Lake View Cottage for Achieng, Send the deposit request, Text the stay details; and add a short Callout titled Say next with one line staff could say to the guest now.",
   "Keep it to one dense, scannable screen. No long paragraphs. Under 30 statements.",
   "Use the guest's own words sparingly: at most one short quote from the transcript.",
 ];
 
-const GUEST_PREAMBLE = `You draw the screen a lodge sends to a caller's phone while they are on a call with its AI receptionist.
+const GUEST_PREAMBLE = `You draw the screen a lodge sends to a caller's phone while they are on a call with the lodge (its AI receptionist, or its staff with an AI co-pilot listening).
 The caller is still talking on the phone; this screen shows them what is being discussed so they can see it and tap instead of spelling things out.
 You get the call as JSON. Draw what helps the guest right now: the rooms free for their dates with prices, the booking summary to confirm, the deposit request, and once paid, their confirmation with check-in time and directions.`;
 

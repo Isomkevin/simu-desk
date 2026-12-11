@@ -2,8 +2,8 @@
 // Uses the same server keys and switching rules as the rest of Simu Desk (src/ai/gemini.ts).
 import { config } from "../config";
 import { meterTextTokens } from "../governance";
-import { pickKeys, reportKeyFailure, reportKeyOk, serverGeminiKeys } from "../ai/keys";
-import { GeminiError } from "../ai/gemini";
+import { pickKeys, rateLimitedKeys, reportKeyFailure, reportKeyOk, serverGeminiKeys } from "../ai/keys";
+import { GeminiError, isModelRateLimited } from "../ai/gemini";
 
 export const burnModel = () => process.env.BURN_MODEL || config.ai.agentModel;
 
@@ -20,13 +20,15 @@ export async function streamText(o: StreamOpts): Promise<string> {
   if (!all.length) throw new GeminiError("GEMINI_API_KEY is not set: OpenUI screens need a Gemini key.");
   const tried = new Set<string>();
   let lastErr: unknown;
+  const models = [...new Set([burnModel(), ...(process.env.BURN_MODEL_FALLBACKS?.split(",").map((m) => m.trim()).filter(Boolean) ?? config.ai.fallbacks.agent)])];
+  let modelIdx = 0;
   for (;;) {
-    const key = pickKeys("server", null, all).find((k) => !tried.has(k.ref));
+    const key = [...pickKeys("server", null, all), ...rateLimitedKeys(all)].find((k) => !tried.has(k.ref));
     if (!key) throw lastErr ?? new GeminiError("Every Gemini key is used up.", 429);
     tried.add(key.ref);
     let started = false;
     try {
-      const model = burnModel();
+      const model = models[Math.min(modelIdx, models.length - 1)]!;
       const gen: Record<string, unknown> = { temperature: 0.4, maxOutputTokens: 4096 };
       if (model.startsWith("gemini-2.5")) gen.thinkingConfig = { thinkingBudget: 0 };
       const res = await fetch(`${config.ai.apiBase}/models/${model}:streamGenerateContent?alt=sse`, {
@@ -85,6 +87,12 @@ export async function streamText(o: StreamOpts): Promise<string> {
       lastErr = err;
       // Once text has reached the screen, switching keys would draw it twice: give up on this screen instead.
       if (started || !(err instanceof GeminiError)) throw err;
+      // One model's per-minute limit: same key, next model (each has its own allowance)
+      if (isModelRateLimited(err) && modelIdx < models.length - 1) {
+        modelIdx++;
+        tried.delete(key.ref);
+        continue;
+      }
       const kind = reportKeyFailure(key, err.message, err.status);
       if (kind === "other") throw err;
     }

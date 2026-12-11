@@ -37,6 +37,11 @@ const server = Bun.serve<RealtimeData>({
       const ok = srv.upgrade(req, { data: { provider: "web-call", query: Object.fromEntries(url.searchParams) } });
       return ok ? undefined : new Response("WebSocket upgrade required", { status: 426 });
     }
+    if (url.pathname === "/copilot") {
+      // Co-Pilot mode: authorised by a token from /dashboard/burn/copilot (behind the login)
+      const ok = srv.upgrade(req, { data: { provider: "copilot", query: Object.fromEntries(url.searchParams) } });
+      return ok ? undefined : new Response("WebSocket upgrade required", { status: 426 });
+    }
     if (url.pathname.startsWith("/realtime/")) {
       if (config.webhookSecret && url.searchParams.get("key") !== config.webhookSecret) return new Response("forbidden", { status: 403 });
       const provider = url.pathname.split("/")[2] || "stream";

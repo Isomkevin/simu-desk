@@ -14,6 +14,7 @@ import { log, normalizePhone } from "../lib/util";
 import { LiveSession, type AudioSink } from "./live";
 import { VoiceTestBridge } from "./voicetest";
 import { WebCallBridge } from "../burn/webcall";
+import { CopilotBridge } from "../burn/copilot";
 import { createBurnCall, type BurnCall } from "../burn/hub";
 
 /** Real calls also get the live OpenUI desk (Dashboard → Live call). "off" saves the extra model calls. */
@@ -133,7 +134,9 @@ export const realtimeHandlers = {
         ? new VoiceTestBridge(ws, ws.data.query)
         : ws.data.provider === "web-call"
           ? new WebCallBridge(ws, ws.data.query)
-          : new StreamBridge(ws, ws.data.provider, ws.data.query);
+          : ws.data.provider === "copilot"
+            ? new CopilotBridge(ws, ws.data.query)
+            : new StreamBridge(ws, ws.data.provider, ws.data.query);
   },
   message(ws: ServerWebSocket<RealtimeData>, message: string | Buffer) {
     const bridge = ws.data.bridge!;

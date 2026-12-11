@@ -38,7 +38,7 @@ button{font:inherit;cursor:pointer}
 .idle h2{font-family:var(--display);font-weight:620;margin:0 0 8px;font-size:24px}
 .idle p{color:var(--ink2);line-height:1.5}
 .idle ol{color:var(--ink2);line-height:1.8;padding-left:20px}
-.desk-side{border-left:1px solid var(--line);display:grid;grid-template-rows:1.4fr 1fr;min-height:0;background:#FAFBFA}
+.desk-side{border-left:1px solid var(--line);display:grid;grid-template-rows:auto 1.4fr 1fr;min-height:0;background:#FAFBFA}
 .panel{display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--line)}
 .panel-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);padding:12px 16px 6px;font-weight:600}
 .transcript,.activity{overflow:auto;padding:0 16px 14px;font-size:13px;line-height:1.45}
@@ -233,3 +233,76 @@ button{font:inherit;cursor:pointer}
 .phone-away p{color:var(--ink2);margin:8px 0 0}
 .phone{height:calc(var(--w) * 844 / 390)}
 .phone-screen>*{min-height:0}
+
+/* ── Staff lines on Co-Pilot calls ── */
+.line.staff b{color:#8A5A00}
+.line.staff span{background:#FFF1D6;padding:7px 10px;border-radius:10px 10px 3px 10px;align-self:flex-end}
+
+/* ── The desk phone (a lodge handset) ── */
+.deskphone{padding:12px 14px 4px}
+.dp-bezel{position:relative;border-radius:22px;padding:12px 12px 12px;background:linear-gradient(165deg,#2A322F,#141917 60%,#0D110F);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 -1px 0 rgba(0,0,0,.6) inset,0 14px 30px rgba(10,25,18,.28),0 2px 6px rgba(0,0,0,.25);color:#E9F0EC}
+.dp-bezel:before{content:"";position:absolute;inset:6px;border-radius:17px;border:1px solid rgba(255,255,255,.05);pointer-events:none}
+.dp-top{display:flex;align-items:center;gap:8px;margin:0 2px 9px}
+.dp-led{width:7px;height:7px;border-radius:50%;background:#2E3B36;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.deskphone.co .dp-led{background:#F5B83D;box-shadow:0 0 8px #F5B83D,0 0 0 2px rgba(0,0,0,.35)}
+.deskphone.oncall .dp-led{background:#3EE08F;box-shadow:0 0 10px #3EE08F,0 0 0 2px rgba(0,0,0,.35);animation:dpblink 1.4s infinite}
+@keyframes dpblink{50%{opacity:.45}}
+.dp-brand{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.22em;color:#7F918A;flex:1}
+.dp-switch{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;position:relative}
+.dp-switch input{position:absolute;opacity:0;pointer-events:none}
+.dp-knob{width:34px;height:19px;border-radius:12px;background:#38443F;position:relative;transition:.2s;box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.dp-knob:after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#C9D3CE;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.dp-switch.on .dp-knob{background:linear-gradient(90deg,#E7A325,#F5C35A)}
+.dp-switch.on .dp-knob:after{left:17px;background:#fff}
+.dp-switch-label{font:700 11px/1 system-ui;letter-spacing:.04em;color:#C9D3CE}
+.dp-switch.on .dp-switch-label{color:#F5C35A}
+.dp-lcd{border-radius:10px;padding:9px 11px;background:linear-gradient(180deg,#B9D6B0,#9EC293);color:#17301C;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;box-shadow:inset 0 2px 6px rgba(0,0,0,.35),0 1px 0 rgba(255,255,255,.06)}
+.deskphone.co .dp-lcd{background:linear-gradient(180deg,#F6E2A8,#E7C978);color:#3B2A05}
+.deskphone.oncall .dp-lcd{background:linear-gradient(180deg,#A8EBC6,#7FD6A6);color:#0B2E1B}
+.dp-lcd-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:8px}
+.dp-lcd-row b{font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.dp-lcd-row.small{font-size:10.5px;opacity:.85;margin-top:3px}
+.dp-lcd-num,.dp-lcd-input{font:700 19px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;margin:3px 0 1px}
+.dp-lcd-input{width:100%;background:transparent;border:0;outline:0;color:inherit;padding:0}
+.dp-ai{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.dp-ai-dot{width:7px;height:7px;border-radius:50%;background:#0B6B3A;animation:dpblink 1s infinite}
+.dp-meter{flex:1;max-width:90px;height:5px;border-radius:3px;background:rgba(0,0,0,.15);overflow:hidden}
+.dp-meter i{display:block;height:100%;background:#0B6B3A;transition:width .08s}
+.dp-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 9px}
+.dp-key{height:34px;border-radius:9px;border:0;background:linear-gradient(180deg,#3A4541,#262E2B);color:#F1F6F3;box-shadow:0 1px 0 rgba(255,255,255,.09) inset,0 2px 0 #0A0D0C;display:flex;align-items:baseline;justify-content:center;gap:5px;cursor:pointer}
+.dp-key span{font:600 15px/1 system-ui}
+.dp-key small{font:600 8px/1 system-ui;letter-spacing:.12em;color:#83958E}
+.dp-key:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 rgba(255,255,255,.09) inset,0 0 0 #0A0D0C}
+.dp-key:disabled{opacity:.45;cursor:default}
+.dp-said{margin:10px 0 9px;padding:10px 11px;border-radius:10px;background:rgba(245,184,61,.12);border:1px solid rgba(245,184,61,.35);font-size:12.5px;line-height:1.4;color:#FCE7B6;min-height:84px;animation:dpin .35s ease}
+@keyframes dpin{from{opacity:0;transform:translateY(4px)}}
+.dp-said-tag{display:inline-block;font:700 9.5px/1 system-ui;letter-spacing:.12em;text-transform:uppercase;color:#1B1405;background:#F5B83D;border-radius:4px;padding:3px 5px;margin-right:7px;vertical-align:1px}
+.dp-row{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.dp-btn{height:38px;border-radius:11px;border:0;font:700 13px/1 system-ui;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;color:#fff}
+.dp-btn.soft{background:linear-gradient(180deg,#3A4541,#262E2B);color:#D7E1DC;box-shadow:0 2px 0 #0A0D0C}
+.dp-btn.soft.on{background:linear-gradient(180deg,#F5C35A,#E7A325);color:#2A1C02}
+.dp-btn.go{background:linear-gradient(180deg,#36D27F,#1FA45C);box-shadow:0 2px 0 #0D5A31,0 0 18px rgba(54,210,127,.25)}
+.dp-btn.end{background:linear-gradient(180deg,#FF5A50,#E0322A);box-shadow:0 2px 0 #7A1510}
+.dp-btn.end svg{transform:rotate(135deg)}
+.dp-btn:disabled{opacity:.4;cursor:default;box-shadow:none}
+
+/* ── Incoming call on the guest phone ── */
+.incoming{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;justify-content:space-between;padding:90px 24px 56px;color:#fff;background:radial-gradient(120% 80% at 50% 0%,#3D5A50,#16201C 70%);animation:dpin .3s ease}
+.in-top{display:flex;flex-direction:column;align-items:center;gap:6px}
+.in-label{font-size:13px;opacity:.75;letter-spacing:.02em}
+.avatar.huge{width:92px;height:92px;font-size:32px;margin:14px 0 8px}
+.in-name{font-size:26px;font-weight:600;text-align:center}
+.in-num{font-size:14px;opacity:.7}
+.in-rings{display:flex;gap:6px;margin-top:18px}
+.in-rings i{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.3;animation:ring 1.2s infinite}
+.in-rings i:nth-child(2){animation-delay:.2s}.in-rings i:nth-child(3){animation-delay:.4s}
+@keyframes ring{40%{opacity:1;transform:scale(1.3)}}
+.in-actions{display:flex;justify-content:space-around}
+.in-btn{display:flex;flex-direction:column;align-items:center;gap:8px;border:0;background:none;color:#fff;cursor:pointer}
+.in-btn span{width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px}
+.in-btn small{font-size:12px;opacity:.85}
+.in-btn.decline span{background:#FF3B30;transform:rotate(135deg)}
+.in-btn.accept span{background:#34C759;animation:accept 1.2s infinite}
+@keyframes accept{0%,100%{box-shadow:0 0 0 0 rgba(52,199,89,.6)}50%{box-shadow:0 0 0 14px rgba(52,199,89,0)}}
+.talk-guest{margin:6px 0 12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:20px;padding:8px 14px;font-size:12px;cursor:pointer;user-select:none;touch-action:none}
+.talk-guest.on{background:#34C759;border-color:#34C759}

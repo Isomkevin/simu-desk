@@ -79,6 +79,12 @@ export function classifyFailure(provider: KeyProvider, message: string, status =
   const daily = /per ?day|perday|daily|insufficient_quota|insufficient quota|billing|credit|balance|quota_exceeded|exceeded your current quota|payment required|out of (credits|characters)|character limit|limit reached|plan limit/.test(m);
   const quota = status === 429 || status === 402 || /quota|resource[_ ]exhausted|rate[_ ]limit|too many requests|1011.*exceed/.test(m) || daily;
   if (!quota) return { kind: "other", until: null, detail: message.slice(0, 200) };
+  // Google words every 429 as "exceeded your current quota … billing details"; a per-minute limit says so and
+  // gives a retry delay. That is a short wait on one model, not a key used up for the day.
+  const retryIn = m.match(/retry in ([\d.]+)\s*s/);
+  const perMinute = /per ?minute|perminute|per_minute/.test(m) || (retryIn && Number(retryIn[1]) < 600 && !/per ?day|perday/.test(m));
+  if (perMinute && status !== 402)
+    return { kind: "busy", until: new Date(now + Math.max(5, Math.min(120, Number(retryIn?.[1] ?? 20))) * 1000), detail: "Too many requests for now (rate limit)" };
   if (daily || status === 402) {
     const until = provider === "gemini" ? nextGeminiReset() : new Date(now + 6 * 3600_000);
     return { kind: "exhausted", until, detail: provider === "gemini" ? "Daily quota used up" : "Credits or quota used up" };
@@ -89,6 +95,19 @@ export function classifyFailure(provider: KeyProvider, message: string, status =
 // ── Health records ──────────────────────────────────────────────────────────────────────────────────────────
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+// Older builds took Google's per-minute 429 for a day's quota and parked the key until the reset: undo that
+// (once, on first use: the table may not exist yet when this module loads).
+let healed = false;
+function healParkedKeys() {
+  if (healed) return;
+  healed = true;
+  try {
+    db.query(
+    "UPDATE key_health SET state = 'ok', until = NULL, detail = '' WHERE state = 'exhausted' AND provider = 'gemini' AND (lower(detail) LIKE '%per minute%' OR lower(detail) LIKE '%retry in%' OR lower(detail) LIKE '%free_tier_requests%' OR (lower(detail) LIKE '%quota exceeded for metric%' AND lower(detail) NOT LIKE '%per_day%' AND lower(detail) NOT LIKE '%perday%'))",
+  ).run();
+  } catch {}
+}
 
 export const keyHealth = {
   get: (ref: string) => db.query<KeyHealth, [string]>("SELECT * FROM key_health WHERE ref = ?").get(ref) ?? null,
@@ -376,7 +395,16 @@ export const keySwitches = {
  * Which of these keys calls may use now, best first. `ordered` is the owner's (or operator's) order; the first
  * one is the main key. Records a switch notice when calls have to move off the main key.
  */
+/**
+ * Keys parked only for a per-minute limit. Google counts those per model, so a call to another model may still
+ * go through on them: used after the healthy keys, never before.
+ */
+export function rateLimitedKeys<T extends KeyRef>(ordered: T[]): T[] {
+  return ordered.filter((k) => keyHealth.get(k.ref)?.state === "busy");
+}
+
 export function pickKeys<T extends KeyRef>(scope: Scope, propertyId: number | null, ordered: T[], opts: { record?: boolean } = {}): T[] {
+  healParkedKeys();
   const pid = scope === "lodge" ? (propertyId ?? null) : null;
   const main = ordered[0];
   if (!main) return [];

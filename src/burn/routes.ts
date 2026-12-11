@@ -24,6 +24,7 @@ import { getBookingByRef, setPayment } from "../booking";
 import { darajaFor } from "../payments/mpesa";
 import { burnCall, callByGuestToken, createBurnCall, recentCalls, type BurnCall } from "./hub";
 import { issueWebCallToken } from "./webcall";
+import { startCopilot } from "./copilot";
 
 export const burnRoutes = new Hono();
 
@@ -79,6 +80,18 @@ burnRoutes.post("/dashboard/burn/call", async (c) => {
   const wallet = typeof body.wallet === "string" ? body.wallet.slice(0, 40) : undefined;
   const call = createBurnCall(p, phone, { kind: "emulator", wallet, network: String(body.network ?? "").slice(0, 40) });
   return c.json({ callId: call.id, token: issueWebCallToken(call.id), phone });
+});
+
+// Co-Pilot mode: staff call a guest themselves and the AI listens. `relayed`: the Live call page's desk phone calling
+// the on-screen phone (audio relayed by this server); otherwise the dashboard phone's call, tapped by the browser.
+burnRoutes.post("/dashboard/burn/copilot", async (c) => {
+  const b = (await c.req.json().catch(() => ({}))) as { guest?: string; lodge?: string; relayed?: boolean; wallet?: string };
+  const p = lodgeFor(b.lodge);
+  if (!p) return c.json({ error: "No lodge configured" }, 400);
+  const guest = normalizePhone(b.guest);
+  if (!guest) return c.json({ error: "Enter the guest's number" }, 400);
+  const call = startCopilot(p, guest, !!b.relayed, typeof b.wallet === "string" ? b.wallet.slice(0, 40) : undefined);
+  return c.json({ callId: call.burn.id, staffToken: call.staffToken, guestToken: call.guestToken, guest });
 });
 
 burnRoutes.get("/dashboard/burn/calls", (c) => {
