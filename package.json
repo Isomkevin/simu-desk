@@ -19,7 +19,7 @@
     "stt-eval": "bun scripts/stt-eval.ts",
     "burn:build": "bun scripts/burn-build.ts",
     "burn:check": "tsc --noEmit -p burn-ui",
-    "burn:e2e": "bun scripts/burn-e2e.test.ts",
+    "burn:e2e": "bun scripts/burn-e2e.ts",
     "record": "bun scripts/record-call.ts"
   },
   "dependencies": {

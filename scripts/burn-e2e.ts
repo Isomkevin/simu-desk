@@ -1,5 +1,7 @@
 // End-to-end check of the Burn the Chat wiring against the real app: emulator wallet, wrong PIN, Pay Bill,
-// real-line desk call, guest link page. Run: DASHBOARD_AUTH=off bun scripts/burn-e2e.test.ts
+// real-line desk call, guest link page. Run: bun run burn:e2e (needs a seeded database).
+// Not named *.test.ts on purpose: `bun test` would pick it up, and it turns dashboard auth off
+// for the whole process and calls process.exit(), which broke the unit tests in CI.
 export {};
 process.env.DASHBOARD_AUTH = "off";
 process.env.DB_PATH = process.env.DB_PATH || "/tmp/burn-e2e.db";
