@@ -26,6 +26,8 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 18 | [Several AI keys and balances](18-keys-and-balances.md) | Spare Gemini (and other) keys, switching when one runs out, and where to see low or used-up keys and balances | 8 min |
 | 19 | [Who gets paid, payment gateways, WhatsApp messages](19-payments-and-whatsapp-chat.md) | Deposits always go to the lodge's own account; IremboPay and Paypack (cards for foreign guests); WhatsApp messages answered in any language | 10 min |
 | 20 | [The lodge's own language](20-owner-language.md) | Dashboard, alerts, summaries and USSD in English, French, Swahili or Kinyarwanda | 5 min |
+| 21 | [How much AI a lodge needs](21-ai-capacity-and-options.md) | Why a free Gemini key isn't enough, paid keys, spare keys, other brains, and what runs locally | 8 min |
+| 22 | [To do, rules and the map pin](22-to-do-and-rules.md) | Call-backs and approvals for the owner, the cancellation policy, what needs the owner's OK, map links in texts | 5 min |
 
 ## The road to the finish line
 

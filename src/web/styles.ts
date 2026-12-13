@@ -53,6 +53,8 @@ main{padding:var(--s6) clamp(16px,4vw,48px) 96px;max-width:1320px;outline:none}
 .nav-a{position:relative;display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;border-radius:var(--r-m);color:var(--ink2);text-decoration:none;font-weight:520;white-space:nowrap;overflow:hidden;transition:background .18s,color .18s,box-shadow .18s}
 .nav-a .i{transition:transform .25s var(--ease)}
 .nav-a span{transition:opacity .2s var(--ease)}
+.nav-n{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#B4532A;color:#fff;font:700 11.5px/20px system-ui,sans-serif;font-style:normal;text-align:center}
+.side-min .nav-n{position:absolute;top:4px;left:28px;margin:0;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
 .nav-a:hover{background:rgba(14,90,67,.07);color:var(--ink)}
 .nav-a:hover .i{transform:scale(1.1)}
 .nav-a.on{background:var(--surface);color:var(--forest);box-shadow:inset 0 0 0 1px var(--line),0 1px 2px rgba(20,33,28,.05),0 8px 16px -10px rgba(14,90,67,.4);font-weight:620}
@@ -310,6 +312,20 @@ mark{background:#FCE7A9;color:inherit;border-radius:2px}
 code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--sunk);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
 .note{display:flex;gap:10px;padding:12px 14px;border-radius:var(--r-m);background:var(--lake-tint);color:#1F4A6B;font-size:14px}
 .note.warn{background:var(--acacia-tint);color:var(--acacia-ink)}
+.note.ok{background:#E3F4EA;color:#14502F}
+.task-when{margin-right:8px;white-space:nowrap}
+.task-meta{color:var(--ink3,#6B7671);font-size:12.5px;margin-top:2px}
+.pin-row{display:flex;gap:8px;align-items:center}
+.pin-row input{flex:1}
+.rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:4px 0 12px}
+.rule-g{border:0;margin:0;padding:0;min-width:0}
+.rule-g legend{font-weight:650;font-size:14px;margin-bottom:6px;padding:0}
+.rule-opts{display:grid;gap:6px}
+.radio-row{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line,#E3E8E5);border-radius:var(--r-m);cursor:pointer}
+.radio-row:has(input:checked){border-color:#1F8A52;background:#F1FAF4}
+.radio-row input{flex:none;width:18px;height:18px;min-height:0;margin:2px 0 0;padding:0;accent-color:#1F8A52;box-shadow:none}
+.radio-row>span{flex:1;text-align:left}
+.radio-row b{display:block;font-size:14px}
 .note .i{margin-top:2px}
 .prose{color:var(--ink2);font-size:14.5px;max-width:70ch}
 .prose p+p{margin-top:8px}

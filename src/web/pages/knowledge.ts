@@ -36,8 +36,14 @@ export function registerKnowledge(r: Hono) {
     const lodgeForm = `<form method="post" action="${href("/dashboard/settings/property", p)}" class="form">${hidden("_to", "/dashboard/knowledge")}${hidden("_msg", "Saved. The receptionist uses this from the next call.")}
 ${field("About the lodge", textarea("description", p.description, 'rows="4" placeholder="Eight cottages on the shore of Lake Naivasha, with a garden, a fire pit and hippos at night…"'), "Two or three sentences. This is how the receptionist describes the place.")}
 ${field("Directions", textarea("directions", p.directions, 'rows="3" placeholder="From Naivasha town take Moi South Lake Road for 12 km…"'), "Also included in every booking confirmation text.")}
+${field(
+  "Map pin",
+  `<div class="pin-row">${input("map_link", p.map_link ?? "", 'inputmode="url" placeholder="https://maps.app.goo.gl/… or -0.7754, 36.3622"')}${p.map_link ? `<a class="btn btn-quiet btn-sm" href="${h(p.map_link)}" target="_blank" rel="noopener">${icon("external", 14)}Open</a>` : ""}</div>`,
+  "A share link from Google Maps, Apple Maps, Bing Maps, OpenStreetMap or Waze, or coordinates. Sent with the directions in booking texts and whenever a guest asks the way.",
+)}
 <div class="form-row">${field("Location", input("location", p.location, 'placeholder="Moi South Lake Road, Naivasha"'))}${field("Check-in from", `<input type="time" name="checkin_time" value="${h(p.checkin_time)}">`)}${field("Check-out by", `<input type="time" name="checkout_time" value="${h(p.checkout_time)}">`)}</div>
-<div class="form-foot"><button class="btn">Save lodge facts</button></div></form>`;
+<div class="form-foot"><button class="btn">Save lodge facts</button></div></form>
+<p class="note" style="margin-top:14px">${icon("info", 16)}<span>The cancellation policy and what needs your OK are under <a href="${href("/dashboard/receptionist", p)}#rules">Receptionist › Rules and approvals</a>.</span></p>`;
 
     const faqList = qa.length
       ? qa

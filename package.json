@@ -37,6 +37,11 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "playwright-core": "^1.66.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "@huggingface/transformers": "4.3.2"
+  },
+  "overrides": {
+    "onnxruntime-node": "file:./burn-ui/stt/node-stub",
+    "sharp": "file:./burn-ui/stt/node-stub"
   }
 }

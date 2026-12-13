@@ -1,5 +1,6 @@
 // Simu Desk design system: tokens, icons, components and the app shell for the owner dashboard.
 // Server-rendered HTML with a small progressive-enhancement script — no client framework, works on slow phones.
+import { db } from "../db";
 import { keySwitchDialog } from "./keyswitch";
 import type { Property } from "../db";
 import { properties } from "../repo";
@@ -208,6 +209,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: "Front desk",
     items: [
       { key: "today", href: "/dashboard", label: "Today", icon: "today" },
+      { key: "requests", href: "/dashboard/requests", label: "To do", icon: "check" },
       { key: "bookings", href: "/dashboard/bookings", label: "Bookings", icon: "bookings" },
       { key: "calendar", href: "/dashboard/calendar", label: "Calendar", icon: "calendar" },
       { key: "calls", href: "/dashboard/calls", label: "Calls", icon: "calls" },
@@ -272,8 +274,10 @@ export interface LayoutOpts {
 export function layout(o: LayoutOpts): string {
   const { p } = o;
   const all = properties.all();
+  // Open to-dos show as a count on "To do", so a waiting approval is visible from every page.
+  const todo = p ? (db.query<{ n: number }, [number]>("SELECT count(*) AS n FROM owner_tasks WHERE property_id = ? AND status = 'open'").get(p.id)?.n ?? 0) : 0;
   const navLink = (it: NavItem, cls = "nav-a") =>
-    `<a class="${cls}${it.key === o.active ? " on" : ""}" href="${href(it.href, p)}"${it.key === o.active ? ' aria-current="page"' : ""} data-tip="${h(it.label)}">${icon(it.icon, 19)}<span>${it.label}</span></a>`;
+    `<a class="${cls}${it.key === o.active ? " on" : ""}" href="${href(it.href, p)}"${it.key === o.active ? ' aria-current="page"' : ""} data-tip="${h(it.label)}">${icon(it.icon, 19)}<span>${it.label}</span>${it.key === "requests" && todo ? `<em class="nav-n">${todo}</em>` : ""}</a>`;
   const side = NAV.map((g) => `<div class="nav-g"><p class="nav-gl">${g.group}</p>${g.items.map((it) => navLink(it)).join("")}</div>`).join("");
   const flat = NAV.flatMap((g) => g.items);
   const tabs = MOBILE_TABS.map((k) => navLink(flat.find((x) => x.key === k)!, "tab")).join("");

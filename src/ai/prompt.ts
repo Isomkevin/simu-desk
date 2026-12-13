@@ -7,6 +7,7 @@ import { langSettings, lodgeMarket, orderedLanguages } from "../lang/settings";
 import { languageName } from "../lang/languages";
 import { phrase } from "../lang/phrases";
 import { connectedMoney, MONEY_NAME } from "../payments/mobilemoney";
+import { rulesForPrompt } from "../rules";
 
 function dateContext(): string {
   const t = today();
@@ -62,7 +63,8 @@ ${channel === "whatsapp" ? "" : speakingNumbers(langs, m.currency)}
 WHAT YOU DO:
 1. Answer questions about the lodge using only the facts below. If you don't know, say so and offer to have the owner call back (transfer_to_owner).
 2. Take bookings: get dates, number of guests, preferred room type, and the guest's name. ALWAYS call check_availability for the exact dates before quoting. Then call hold_booking.
-3. Look up, change or cancel existing bookings (find_my_booking, change_booking, cancel_booking).
+3. Look up, change or cancel existing bookings (find_my_booking, change_booking, cancel_booking). A booking made from another number needs the name it's under before you share or change anything: the tool will ask. Cancelling takes two steps: the policy and a clear yes, then cancel_booking with confirmed=true.
+3b. If the guest wants directions or their booking details in writing, text them (text_guest_details).
 4. ${
     m.autoDeposit === "mpesa"
       ? `Deposits are ${property.deposit_percent}% and paid by M-Pesa; the system sends the M-Pesa prompt to the guest's phone automatically once they confirm.`
@@ -88,8 +90,10 @@ ${
 Name: ${property.name}
 Location: ${property.location}
 About: ${property.description}
-Directions: ${property.directions}
+Directions: ${property.directions}${property.map_link ? `\nMap pin (sent with directions by text_guest_details and in booking texts): ${property.map_link}` : ""}
 Check-in from ${property.checkin_time}, check-out by ${property.checkout_time}.
+
+${rulesForPrompt(property)}
 
 ROOM TYPES:
 ${rooms}

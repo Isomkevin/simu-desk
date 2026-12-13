@@ -1,0 +1,7 @@
+{
+  "name": "node-stub",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Stands in for onnxruntime-node and sharp: the browser build of @huggingface/transformers never loads them, and the real ones are ~300 MB of native code.",
+  "main": "index.js"
+}

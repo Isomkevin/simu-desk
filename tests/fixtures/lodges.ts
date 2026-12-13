@@ -21,6 +21,7 @@ export const PAGES = [
   "/dashboard/languages",
   "/dashboard/messages",
   "/dashboard/receptionist",
+  "/dashboard/requests",
   "/dashboard/receptionist-calls",
   "/dashboard/rooms",
   "/dashboard/settings",
@@ -47,6 +48,21 @@ export async function seedLodges(): Promise<{ ke: number; rw: number; empty: num
     calls.appendLine(`s-${pid}-1`, "agent", "Karibu!");
     calls.setSummary(`s-${pid}-1`, "Guest asked for a room.");
     calls.end(`s-${pid}-1`, { status: "completed", duration: 95 });
+    // The owner's to-do list: one of each kind, and one already done.
+    const held = createHold({ propertyId: pid, roomTypeId: room.id, guestName: "Amina Otieno", guestPhone: "+254733000999", checkIn: addDays(today(), 20), checkOut: addDays(today(), 22), guests: 2 });
+    db.query("UPDATE bookings SET hold_expires_at = NULL WHERE id = ?").run(held.id);
+    const now = new Date().toISOString();
+    const task = (kind: string, status = "open", booking: number | null = null) =>
+      db.query("INSERT INTO owner_tasks (property_id, kind, status, guest_phone, guest_name, booking_id, detail, source, session_id, outcome, created_at, closed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(pid, kind, status, "+254733000999", "Amina Otieno", booking, "SD-TEST - Amina Otieno (+254733000999), Garden Cottage", kind === "callback" ? "phone" : "whatsapp", `s-${pid}-1`, status === "open" ? "" : "Called back.", now, status === "open" ? null : now);
+    task("callback", "open");
+    task("book", "open", held.id);
+    task("change", "open", held.id);
+    task("cancel", "open", held.id);
+    task("refund", "open", held.id);
+    task("callback", "done");
+    task("refund", "declined", held.id);
+    db.query("UPDATE properties SET approvals = ? WHERE id = ?").run(JSON.stringify({ book: "owner", change: "auto", cancel: "owner", refund: "policy" }), pid);
     calls.start(`wa-${pid}`, pid, "+4915112345678", "whatsapp", "chat", "whatsapp");
     calls.appendLine(`wa-${pid}`, "guest", "Hallo");
     calls.appendLine(`wa-${pid}`, "system", "Guest, in English: Hello");

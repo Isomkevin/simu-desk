@@ -8,6 +8,8 @@ import { allBookings, arrivals, callbackRepo, conflicts, departuresOn, failedDep
 import { current, go, kes, roomName } from "../ctx";
 import { bookingRow, callRow, closeSheets, keyBoard, newBookingSheet, QUOTE_SCRIPT } from "../parts";
 import { agentCallButton, pendingAgentCalls } from "./agentcall";
+import { taskAttention } from "./requests";
+import { ownerTasks } from "../../tasks";
 import { badge, dateLabel, dialLink, empty, href, icon, initials, layout, panel, phone, plural, when } from "../ui";
 import { occupancy } from "../../booking";
 import { properties } from "../../repo";
@@ -62,7 +64,11 @@ export function registerToday(r: Hono) {
         text: `Calls to ${h(p.at_number || "your Simu Desk number")} go straight to ${h(p.owner_name || "you")}. Nobody else will answer them.`,
         actions: `<form method="post" action="${q("/dashboard/ai")}">${`<input type="hidden" name="on" value="1"><input type="hidden" name="_to" value="/dashboard">`}<button class="btn btn-sm">Turn the receptionist on</button></form>`,
       });
-    for (const b of heldBookings(p.id))
+    // The to-do list first: approvals and guests who asked for the owner.
+    const waiting = new Set(ownerTasks.open(p.id).map((t) => t.booking_id));
+    const asked = new Set(ownerTasks.open(p.id).map((t) => t.session_id).filter(Boolean));
+    for (const x of taskAttention(p, "/dashboard", agentSheets)) items.push(x);
+    for (const b of heldBookings(p.id).filter((x) => !waiting.has(x.id)))
       items.push({
         tone: "warn",
         icon: "clock",
@@ -102,7 +108,7 @@ export function registerToday(r: Hono) {
         text: `The receptionist rang back ${when(cb.updated_at)} but nobody answered. They were sent an SMS.`,
         actions: dialLink(cb.guest_phone, "Call back") + agentBtn({ phone: cb.guest_phone, sessionId: cb.source_session_id, purpose: "answer_question", back: "/dashboard" }),
       });
-    for (const call of recent.filter((x) => needsFollowUp(x.summary) && Date.now() - Date.parse(x.started_at) < 2 * 86_400_000).slice(0, 3))
+    for (const call of recent.filter((x) => !asked.has(x.session_id) && needsFollowUp(x.summary) && Date.now() - Date.parse(x.started_at) < 2 * 86_400_000).slice(0, 3))
       items.push({
         tone: "info",
         icon: "calls",

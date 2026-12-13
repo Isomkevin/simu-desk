@@ -19,6 +19,8 @@ import type { Property } from "../db";
 import { langSettings, orderedLanguages } from "../lang/settings";
 import { depositNote } from "../ai/tools";
 import { finalizeBooking, sendOwnerCallSummary } from "../flows";
+import { needsOwner } from "../rules";
+import { requestBooking, transferEnded } from "../tasks";
 import { callContextForCallback, handleCallEnded, markCallbackAnswered, markCallbackEnded } from "../callbacks";
 import { notifyOwner } from "../notify/owner";
 import type { GreetingKind } from "../ai/prompt";
@@ -126,6 +128,9 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
       state.delete(sessionId);
       // Guest hung up before speaking / call never reached the agent → ring them back.
       handleCallEnded(sessionId, { durationSeconds: ev.durationSeconds });
+      // A call put through to the owner: Africa's Talking reports how long the owner's leg lasted (0 = not answered).
+      if (ev.raw.dialDestinationNumber)
+        void transferEnded(sessionId, ev.raw.dialDestinationNumber, Number(ev.raw.dialDurationInSeconds) || 0).catch((e) => log.error("transfer ended", e));
       sendOwnerCallSummary(sessionId, summarizeCall)
         .catch((e) => log.error("owner summary", e))
         .finally(() => dropSession(sessionId));
@@ -268,6 +273,13 @@ export async function handleVoice(kind: string, ev: VoiceEvent, query: Record<st
     const digit = ev.dtmfDigits[0];
     if (digit === "1") {
       try {
+        if (needsOwner(property, "book")) {
+          const { booking } = await requestBooking(bookingId, "phone", sessionId);
+          session.ctx.pendingBookingId = undefined;
+          return respondWithTurn(ev.provider, session, {
+            systemNote: `Guest pressed 1. ${property.owner_name || "The owner"} confirms new bookings personally: booking ${booking.ref} is RESERVED, not confirmed yet. Tell them the reference (spell it), that ${property.owner_name || "the owner"} will confirm by text shortly and that no payment is needed until then. Ask if there is anything else.`,
+          });
+        }
         const b = await finalizeBooking(bookingId);
         session.ctx.pendingBookingId = undefined;
         const deposit = depositNote(b, property);
@@ -353,9 +365,8 @@ async function buildTurnResponse(provider: VoiceProvider, session: ReturnType<ty
         calls.appendLine(session.ctx.sessionId, "system", `Transferred to owner: ${result.action.reason}`);
         return response(said, Dial(p.owner_phone, { callerId: p.at_number || undefined }));
       }
-      // Owner's phone forwards missed calls here, so dialling it could loop: pass the message by SMS instead.
-      if (p.owner_phone)
-        await notifyOwner(p, `Simu Desk: please call back ${session.ctx.callerPhone || "the caller"} - ${result.action.reason}`, "owner-alert");
+      // Owner's phone forwards missed calls here, so dialling it could loop: the tool put the guest on the owner's
+      // to-do list and texted them instead.
       calls.appendLine(session.ctx.sessionId, "system", `Message for owner: ${result.action.reason}`);
       return response(...listen(provider, [said]));
     case "hangup":

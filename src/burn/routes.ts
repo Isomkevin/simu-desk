@@ -9,6 +9,8 @@
 //   POST /dashboard/burn/paybill         the guest pays from the phone's own USSD / SIM menu (Pay Bill, by reference)
 //   POST /dashboard/burn/hangup          end the call from the page
 //   GET  /dashboard/burn/calls           live and recent calls (emulator and real lines) for the desk's switcher
+//   GET  /dashboard/burn/guests          who the desk phone is likely to call (arrivals, in house, upcoming, recent callers)
+//   POST /dashboard/burn/copilot         staff call a guest from the desk phone, with Co-Pilot on or off
 //
 // Public, for a real caller's own phone (the link is texted to them during the call):
 //   GET  /s/:token                        the guest screen, live while they talk
@@ -25,6 +27,8 @@ import { darajaFor } from "../payments/mpesa";
 import { burnCall, callByGuestToken, createBurnCall, recentCalls, type BurnCall } from "./hub";
 import { issueWebCallToken } from "./webcall";
 import { startCopilot } from "./copilot";
+import { guestsToCall } from "./guests";
+import { requestCallback } from "../tasks";
 
 export const burnRoutes = new Hono();
 
@@ -68,8 +72,17 @@ burnRoutes.get("/dashboard/burn/assets/:file", async (c) => {
   if (!/^[\w.-]+$/.test(name)) return c.text("not found", 404);
   const f = Bun.file(join(ASSETS, name));
   if (!(await f.exists())) return c.text("Run `bun run burn:build` first.", 404);
-  const type = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
-  return c.body(await f.arrayBuffer(), 200, { "Content-Type": type, "Cache-Control": "no-cache" });
+  const type = /\.m?js$/.test(name) ? "text/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".woff2") ? "font/woff2" : name.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
+  // Every file revalidates (cheap: a 304 when unchanged), so the 28 MB speech runtime isn't fetched again each visit
+  const etag = `"${f.size.toString(36)}-${Math.round(f.lastModified).toString(36)}"`;
+  if (c.req.header("if-none-match") === etag) return c.body(null, 304, { ETag: etag });
+  return c.body(await f.arrayBuffer(), 200, { "Content-Type": type, "Cache-Control": "no-cache", ETag: etag });
+});
+
+// The short clip Settings › Call transcription uses to test speech-to-text in the browser
+burnRoutes.get("/dashboard/burn/stt-sample.wav", async (c) => {
+  const f = Bun.file(join(import.meta.dir, "..", "web", "assets", "stt-sample.wav"));
+  return c.body(await f.arrayBuffer(), 200, { "Content-Type": "audio/wav", "Cache-Control": "max-age=86400" });
 });
 
 burnRoutes.post("/dashboard/burn/call", async (c) => {
@@ -85,13 +98,20 @@ burnRoutes.post("/dashboard/burn/call", async (c) => {
 // Co-Pilot mode: staff call a guest themselves and the AI listens. `relayed`: the Live call page's desk phone calling
 // the on-screen phone (audio relayed by this server); otherwise the dashboard phone's call, tapped by the browser.
 burnRoutes.post("/dashboard/burn/copilot", async (c) => {
-  const b = (await c.req.json().catch(() => ({}))) as { guest?: string; lodge?: string; relayed?: boolean; wallet?: string };
+  const b = (await c.req.json().catch(() => ({}))) as { guest?: string; lodge?: string; relayed?: boolean; wallet?: string; copilot?: boolean };
   const p = lodgeFor(b.lodge);
   if (!p) return c.json({ error: "No lodge configured" }, 400);
   const guest = normalizePhone(b.guest);
   if (!guest) return c.json({ error: "Enter the guest's number" }, 400);
-  const call = startCopilot(p, guest, !!b.relayed, typeof b.wallet === "string" ? b.wallet.slice(0, 40) : undefined);
-  return c.json({ callId: call.burn.id, staffToken: call.staffToken, guestToken: call.guestToken, guest });
+  const call = startCopilot(p, guest, !!b.relayed, typeof b.wallet === "string" ? b.wallet.slice(0, 40) : undefined, b.copilot !== false);
+  return c.json({ callId: call.burn.id, staffToken: call.staffToken, guestToken: call.guestToken, guest, copilot: call.assisting });
+});
+
+// Who staff are likely to call from the desk phone: arriving today, staying now, coming up soon, then recent callers.
+burnRoutes.get("/dashboard/burn/guests", (c) => {
+  const p = lodgeFor(c.req.query("lodge"));
+  if (!p) return c.json({ guests: [] });
+  return c.json({ guests: guestsToCall(p.id) });
 });
 
 burnRoutes.get("/dashboard/burn/calls", (c) => {
@@ -144,7 +164,7 @@ burnRoutes.post("/dashboard/burn/action", async (c) => {
   const b = (await c.req.json().catch(() => ({}))) as { call?: string; screen?: string; text?: string; form?: Record<string, unknown> };
   const call = burnCall(String(b.call ?? ""));
   if (!call) return c.json({ error: "No such call" }, 404);
-  call.action(b.screen === "guest" ? "guest" : "desk", String(b.text ?? ""), b.form);
+  if (!call.action(b.screen === "guest" ? "guest" : "desk", String(b.text ?? ""), b.form)) return c.json({ ok: false, ended: true }, 409);
   return c.json({ ok: true });
 });
 
@@ -266,7 +286,14 @@ burnRoutes.post("/s/:token/action", async (c) => {
   const call = callByGuestToken(c.req.param("token"));
   if (!call) return c.json({ error: "expired" }, 404);
   const b = (await c.req.json().catch(() => ({}))) as { text?: string; form?: Record<string, unknown> };
-  call.action("guest", String(b.text ?? ""), b.form);
+  if (!call.action("guest", String(b.text ?? ""), b.form)) {
+    // The call is over: nobody can act on the tap now, so it goes on the owner's call-back list instead of nowhere.
+    const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const queued = text && call.phone
+      ? await requestCallback(call.property, { phone: call.phone, reason: `tapped "${text}" on their screen after the call ended`, source: "screen", sessionId: call.sessionId }).then(() => true, () => false)
+      : false;
+    return c.json({ ok: false, ended: true, queued, lodge: call.property.name, owner: call.property.owner_name, phone: call.property.at_number }, 409);
+  }
   return c.json({ ok: true });
 });
 

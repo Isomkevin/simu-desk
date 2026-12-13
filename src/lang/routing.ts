@@ -8,6 +8,7 @@
 // Defaults come from what providers document plus which keys/servers are configured. The operator can pin a
 // route per language in the admin panel (server setting "lang.route.<code>"), e.g. after an evaluation shows
 // Kinyarwanda is clearer through a self-hosted Omnilingual ASR server than through Gemini Live.
+import { localHears, localStt } from "../ai/localstt";
 import { config } from "../config";
 import { getSetting, setSetting } from "../governance";
 import { isDocumented, language } from "./languages";
@@ -62,6 +63,9 @@ export function routeFor(lang: string): Route {
   if (speechServer.sttUrl(code)) {
     stt = "openai-compatible";
     reasons.push(`Speech-to-text: your speech server (${speechServer.sttUrl(code)}).`);
+  } else if (localHears(code, "receptionist")) {
+    stt = "openai-compatible";
+    reasons.push(`Speech-to-text: this server's own Whisper server (${localStt().url}); the AI receptionist hears through it too.`);
   } else if (isDocumented(code, "stt", "gemini-audio")) {
     reasons.push("Speech-to-text: Gemini listens to the audio directly (documented).");
   } else {

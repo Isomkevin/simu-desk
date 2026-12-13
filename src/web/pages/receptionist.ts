@@ -7,7 +7,8 @@ import { greeting } from "../../ai/prompt";
 import { forwardingCodes } from "../../callbacks";
 import { sipStatus } from "../../voice/sip/ua";
 import { current, hidden } from "../ctx";
-import { badge, field, href, icon, input, layout, pageHead, panel, phone, toggle } from "../ui";
+import { badge, field, href, icon, input, layout, pageHead, panel, phone, textarea, toggle } from "../ui";
+import { APPROVAL_LABELS, approvals, cancellationPolicy, REFUND_LABELS } from "../../rules";
 import { langSettings, orderedLanguages } from "../../lang/settings";
 import { languageName } from "../../lang/languages";
 
@@ -53,13 +54,46 @@ ${p.auto_callback ? greet("Ring-backs", greeting(p, "callback"), "When it calls 
       sip?.registered ? "" : `<p class="prose small" style="margin-top:12px">For natural conversation, ask Africa's Talking for a SIP login on your number and add it to the server settings. Calls fall back to step-by-step automatically if it ever drops.</p>`
     }`;
 
+    const rules = approvals(p);
+    const policy = cancellationPolicy(p);
+    const ownPolicy = !!(p.cancellation_policy ?? "").trim();
     const handover = `<ul class="rules">
 <li>${icon("check", 16)}<span>Answers questions using only <a href="${href("/dashboard/knowledge", p)}">what you've told it</a>. If it doesn't know, it says so.</span></li>
-<li>${icon("check", 16)}<span>Checks real availability before quoting, holds the room for ${config.holdMinutes} minutes, and asks the guest to confirm.</span></li>
-<li>${icon("check", 16)}<span>${p.deposit_percent ? `Asks for a ${p.deposit_percent}% deposit by M-Pesa while the guest is still on the line.` : "Takes bookings without a deposit."} <a href="${href("/dashboard/rooms", p)}">Change</a></span></li>
-<li>${icon("check", 16)}<span>Finds, moves and cancels existing bookings for callers.</span></li>
-<li>${icon("user", 16)}<span>Hands over to ${h(owner)} for complaints, groups over 8, events, discounts and emergencies, and texts you a message to call back.</span></li>
-<li>${icon("lock", 16)}<span>Never invents prices, facilities or availability, and never offers discounts.</span></li></ul>`;
+<li>${icon(rules.book === "owner" ? "user" : "check", 16)}<span>${
+      rules.book === "owner"
+        ? `Checks real availability, reserves the room and puts the booking on <a href="${href("/dashboard/requests", p)}">your to-do list</a>. Nothing is confirmed or charged until you approve.`
+        : `Checks real availability before quoting, holds the room for ${config.holdMinutes} minutes, and confirms once the guest says yes.`
+    }</span></li>
+<li>${icon("check", 16)}<span>${p.deposit_percent ? `Asks for a ${p.deposit_percent}% deposit by M-Pesa${rules.book === "owner" ? " once you've approved" : " while the guest is still on the line"}.` : "Takes bookings without a deposit."} <a href="${href("/dashboard/rooms", p)}">Change</a></span></li>
+<li>${icon(rules.change === "owner" || rules.cancel === "owner" ? "user" : "check", 16)}<span>${
+      rules.change === "owner"
+        ? rules.cancel === "owner"
+          ? "Finds existing bookings for callers, and passes changes and cancellations to you."
+          : "Finds existing bookings for callers, passes changes to you and cancels bookings itself."
+        : rules.cancel === "owner"
+          ? "Finds existing bookings for callers, moves them itself and passes cancellations to you."
+          : "Finds, moves and cancels existing bookings for callers."
+    }</span></li>
+<li>${icon("user", 16)}<span>Hands over to ${h(owner)} for complaints, groups over 8, events, discounts and emergencies: ${
+      p.owner_phone && !p.forwarding_enabled && !sip?.registered ? "on a phone call it puts the guest straight through to you (if you miss it, you get a text)" : "it texts you"
+    }, and the guest goes on your <a href="${href("/dashboard/requests", p)}">call-back list</a>.</span></li>
+<li>${icon("lock", 16)}<span>Never invents prices, facilities or availability, never offers discounts, and never sends refunds.</span></li></ul>`;
+
+    const choice = (name: string, value: string, current: string, title: string, hint: string) =>
+      `<label class="radio-row"><input type="radio" name="${name}" value="${value}"${current === value ? " checked" : ""}><span><b>${title}</b><span class="field-h">${hint}</span></span></label>`;
+    const ruleGroup = (k: "book" | "change" | "cancel") =>
+      `<fieldset class="rule-g"><legend>${APPROVAL_LABELS[k].title}</legend><div class="rule-opts">${choice(k, "auto", rules[k], "Receptionist does it", APPROVAL_LABELS[k].auto)}${choice(k, "owner", rules[k], "Ask me first", APPROVAL_LABELS[k].owner)}</div></fieldset>`;
+    const rulesForm = `<form method="post" action="${href("/dashboard/settings/rules", p)}" class="form">${hidden("_to", "/dashboard/receptionist#rules")}
+${field(
+  "Cancellation policy",
+  textarea("cancellation_policy", policy, 'rows="3" maxlength="1200" placeholder="Free cancellation up to 72 hours before arrival. After that the deposit is kept, but we can move your dates once."'),
+  ownPolicy ? "Read to every guest who wants to cancel, before anything is cancelled." : policy ? "Taken from your answers to common questions. Edit it here to make it the policy guests hear." : "Guests who want to cancel hear this first. Without it, the receptionist says you'll explain.",
+)}
+<p class="field-l" style="margin-top:6px">What the receptionist may do on its own</p>
+<div class="rule-grid">${ruleGroup("book")}${ruleGroup("change")}${ruleGroup("cancel")}
+<fieldset class="rule-g"><legend>Refunds</legend><div class="rule-opts">${choice("refund", "policy", rules.refund, "Follow my policy", REFUND_LABELS.policy)}${choice("refund", "owner", rules.refund, "I decide each one", REFUND_LABELS.owner)}</div></fieldset></div>
+<p class="note" style="margin-top:4px">${icon("info", 16)}<span>Whatever you choose, refunds land on <a href="${href("/dashboard/requests", p)}">your to-do list</a>: Simu Desk never sends money back by itself. Lodge staff using Co-Pilot on a live call aren't held by these rules.</span></p>
+<div class="form-foot"><button class="btn">Save rules</button></div></form>`;
 
     const fc = p.at_number ? forwardingCodes(p) : null;
     const codeRow = (label: string, code: string) => `<div class="code-r"><div><b>${label}</b><div><code>${h(code)}</code></div></div><button type="button" class="btn btn-quiet btn-sm" data-copy="${h(code)}">${icon("copy", 14)}Copy</button></div>`;
@@ -81,6 +115,7 @@ ${status}
 <div class="stack">
  ${panel("Phone numbers", numbers)}
  ${panel("What callers hear", sounds)}
+ ${panel("Rules and approvals", rulesForm, { id: "rules", sub: "Your cancellation policy, and what waits for your OK." })}
  ${panel("Missed calls", missed, { id: "missed", sub: "Turn calls you can't take into bookings." })}
 </div>
 <div class="stack">

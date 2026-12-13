@@ -29,6 +29,8 @@ export function seedDemo(opts: { atNumber?: string; ownerPhone?: string } = {}):
     ring_seconds: 20,
     auto_callback: 1,
   });
+  // A map pin for the directions texts (fictional spot on the South Lake Road).
+  properties.update(id, { map_link: "https://maps.google.com/?q=-0.7754,36.3622" });
 
   roomTypes.create({
     property_id: id,

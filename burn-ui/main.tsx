@@ -105,10 +105,23 @@ function App() {
                 {s.desk.streaming && <span className="drawing">drawing…</span>}
                 {s.desk.error && <span className="err">{s.desk.error}</span>}
               </div>
+              {s.notice && !!(s.desk.program || s.desk.raw) && (
+                <div className="tap-notice" role="alert">
+                  {s.notice}
+                  <button onClick={() => call.clearNotice()} aria-label="Dismiss">
+                    ×
+                  </button>
+                </div>
+              )}
+              {s.copilotCall && (s.phase === "live" || s.phase === "dialing") && !s.aiOn && !!(s.desk.program || s.desk.raw) && (
+                <div className="ai-paused">
+                  <b>Co-Pilot is off</b> · the call is being transcribed, but this screen is paused and taps aren't acted on. Turn Co-Pilot on from the desk phone and it catches up on everything said so far.
+                </div>
+              )}
               <Screen
                 stream={s.desk}
                 onAction={(text, form) => void call.action("desk", text, form)}
-                empty={<Idle phase={s.phase} notice={s.notice} copilot={s.copilotCall} />}
+                empty={<Idle phase={s.phase} notice={s.notice} copilot={s.copilotCall} aiOn={s.aiOn} />}
               />
               {source && <Source s={s} />}
             </main>
@@ -170,13 +183,13 @@ function CallBadge({ s }: { s: CallState }) {
   );
 }
 
-function Idle({ phase, notice, copilot }: { phase: CallState["phase"]; notice: string; copilot?: boolean }) {
+function Idle({ phase, notice, copilot, aiOn }: { phase: CallState["phase"]; notice: string; copilot?: boolean; aiOn?: boolean }) {
   return (
     <div className="idle">
       {phase === "idle" && (
         <>
           <h2>Waiting for a call</h2>
-          <p>Call the lodge from the phone on the right, or turn on Co-Pilot on the desk phone and call the guest yourself. As the guest talks, this screen builds itself for each moment of the call, and the guest gets their own screen on their phone.</p>
+          <p>Call the lodge from the phone on the right, or call a guest yourself from the desk phone with Co-Pilot. As the guest talks, this screen builds itself for each moment of the call, and the guest gets their own screen on their phone.</p>
           <ol>
             <li>Open Phone and press the green button</li>
             <li>Ask for a room for your dates</li>
@@ -184,8 +197,15 @@ function Idle({ phase, notice, copilot }: { phase: CallState["phase"]; notice: s
           </ol>
         </>
       )}
-      {phase === "dialing" && <h2>{copilot ? "Calling the guest… the co-pilot listens once they answer" : "Connecting the receptionist…"}</h2>}
-      {phase === "live" && <h2>Listening…</h2>}
+      {phase === "dialing" && <h2>{copilot ? (aiOn ? "Calling the guest… Co-Pilot listens once they answer" : "Calling the guest… (Co-Pilot off)") : "Connecting the receptionist…"}</h2>}
+      {phase === "live" && (copilot && !aiOn ? (
+        <>
+          <h2>Co-Pilot is off</h2>
+          <p>The call is being transcribed on the right. Turn Co-Pilot on from the desk phone and this screen builds itself from everything said so far.</p>
+        </>
+      ) : (
+        <h2>Listening…</h2>
+      ))}
       {(phase === "failed" || notice) && <p className="err">{notice}</p>}
     </div>
   );
@@ -198,7 +218,14 @@ function Transcript({ s }: { s: CallState }) {
   }, [s.transcript.length]);
   return (
     <div className="panel">
-      <div className="panel-title">Transcript</div>
+      <div className="panel-title">
+        Transcript
+        {s.copilotCall && (s.phase === "live" || s.phase === "dialing") && (
+          <span className={`stt-where${s.sttWhere === "browser" ? " local" : ""}`} title={s.sttWhere === "browser" ? "Transcribed on this computer: the audio isn't sent to an AI service" : "Transcribed by the server's speech-to-text"}>
+            {s.sttWhere === "browser" ? "in this browser" : "on the server"}
+          </span>
+        )}
+      </div>
       <div className="transcript" ref={ref}>
         {!s.transcript.length && <div className="muted">The conversation appears here.</div>}
         {s.transcript.map((t, i) => (

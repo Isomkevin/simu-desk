@@ -24,7 +24,11 @@ import {
 import { status as consoleStatus } from "../../consolelink";
 import { registerAdminLanguages } from "./adminlang";
 import { registerAdminKeys } from "./adminkeys";
-import { adminLayout, ago, badge, confirmForm, field, input, pageHead, panel } from "../ui";
+import { adminLayout, ago, badge, confirmForm, field, input, pageHead, panel, toggle } from "../ui";
+import { cleanUrl, DEFAULT_LOCAL_MODEL, LOCAL_MODELS, localStt, saveLocalStt, WHISPER_LANGS, type SttFallback, type SttScope } from "../../ai/localstt";
+import { testLocalStt } from "../../ai/stt";
+import { LANGUAGES } from "../../lang/languages";
+import { join as joinPath } from "node:path";
 
 export const CATEGORY: Record<Category, string> = {
   ai_voice: "AI voice (realtime)",
@@ -314,7 +318,8 @@ ${priceField("Phone minute estimate, KES", "telcoKesPerMin", pb.telcoKesPerMin, 
 </div>`,
 )}
 <div class="form-foot"><button class="btn">Save settings</button></div>
-</form>`;
+</form>
+${speechPanel(c.req.query("stt"))}`;
   return c.html(adminLayout({ title: "Server settings", active: "settings", body }));
 });
 
@@ -346,4 +351,102 @@ adminRoutes.post("/admin/settings", async (c) => {
   };
   setSetting("prices", JSON.stringify(saved));
   return go(c, "/admin/settings", { msg: "Server settings saved. New rates apply to costs from now on." });
+});
+
+// ── Speech-to-text on this server (src/ai/localstt.ts) ────────────────────────────────
+
+const SAMPLE_TEXT = "Hello, I would like to book the Lake View Cottage for two nights from Friday.";
+
+/** A labelled group of radio rows (not a <label>: the rows are labels themselves) */
+const group = (title: string, body: string) => `<div class="field"><span class="field-l">${title}</span>${body}</div>`;
+
+function speechPanel(result?: string) {
+  let cfg = localStt();
+  // After Test, show the form as it was tested (not yet saved)
+  try {
+    const t = result ? (JSON.parse(result).form as Partial<typeof cfg> | undefined) : undefined;
+    if (t) cfg = { ...cfg, ...t, url: cleanUrl(t.url) || cfg.url };
+  } catch {}
+  const radios = (name: string, v: string, opts: [string, string, string][]) =>
+    `<div class="stack radio-group" style="gap:8px" role="radiogroup">${opts
+      .map(([val, label, hint]) => `<label class="radio-row"><input type="radio" name="${name}" value="${val}"${v === val ? " checked" : ""}><span><b>${label}</b><span class="field-h">${hint}</span></span></label>`)
+      .join("")}</div>`;
+  const known = LOCAL_MODELS.some((m) => m.id === cfg.model);
+  const models = `<select name="model">${LOCAL_MODELS.map((m) => `<option value="${h(m.id)}"${m.id === cfg.model ? " selected" : ""}>${h(m.label)}</option>`).join("")}${
+    known ? "" : `<option value="${h(cfg.model)}" selected>${h(cfg.model)}</option>`
+  }</select>`;
+  const notHeard = LANGUAGES.filter((l) => !WHISPER_LANGS.has(l.code)).map((l) => l.name);
+  const from = result ? "Tested below; not saved yet." : { panel: "Set here.", env: "From STT_URL in the environment until you save here.", off: "Not set up yet." }[cfg.source];
+  let tested = "";
+  if (result) {
+    try {
+      const r = JSON.parse(result) as { ok: boolean; text?: string; error?: string; ms: number };
+      tested = r.ok
+        ? `<div class="note ok" role="status"><span><b>It works.</b> Heard in ${(r.ms / 1000).toFixed(1)} s: “${h(r.text || "(nothing)")}”<br><span class="muted small">The sample says: “${SAMPLE_TEXT}”</span></span></div>`
+        : `<div class="note warn" role="alert"><span><b>That didn't work.</b> ${h(friendly(r.error ?? ""))}</span></div>`;
+    } catch {}
+  }
+  return `<form method="post" action="/admin/settings/speech" class="form stack" id="speech">
+${panel(
+  "Speech-to-text on this server",
+  `<p class="muted small" style="margin:0 0 12px">Transcribe calls with a Whisper server you run yourself, so call audio doesn't go to an AI provider to be written down. ${from}</p>
+${tested}
+${toggle("on", cfg.on, "Transcribe on this server", "Off: transcription uses each language's usual route (Gemini unless you've set another).")}
+<div class="grid g-2" style="gap:16px;margin-top:12px">
+${field("Speech server address", input("url", cfg.url, 'placeholder="http://127.0.0.1:8000" required'), "An OpenAI-compatible server such as speaches. To start one on this machine: <code>docker compose --profile speech-cpu up -d</code> (see deploy/speech-local).")}
+${field("Model", models, "The server downloads it on first use. Larger models hear better and need more CPU or a GPU.")}
+</div>
+<div class="grid g-2" style="gap:16px;margin-top:16px">
+${group("Use it for", radios("scope", cfg.scope, [
+  ["desk", "Desk-phone calls", "Co-Pilot and calls staff make from the desk phone."],
+  ["all", "Every call", "The AI receptionist's calls too. It then hears through this server and switches from Gemini Live to step-by-step turns, which are a little slower."],
+]))}
+${group("If the speech server is down", radios("fallback", cfg.fallback, [
+  ["cloud", "Fall back to the cloud", "The language's usual route transcribes instead, so nothing is missed."],
+  ["none", "Don't send audio out", "That part of the call goes untranscribed. Lodges can choose differently in their own Settings."],
+]))}
+</div>
+<p class="field-h" style="margin-top:12px">Whisper doesn't know ${h(notHeard.join(", "))}: those keep their usual route. A language with its own server (<code>STT_URL_RW</code> and so on) keeps that server. This covers transcription only: the AI receptionist still thinks with its language model.</p>`,
+)}
+<div class="form-foot"><button class="btn btn-quiet" formaction="/admin/settings/speech/test">Test with a sample call</button><button class="btn">Save speech settings</button></div>
+</form>`;
+}
+
+/** Speech server errors in plain words */
+function friendly(err: string) {
+  if (/ECONNREFUSED|Unable to connect|ConnectionRefused|fetch failed/i.test(err)) return "Nothing answered at that address. Is the speech server running? (docker compose --profile speech-cpu up -d)";
+  if (/timed? ?out|TimeoutError|aborted/i.test(err)) return "The speech server took too long. The model may still be downloading or loading; try again in a minute, or pick a smaller model.";
+  if (/HTTP 404/.test(err)) return "The speech server answered, but doesn't have that model yet. Download it with ./speech-local/pull-model.sh, then test again.";
+  return err;
+}
+
+const speechForm = async (c: any) => {
+  const f = await c.req.parseBody();
+  return {
+    on: f.on === "1",
+    url: cleanUrl(String(f.url ?? "")),
+    model: String(f.model ?? "").trim().slice(0, 120) || DEFAULT_LOCAL_MODEL,
+    scope: (f.scope === "all" ? "all" : "desk") as SttScope,
+    fallback: (f.fallback === "none" ? "none" : "cloud") as SttFallback,
+  };
+};
+
+adminRoutes.post("/admin/settings/speech", async (c) => {
+  const v = await speechForm(c);
+  if (!v.url) return go(c, "/admin/settings#speech", { err: "Give the speech server's address, starting with http:// or https://." });
+  saveLocalStt(v);
+  return go(c, "/admin/settings#speech", {
+    msg: v.on ? `Calls are now transcribed on ${v.url}${v.scope === "all" ? ", the AI receptionist's too" : " (desk-phone calls)"}.` : "Speech-to-text on this server is off.",
+  });
+});
+
+/** Transcribe the bundled sample with the address and model in the form (saved or not). */
+adminRoutes.post("/admin/settings/speech/test", async (c) => {
+  const v = await speechForm(c);
+  if (!v.url) return go(c, "/admin/settings#speech", { err: "Give the speech server's address, starting with http:// or https://." });
+  const wav = await Bun.file(joinPath(import.meta.dir, "..", "assets", "stt-sample.wav")).arrayBuffer();
+  const r = await testLocalStt(v.url, v.model, { mimeType: "audio/wav", data: Buffer.from(wav).toString("base64") });
+  const u = new URL("/admin/settings", "http://x");
+  u.searchParams.set("stt", JSON.stringify({ ...r, form: v }));
+  return c.redirect(u.pathname + u.search + "#speech");
 });

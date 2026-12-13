@@ -118,6 +118,18 @@ services:
           devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
     restart: unless-stopped
 
+  # ── Optional: speech-to-text on this server's CPU (Whisper via speaches) ──────────────────
+  # docker compose --profile speech-cpu up -d && ./speech-local/pull-model.sh
+  # Then Admin › Server settings › Speech-to-text on this server: address http://127.0.0.1:8000, Test, Save.
+  # (The voice-gpu profile's speaches already serves speech-to-text on :8000: use that instead of this on a GPU box.)
+  speaches-cpu:
+    profiles: [speech-cpu]
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    network_mode: host # listens on :8000
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+    restart: unless-stopped
+
   # ── Optional: Kinyarwanda (and other languages) speech-to-text on this server's GPU ─────────
   # docker compose --profile speech-gpu up -d   then set STT_URL_RW=http://127.0.0.1:8010 in .env
   # Meta Omnilingual ASR, Apache 2.0. Measure with `bun run lang-eval` before routing calls (docs/16-languages.md).

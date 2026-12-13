@@ -9,6 +9,7 @@ import { sendSms } from "../../channels/sms";
 import { forwardingSms } from "../../callbacks";
 import { bookingsCount } from "../data";
 import { current, go, safeTo } from "../ctx";
+import { approvals, normalizeMapLink, type Approvals } from "../../rules";
 
 type Body = Record<string, unknown>;
 const TEXT_FIELDS = ["name", "location", "owner_name", "checkin_time", "checkout_time", "description", "directions"] as const;
@@ -34,8 +35,32 @@ export function registerForms(r: Hono) {
     const p = current(c);
     if (!p) return c.redirect("/dashboard");
     const f = await c.req.parseBody();
-    properties.update(p.id, propertyPatch(f));
-    return go(c, properties.byId(p.id), safeTo(f._to, "/dashboard/settings"), { msg: String(f._msg ?? "Saved.") });
+    const patch = propertyPatch(f);
+    let err = "";
+    if ("map_link" in f) {
+      const m = normalizeMapLink(String(f.map_link ?? ""));
+      if ("link" in m) patch.map_link = m.link;
+      else err = `Saved, except the map pin: ${m.error}`;
+    }
+    properties.update(p.id, patch);
+    return go(c, properties.byId(p.id), safeTo(f._to, "/dashboard/settings"), err ? { err } : { msg: String(f._msg ?? "Saved.") });
+  });
+
+  // Lodge rules: the cancellation policy and what needs the owner's OK (src/rules.ts).
+  r.post("/dashboard/settings/rules", async (c) => {
+    const p = current(c);
+    if (!p) return c.redirect("/dashboard");
+    const f = await c.req.parseBody();
+    const one = <T extends string>(v: unknown, ok: readonly T[], d: T): T => (ok.includes(String(v) as T) ? (String(v) as T) : d);
+    const now = approvals(p);
+    const next: Approvals = {
+      book: one(f.book, ["auto", "owner"] as const, now.book),
+      change: one(f.change, ["auto", "owner"] as const, now.change),
+      cancel: one(f.cancel, ["auto", "owner"] as const, now.cancel),
+      refund: one(f.refund, ["policy", "owner"] as const, now.refund),
+    };
+    properties.update(p.id, { approvals: JSON.stringify(next), ...("cancellation_policy" in f ? { cancellation_policy: String(f.cancellation_policy ?? "").trim().slice(0, 1200) } : {}) });
+    return go(c, p, safeTo(f._to, "/dashboard/receptionist#rules"), { msg: "Rules saved. The receptionist follows them from now on." });
   });
 
   r.post("/dashboard/settings/missed", async (c) => {

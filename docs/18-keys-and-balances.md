@@ -1,6 +1,7 @@
 # 18 · Several AI keys, running out, and balances
 
-A single Gemini key can run out of its daily quota in a busy day. Simu Desk can hold several keys and move calls
+A single Gemini key can run out of its daily quota in a busy day (a free key in about one or two calls: see
+[guide 21](21-ai-capacity-and-options.md)). Simu Desk can hold several keys and move calls
 to the next one when one runs out, with the owner or operator kept in control. It also shows every key and
 balance that is running low or used up.
 

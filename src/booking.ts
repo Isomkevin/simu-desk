@@ -218,7 +218,7 @@ export interface ChangeInput {
 }
 
 /** Moves a confirmed or held booking to new dates / room type if inventory allows. Re-prices the stay. */
-export function changeBooking(id: number, change: ChangeInput): Booking {
+export function changeBooking(id: number, change: ChangeInput, opts: { dryRun?: boolean } = {}): Booking {
   const b = getBooking(id);
   if (!b || (b.status !== "confirmed" && b.status !== "held")) throw new BookingError("not_found", "No active booking to change.");
   const checkIn = change.checkIn ?? b.check_in;
@@ -233,6 +233,8 @@ export function changeBooking(id: number, change: ChangeInput): Booking {
     if (avail.available_units < b.units) throw new BookingError("unavailable", `${room.name} is not free for those dates.`);
     const nights = nightsBetween(checkIn, checkOut);
     const total = room.price_per_night * nights * b.units;
+    // A change waiting for the owner's OK: check it would go through, change nothing.
+    if (opts.dryRun) return { ...b, check_in: checkIn, check_out: checkOut, room_type_id: room.id, guests, nights, total };
     db.query(
       `UPDATE bookings SET check_in = $in, check_out = $out, room_type_id = $rt, guests = $g, nights = $n, total = $t,
         notes = TRIM(notes || ' ' || $note), updated_at = $now WHERE id = $id`,

@@ -17,3 +17,4 @@ body { margin: 0; background: #f4f1ea; font-family: ui-sans-serif, system-ui, -a
 .g-screen .is-streaming { opacity: 0.92; }
 .g-empty { padding: 48px 20px; text-align: center; color: #6b776f; }
 .g-sent { position: sticky; bottom: 0; margin: 0 14px max(14px, env(safe-area-inset-bottom)); padding: 12px 14px; border-radius: 12px; background: #14211c; color: #fff; font-size: 14px; }
+.g-refused{background:#FDF1E7;color:#7A3B0A;border-color:#F1C9A5}

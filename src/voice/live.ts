@@ -364,8 +364,7 @@ export class LiveSession {
       if (typeof result.error === "string") this.toolErrors++;
       const action = ctx.action as AgentContext["action"];
       if (action?.type === "transfer") {
-        if (ctx.property.owner_phone && !this.opts.test)
-          await notifyOwner(ctx.property, `Simu Desk: please call back ${ctx.callerPhone} - ${action.reason}`, "owner-alert");
+        // The tool already put the guest on the owner's to-do list and texted the owner.
         result = { ...result, transferring: false, note: "Tell the guest the owner will call them back within a few minutes." };
       }
       if (action?.type === "hangup") this.hangupAfterTurn = true;

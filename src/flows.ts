@@ -1,5 +1,6 @@
 // Business flows shared by every channel: what happens when a booking is confirmed, changed, cancelled or paid,
 // and what the owner hears about after a call.
+import { directionsForText } from "./rules";
 import { bookingByCheckoutId, confirmBooking, getBooking, setPayment } from "./booking";
 import { burnBus } from "./burn/bus";
 import type { Booking, Property } from "./db";
@@ -152,7 +153,7 @@ function vars(b: Booking, p: Property, room = roomTypes.byId(b.room_type_id)?.na
     deposit: money(b.deposit, p.currency),
     balance: money(b.total - b.deposit, p.currency),
     checkin: p.checkin_time,
-    directions: p.directions.slice(0, 120),
+    directions: directionsForText(p),
     money_app: lodgeMarket(p).mobileMoney,
   };
 }

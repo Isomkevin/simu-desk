@@ -99,6 +99,9 @@ function wavBase64(pcm: Int16Array, rate = RATE): string {
   return Buffer.concat([h, data]).toString("base64");
 }
 
+/** What the desk's call badge says */
+const brainText = (on: boolean) => (on ? "Co-Pilot on" : "Co-Pilot off · transcribing");
+
 export class CopilotCall {
   readonly burn: BurnCall;
   readonly staffToken = crypto.randomUUID().replace(/-/g, "");
@@ -110,14 +113,24 @@ export class CopilotCall {
   private queue: Promise<void> = Promise.resolve();
   private working = false;
   private ended = false;
+  /**
+   * Co-Pilot on: the AI draws the desk screen from the conversation and acts on staff taps. Off: the call is still
+   * transcribed (so the record is complete and Co-Pilot has the whole conversation if it's switched on later), but
+   * nothing is drawn or acted on. Staff can switch it either way at any point in the call.
+   */
+  assisting: boolean;
+  /** Sides transcribed in the staff member's browser (Settings › Call transcription): they send text, not work */
+  private browserSides = new Set<"staff" | "guest">();
 
-  constructor(readonly property: Property, readonly guestPhone: string, readonly relayed: boolean, wallet?: string) {
+  constructor(readonly property: Property, readonly guestPhone: string, readonly relayed: boolean, wallet?: string, assisting = true) {
+    this.assisting = assisting;
     const sessionId = `copilot-${crypto.randomUUID().slice(0, 12)}`;
     calls.start(sessionId, property.id, guestPhone, "copilot", "copilot", "outbound");
     this.lang = new CallLanguage(langSettings(property));
     // The emulator's number on a relayed call; a real guest's number otherwise (texts go to the real phone)
     this.burn = createBurnCall(property, guestPhone, { kind: relayed ? "emulator" : "phone", sessionId, mode: "copilot", wallet });
     this.burn.attach({ pushNote: (n) => void this.act(n), language: () => this.lang.current });
+    if (!assisting) this.burn.pause(true);
     this.ears = {
       staff: new Utterances((pcm, at) => this.heard("staff", pcm, at)),
       guest: new Utterances((pcm, at) => this.heard("guest", pcm, at)),
@@ -129,7 +142,7 @@ export class CopilotCall {
     const who = side.startsWith("staff") ? "staff" : "guest";
     if (!side.endsWith("-tap")) this.sockets[who] = ws;
     if (this.burn.status === "connecting" && (!this.relayed || (this.sockets.staff && this.sockets.guest))) {
-      this.burn.onLive({ type: "brain", text: "Co-Pilot (listening)" });
+      this.burn.onLive({ type: "brain", text: brainText(this.assisting) });
       this.burn.onLive({ type: "ready", text: "" });
       for (const s of Object.values(this.sockets)) s?.send(JSON.stringify({ type: "connected" }));
     }
@@ -138,7 +151,7 @@ export class CopilotCall {
   /** Audio from one side: heard by the co-pilot, and passed to the other side on a relayed call. */
   audio(side: CopilotSide, pcm: Int16Array) {
     const who = side.startsWith("staff") ? "staff" : "guest";
-    this.ears[who].push(pcm);
+    if (!this.browserSides.has(who)) this.ears[who].push(pcm);
     if (this.relayed && !side.endsWith("-tap")) {
       const other = this.sockets[who === "staff" ? "guest" : "staff"];
       other?.send(int16ToBytes(resample(pcm, RATE, OUT_RATE)));
@@ -157,6 +170,42 @@ export class CopilotCall {
     }
   }
 
+  /** A side's browser says it transcribes (or, if it ran into trouble, that the server should take over again). */
+  setBrowserStt(who: "staff" | "guest", on: boolean) {
+    if (on) {
+      this.ears[who].flush();
+      this.browserSides.add(who);
+    } else this.browserSides.delete(who);
+  }
+
+  /** A line the browser transcribed: written down exactly like one the server heard. */
+  browserHeard(who: "staff" | "guest", text: string) {
+    if (!this.browserSides.has(who) || this.ended) return;
+    const clean = text.replace(/\s+/g, " ").trim().slice(0, 2000);
+    if (!clean) return;
+    this.queue = this.queue.then(() => this.written(who, clean));
+  }
+
+  /** One transcribed line, from wherever it was heard */
+  private written(who: "staff" | "guest", text: string, heard?: { lang: string; confidence: number }) {
+    // Both people speak the call's language here (staff choose it as much as the guest)
+    this.lang.observeGuest(text, heard);
+    calls.appendLine(this.burn.sessionId, who === "guest" ? "guest" : "staff", text);
+    this.burn.onLive({ type: "transcript", text, role: who === "guest" ? "guest" : "staff" });
+  }
+
+  /**
+   * Staff switched Co-Pilot on or off during the call. On: the desk is redrawn at once from everything said so far
+   * (the transcript never stopped) and taps are acted on again. Off: the screen holds still; the transcript goes on.
+   */
+  setAssisting(on: boolean) {
+    if (this.ended || this.assisting === on) return;
+    this.assisting = on;
+    this.burn.pause(!on);
+    this.burn.onLive({ type: "brain", text: brainText(on) });
+    for (const s of Object.values(this.sockets)) s?.send(JSON.stringify({ type: "copilot", on }));
+  }
+
   end() {
     if (this.ended) return;
     this.ended = true;
@@ -168,15 +217,12 @@ export class CopilotCall {
 
   private heard(who: "staff" | "guest", pcm: Int16Array, at: number) {
     const audio = { mimeType: "audio/wav", data: wavBase64(pcm) };
-    const stt = transcribeAudio(audio, { lang: this.lang.current, candidates: this.lang.enabled, vocabulary: vocabulary(getSession(this.burn.sessionId, this.property, this.guestPhone, "realtime").ctx) });
+    const stt = transcribeAudio(audio, { purpose: "desk", propertyId: this.property.id, lang: this.lang.current, candidates: this.lang.enabled, vocabulary: vocabulary(getSession(this.burn.sessionId, this.property, this.guestPhone, "realtime").ctx) });
     this.queue = this.queue.then(async () => {
       const r = await stt.catch(() => null);
       const text = r?.text?.trim();
       if (!text) return;
-      // Both people speak the call's language here (staff choose it as much as the guest)
-      this.lang.observeGuest(text, r?.lang ? { lang: r.lang, confidence: r.confidence ?? 0.6 } : undefined);
-      calls.appendLine(this.burn.sessionId, who === "guest" ? "guest" : "staff", text);
-      this.burn.onLive({ type: "transcript", text, role: who === "guest" ? "guest" : "staff" });
+      this.written(who, text, r?.lang ? { lang: r.lang, confidence: r.confidence ?? 0.6 } : undefined);
       void at;
     });
   }
@@ -186,11 +232,19 @@ export class CopilotCall {
    * tools and says, for staff, what it did and one line they could say. Nothing is said to the guest by the AI.
    */
   private async act(note: string) {
+    if (!this.assisting) {
+      this.burn.copilotSays("Co-Pilot is off for this call. Turn it on to have me do that.");
+      return;
+    }
     if (this.working) await this.queue;
     this.working = true;
     try {
       const session = getSession(this.burn.sessionId, this.property, this.guestPhone, "realtime");
       session.ctx.callerPhone = this.guestPhone;
+      // Staff are asking (no identity checks on bookings), in the language this call is in (not the lodge's default)
+      session.ctx.staff = true;
+      if (session.lang.current !== this.lang.current) session.lang.select(this.lang.current, "requested");
+      session.ctx.lang = session.lang.current;
       const heard = this.burn.transcript
         .slice(-16)
         .map((t) => `${t.role === "guest" ? "Guest" : "Staff"}: ${t.text}`)
@@ -211,8 +265,13 @@ export class CopilotCall {
         await Bun.sleep(4000 + i * 4000);
         r = await runTurn(session, note(true));
       }
-      this.burn.onLive({ type: "tool", text: "", data: { name: "copilot", args: { asked: note }, result: { reply: r.reply } } });
-      this.burn.copilotSays(r.reply);
+      this.burn.onLive({ type: "tool", text: "", data: { name: "copilot", args: { asked: note }, result: { reply: r.reply, failed: !!r.failed } } });
+      // A failed turn's reply is the line meant for a guest: staff need to know what happened instead
+      this.burn.copilotSays(
+        r.failed
+          ? "I couldn't finish that: the AI service is busy or not answering. Check the booking on the desk screen before you ask again, in case part of it went through."
+          : r.reply,
+      );
     } catch (err) {
       log.warn(`copilot: action failed: ${(err as Error).message}`);
       this.burn.copilotSays(`I couldn't do that: ${(err as Error).message}`);
@@ -226,8 +285,8 @@ export class CopilotCall {
 
 const byToken = new Map<string, { call: CopilotCall; side: CopilotSide }>();
 
-export function startCopilot(property: Property, guestPhone: string, relayed: boolean, wallet?: string) {
-  const call = new CopilotCall(property, guestPhone, relayed, wallet);
+export function startCopilot(property: Property, guestPhone: string, relayed: boolean, wallet?: string, assisting = true) {
+  const call = new CopilotCall(property, guestPhone, relayed, wallet, assisting);
   byToken.set(call.staffToken, { call, side: relayed ? "staff" : "staff-tap" });
   byToken.set(call.guestToken, { call, side: relayed ? "guest" : "guest-tap" });
   // Tokens expire with the call (and after 3 hours at the latest)
@@ -251,6 +310,12 @@ export class CopilotBridge {
   }
   onJson(m: any) {
     if (m?.type === "hangup") this.close();
+    // Only the staff side can switch Co-Pilot
+    if (m?.type === "copilot" && this.entry?.side.startsWith("staff")) this.entry.call.setAssisting(!!m.on);
+    // Transcription in the staff member's browser (only for the sockets this page opened: staff and guest lines)
+    const who = this.entry?.side.startsWith("staff") ? "staff" : "guest";
+    if (m?.type === "hello" && this.entry && !this.entry.side.endsWith("-tap")) this.entry.call.setBrowserStt(who, !!m.browserStt);
+    if (m?.type === "transcript" && this.entry && typeof m.text === "string") this.entry.call.browserHeard(who, m.text);
   }
   onBinary(b: Uint8Array) {
     if (b.byteLength >= 2) this.entry?.call.audio(this.entry.side, bytesToInt16(b));

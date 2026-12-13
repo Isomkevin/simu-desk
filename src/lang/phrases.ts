@@ -47,7 +47,10 @@ export type PhraseKey =
   | "wa.already_paid"
   | "sms.changed"
   | "sms.cancelled"
-  | "sms.missed";
+  | "sms.missed"
+  | "sms.requested"
+  | "sms.request_noted"
+  | "sms.request_declined";
 
 export interface PhrasePack {
   lang: string;
@@ -103,6 +106,9 @@ const en: PhrasePack = {
     "sms.changed": "{lodge}: booking {ref} updated to {room}, {in}-{out}, total {total}.",
     "sms.cancelled": "{lodge}: booking {ref} has been cancelled. We hope to host you another time.",
     "sms.missed": "{lodge}: sorry we missed your call! Call us back on {number} any time - our desk answers 24/7.",
+    "sms.requested": "{lodge}: we've reserved {room}, {in}-{out}, for you (ref {ref}). {owner} will confirm by text shortly. No payment yet.",
+    "sms.request_noted": "{lodge}: we've passed your request about booking {ref} to {owner}, who will reply by text shortly.",
+    "sms.request_declined": "{lodge}: sorry, {owner} couldn't accept your request for booking {ref}. Call us on {number} and we'll help.",
   },
 };
 
@@ -151,6 +157,9 @@ const sw: PhrasePack = {
     "sms.changed": "{lodge}: booking {ref} imebadilishwa: {room}, {in}-{out}, jumla {total}.",
     "sms.cancelled": "{lodge}: booking {ref} imeghairiwa. Tunatumaini kukukaribisha wakati mwingine.",
     "sms.missed": "{lodge}: samahani tulikosa simu yako! Tupigie kwa {number} wakati wowote - tunajibu saa 24.",
+    "sms.requested": "{lodge}: tumekuhifadhia {room}, {in}-{out} (ref {ref}). {owner} atathibitisha kwa SMS hivi punde. Usilipe bado.",
+    "sms.request_noted": "{lodge}: tumempa {owner} ombi lako kuhusu booking {ref}. Atakujibu kwa SMS hivi punde.",
+    "sms.request_declined": "{lodge}: samahani, {owner} hakuweza kukubali ombi lako la booking {ref}. Tupigie {number} tukusaidie.",
   },
 };
 
@@ -199,6 +208,9 @@ const fr: PhrasePack = {
     "sms.changed": "{lodge} : réservation {ref} modifiée : {room}, {in}-{out}, total {total}.",
     "sms.cancelled": "{lodge} : réservation {ref} annulée. Au plaisir de vous accueillir une autre fois.",
     "sms.missed": "{lodge} : désolés d'avoir manqué votre appel ! Rappelez-nous au {number} à tout moment, nous répondons 24h/24.",
+    "sms.requested": "{lodge} : nous vous avons réservé {room}, {in}-{out} (réf. {ref}). {owner} confirmera par SMS sous peu. Aucun paiement pour l'instant.",
+    "sms.request_noted": "{lodge} : votre demande concernant la réservation {ref} a été transmise à {owner}, qui vous répondra par SMS sous peu.",
+    "sms.request_declined": "{lodge} : désolé, {owner} n'a pas pu accepter votre demande pour la réservation {ref}. Appelez-nous au {number}, nous vous aiderons.",
   },
 };
 
@@ -248,6 +260,9 @@ const rw: PhrasePack = {
     "sms.changed": "{lodge}: icyumba {ref} cyahinduwe: {room}, {in}-{out}, igiteranyo {total}.",
     "sms.cancelled": "{lodge}: icyumba {ref} cyahagaritswe. Tuzishimira kubakira ubundi.",
     "sms.missed": "{lodge}: mutwihanganire ntitwabashije kwitaba! Muduhamagare kuri {number} igihe cyose.",
+    "sms.requested": "{lodge}: twabagiriye {room}, {in}-{out} (ref {ref}). {owner} arabemeza kuri SMS vuba. Ntimwishyure ubu.",
+    "sms.request_noted": "{lodge}: icyifuzo cyanyu kuri {ref} twagishyikirije {owner}, arabasubiza kuri SMS vuba.",
+    "sms.request_declined": "{lodge}: mutwihanganire, {owner} ntiyabashije kwemera icyifuzo cyanyu kuri {ref}. Muduhamagare kuri {number} tubafashe.",
   },
 };
 

@@ -168,7 +168,7 @@ export function knowledgeChecks(p: Property): Check[] {
   const qa = faqs.forProperty(p.id);
   return [
     { key: "about", done: p.description.trim().length >= 40, title: "Describe the lodge", detail: "A few sentences the receptionist uses when a guest asks what the place is like." },
-    { key: "directions", done: p.directions.trim().length >= 20, title: "Directions", detail: "How guests find you. Also sent in every booking confirmation SMS." },
+    { key: "directions", done: p.directions.trim().length >= 20, title: "Directions", detail: `How guests find you. Also sent in every booking confirmation SMS${p.map_link ? ", with your map pin" : ". Add a map pin too"}.` },
     { key: "times", done: !!p.checkin_time && !!p.checkout_time, title: "Check-in and check-out times", detail: `Check-in from ${p.checkin_time || "?"}, check-out by ${p.checkout_time || "?"}.` },
     { key: "rooms", done: rooms.length > 0 && rooms.every((r) => r.description.trim().length >= 10), title: "Room descriptions", detail: rooms.length ? `${rooms.filter((r) => r.description.trim().length >= 10).length} of ${rooms.length} room types described.` : "No room types yet." },
     { key: "faqs", done: qa.length >= 3, title: "Common guest questions", detail: `${qa.length} answered. Meals, parking, pets, Wi-Fi and payment are the usual ones.` },

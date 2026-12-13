@@ -77,6 +77,8 @@ export class BurnCall {
   /** Bookings this call asked a deposit for or paid, besides those the call record links. */
   private touched = new Set<number>();
   brain = "";
+  /** A Co-Pilot call with Co-Pilot switched off: a plain call, so the model draws nothing (src/burn/copilot.ts) */
+  private paused = false;
   live: LiveHandle | null = null;
   guestOffered = false;
   private subs = new Set<Sub>();
@@ -151,6 +153,8 @@ export class BurnCall {
     switch (e.type) {
       case "brain":
         this.brain = e.text;
+        // Changed mid-call (Co-Pilot switched on or off): the desk's badge says so at once
+        if (this.status === "live") this.broadcast({ type: "status", status: "live", brain: this.brain });
         break;
       case "ready":
         this.status = "live";
@@ -221,10 +225,18 @@ export class BurnCall {
   }
   copilotLines: { text: string; at: number }[] = [];
 
-  /** A tap on one of the screens: goes to the receptionist as a note, so it answers out loud. */
-  action(from: Screen, text: string, form?: Record<string, unknown>) {
+  /**
+   * A tap on one of the screens: goes to the receptionist as a note, so it answers out loud. After the call
+   * there's no receptionist to hear it, so it's refused (false) and the page says so; only staff on a Co-Pilot
+   * call can still ask Co-Pilot to do things (send the deposit request after hanging up, say).
+   */
+  action(from: Screen, text: string, form?: Record<string, unknown>): boolean {
     const clean = text.replace(/\s+/g, " ").trim().slice(0, 200);
-    if (!clean) return;
+    if (!clean) return false;
+    if (this.status === "ended" && !(from === "desk" && this.mode === "copilot")) {
+      callRecords.appendLine(this.sessionId, "system", `${from === "guest" ? "Guest tapped" : "Desk asked"} after the call ended (not acted on): ${clean}`);
+      return false;
+    }
     this.actions.push({ from, text: clean, at: Date.now() });
     const filled = form && Object.keys(form).length ? ` They filled in: ${JSON.stringify(form).slice(0, 300)}.` : "";
     const note =
@@ -238,6 +250,7 @@ export class BurnCall {
     this.broadcast({ type: "action", from, text: clean });
     this.schedule("desk", 200);
     if (from === "guest") this.schedule("guest", 200);
+    return true;
   }
 
   end() {
@@ -256,7 +269,14 @@ export class BurnCall {
 
   // ── Screens ──
 
+  /** Co-Pilot switched off (or back on) during a call: stop drawing, or redraw the desk from what's been said. */
+  pause(off: boolean) {
+    this.paused = off;
+    if (!off) this.schedule("desk", 50);
+  }
+
   private schedule(screen: Screen, delay: number) {
+    if (this.paused) return;
     const s = this.screens[screen];
     if (s.busy) {
       s.dirty = true;

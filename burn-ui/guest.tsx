@@ -17,6 +17,8 @@ interface State {
   screen: ScreenStream;
   deposit: { state: string; app: string } | null;
   sent: string;
+  /** Why the last tap wasn't sent (the call ended) */
+  refused?: string;
   offline: boolean;
 }
 
@@ -52,8 +54,23 @@ function useGuest(): [State, (text: string, form?: Record<string, unknown>) => v
     return () => es.close();
   }, []);
   const act = (text: string, form?: Record<string, unknown>) => {
-    setS((x) => ({ ...x, sent: text }));
-    void fetch(`/s/${boot.token}/action`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, form }) });
+    setS((x) => ({ ...x, sent: text, refused: "" }));
+    void fetch(`/s/${boot.token}/action`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, form }) })
+      .then(async (r) => {
+        if (r.ok) return;
+        // The call is over (or the link expired): nobody would act on the tap, so say so instead of "sent"
+        const j = (await r.json().catch(() => ({}))) as { phone?: string; queued?: boolean; owner?: string; lodge?: string };
+        setS((x) => ({
+          ...x,
+          sent: "",
+          refused: j.queued
+            ? `The call has ended, so we've passed "${text}" to ${j.owner || j.lodge || "the lodge"}, who will get back to you.${j.phone ? ` You can also call us on ${j.phone}.` : ""}`
+            : j.phone
+              ? `The call has ended, so this can't be done here. Call us on ${j.phone} and we'll help.`
+              : "The call has ended, so this can't be done here. Please call us back.",
+        }));
+      })
+      .catch(() => setS((x) => ({ ...x, sent: "", refused: "That didn't go through. Check your connection and try again." })));
     setTimeout(() => setS((x) => (x.sent === text ? { ...x, sent: "" } : x)), 4000);
   };
   return [s, act];
@@ -84,6 +101,11 @@ function App() {
           <Screen stream={s.screen} onAction={act} empty={<div className="g-empty">Your stay details appear here while we talk.</div>} />
         </main>
         {s.sent && <div className="g-sent">Sent: “{s.sent}”. We'll answer on the call.</div>}
+        {s.refused && (
+          <div className="g-sent g-refused" role="alert">
+            {s.refused}
+          </div>
+        )}
       </div>
     </ThemeProvider>
   );

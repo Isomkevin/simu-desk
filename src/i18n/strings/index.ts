@@ -5,8 +5,9 @@ import { CONNECTIONS } from "./connections";
 import { CORE } from "./core";
 import { MORE } from "./more";
 import { SETUP } from "./setup";
+import { TODO } from "./todo";
 
-export const ROWS: [string, string, string, string][] = [...CORE, ...SETUP, ...CONNECTIONS, ...MORE, ...ALERTS];
+export const ROWS: [string, string, string, string][] = [...CORE, ...SETUP, ...CONNECTIONS, ...MORE, ...ALERTS, ...TODO];
 
 export function column(i: 1 | 2 | 3): Record<string, string> {
   const out: Record<string, string> = {};

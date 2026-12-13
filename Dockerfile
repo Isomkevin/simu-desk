@@ -2,12 +2,14 @@
 FROM oven/bun:1-alpine AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
+COPY burn-ui/stt/node-stub ./burn-ui/stt/node-stub
 RUN bun install --frozen-lockfile --production
 
 # The Live call page (Burn the Chat): a React app bundled into src/web/assets/burn.
 FROM oven/bun:1-alpine AS burn
 WORKDIR /app
 COPY package.json bun.lock ./
+COPY burn-ui/stt/node-stub ./burn-ui/stt/node-stub
 RUN bun install --frozen-lockfile
 COPY burn-ui ./burn-ui
 COPY scripts/burn-build.ts ./scripts/burn-build.ts

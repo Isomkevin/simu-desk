@@ -81,6 +81,11 @@
 | `ELEVENLABS_API_KEY` / `ELEVENLABS_AGENT_ID` | none | ElevenLabs Agents (agent with Simu Desk's client tools and overrides on) |
 | `ELEVENLABS_VOICE_ID` / `ELEVENLABS_LANGUAGE` | agent default | Voice and listening language override |
 | `LOCAL_VOICE_URL` / `LOCAL_VOICE_TOKEN` | none | Self-hosted brain (`deploy/voice-local`), e.g. `ws://127.0.0.1:8765` |
+| `STT_URL` | none | Speech-to-text on this server (Whisper via speaches, `deploy/speech-local`), e.g. `http://127.0.0.1:8000`. Admin › Server settings overrides it once saved |
+| `STT_MODEL` | `Systran/faster-whisper-small` | The Whisper model that server uses |
+| `STT_SCOPE` | `desk` | `desk`: desk-phone (Co-Pilot) calls only; `all`: the AI receptionist's calls too |
+| `STT_FALLBACK` | `cloud` | When that server is down: `cloud` (usual route) or `none` (no transcript, no audio sent out). Lodges can override it |
+| `BROWSER_STT_MODEL_HOST` | huggingface.co | Where browsers download the Whisper model for Settings › Call transcription › On this computer: a URL with one folder per model (e.g. `https://simu.example.com/models/`) |
 | `VOICE_CONNECT_TIMEOUT_MS` | `8000` | Time a brain gets to answer before the next one takes the call |
 | `SECRET_KEY` | generated (`data/.secret-key`) | Encrypts the brain keys lodges store in the database. Keep it, or owners must paste keys again |
 

@@ -1,4 +1,5 @@
 // The emulator call: dialling, audio over the WebSocket, and the server's events (SSE) folded into one state.
+import { BrowserEars, engine as browserEngine } from "./stt/browserStt";
 import { useSyncExternalStore } from "react";
 import { startMic, startScriptedMic, Speaker, tone, type Mic, type ScriptedMic } from "./audio";
 import { defaultNetworkFor, defaultPin, networkById, type Network } from "./sim/networks";
@@ -92,8 +93,12 @@ export interface CallState {
   incoming: { from: string; number: string } | null;
   /** What the co-pilot said to staff (what it did, a line to say) */
   copilotSaid: { id: number; text: string }[];
-  /** This call is a Co-Pilot call (staff talking) */
+  /** Staff called the guest from the desk phone (with Co-Pilot on or off) */
   copilotCall: boolean;
+  /** On a desk-phone call: is Co-Pilot listening right now? Staff can switch it either way mid-call. */
+  aiOn: boolean;
+  /** Where this desk-phone call is being transcribed: in this browser, or by the server's route */
+  sttWhere: "browser" | "server";
   /** On a live Co-Pilot call on one computer: who the microphone speaks for */
   talkingAs: "staff" | "guest";
 }
@@ -135,6 +140,8 @@ class CallStore {
     incoming: null,
     copilotSaid: [],
     copilotCall: false,
+    aiOn: false,
+    sttWhere: "server",
     talkingAs: "staff",
   };
   private listeners = new Set<() => void>();
@@ -197,15 +204,29 @@ class CallStore {
   // each side has its own scripted voice, and each side's speaker plays the other, so every voice is heard once.
   // Live on one computer: one microphone, sent as whoever is talking (staff unless the guest's talk key is held),
   // and nothing is played back (the people are in the same room).
-  private lines: Partial<Record<"staff" | "guest", { ws: WebSocket; mic?: ScriptedMic }>> = {};
+  private lines: Partial<Record<"staff" | "guest", { ws: WebSocket; mic?: ScriptedMic; ears?: BrowserEars }>> = {};
+
+  /** Audio for one side of a desk-phone call: to the server (the call itself), and to this browser's ears if on */
+  private sendAudio(side: "staff" | "guest", pcm: ArrayBuffer) {
+    const l = this.lines[side];
+    if (!l || l.ws.readyState !== WebSocket.OPEN) return;
+    l.ws.send(pcm);
+    l.ears?.push(new Int16Array(pcm));
+  }
   private guestToken = "";
   private copilotScripted = false;
   private sharedMic: Mic | null = null;
   private talkingAs: "staff" | "guest" = "staff";
 
   setCopilot(on: boolean) {
-    if (this.state.phase === "dialing" || this.state.phase === "live") return;
-    this.set({ copilot: on });
+    const busy = this.state.phase === "dialing" || this.state.phase === "live";
+    if (busy && !this.state.copilotCall) return;
+    if (busy) {
+      // Mid-call: tell the server (it stops or starts listening at once); its answer confirms the switch
+      const ws = this.lines.staff?.ws;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "copilot", on }));
+      this.set({ aiOn: on, copilot: on, copilotSaid: on ? this.state.copilotSaid : [] });
+    } else this.set({ copilot: on });
     try {
       localStorage.setItem("burn.copilot", on ? "on" : "off");
     } catch {}
@@ -218,13 +239,14 @@ class CallStore {
   }
 
   /** Staff call the guest from the desk phone. The on-screen phone rings; the AI listens once it's answered. */
-  async callGuest(guest: string, lodge: string, lodgeName: string, opts: { scripted?: boolean } = {}) {
+  async callGuest(guest: string, lodge: string, lodgeName: string, opts: { scripted?: boolean; copilot?: boolean } = {}) {
+    const ai = opts.copilot ?? this.state.copilot;
     if (this.state.phase === "dialing" || this.state.phase === "live") return;
     this.lodge = lodge;
     this.lodgeName = lodgeName;
     this.reset();
     this.copilotScripted = !!opts.scripted;
-    this.set({ phase: "dialing", caller: guest, startedAt: Date.now(), notice: "", copilotSaid: [], copilotCall: true });
+    this.set({ phase: "dialing", caller: guest, startedAt: Date.now(), notice: "", copilotSaid: [], copilotCall: true, aiOn: ai, copilot: ai });
     this.speaker = new Speaker();
     await this.speaker.resume();
     if (opts.scripted) {
@@ -236,7 +258,7 @@ class CallStore {
       const r = await fetch("/dashboard/burn/copilot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ guest, lodge, relayed: true, wallet: this.state.sim.net.wallet }),
+        body: JSON.stringify({ guest, lodge, relayed: true, wallet: this.state.sim.net.wallet, copilot: ai }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -247,8 +269,7 @@ class CallStore {
         this.talkingAs = "staff";
         this.sharedMic = await startMic(
           (pcm) => {
-            const l = this.lines[this.talkingAs];
-            if (l && l.ws.readyState === WebSocket.OPEN && !this.state.muted) l.ws.send(pcm);
+            if (!this.state.muted) this.sendAudio(this.talkingAs, pcm);
           },
           (peak) => Math.abs(peak - this.state.micLevel) > 0.02 && this.set({ micLevel: peak }),
         );
@@ -281,9 +302,32 @@ class CallStore {
     let mic: ScriptedMic | undefined;
     if (this.copilotScripted) {
       mic = startScriptedMic(
-        (pcm) => ws.readyState === WebSocket.OPEN && ws.send(pcm),
+        (pcm) => this.sendAudio(side, pcm),
         (peak) => side === "staff" && Math.abs(peak - this.state.micLevel) > 0.02 && this.set({ micLevel: peak }),
       );
+    }
+    // Transcribed in this browser (Settings › Call transcription): the server is told, and gets text, not work
+    const stt = browserEngine();
+    let ears: BrowserEars | undefined;
+    if (stt) {
+      ears = new BrowserEars(
+        stt,
+        (text) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: "transcript", text })),
+        (err) => {
+          // Something went wrong here: hand transcription back to the server for the rest of the call
+          console.warn("browser transcription failed", err);
+          for (const l of Object.values(this.lines)) {
+            if (l) l.ears = undefined;
+            if (l?.ws.readyState === WebSocket.OPEN) l.ws.send(JSON.stringify({ type: "hello", browserStt: false }));
+          }
+          this.set({ sttWhere: "server" });
+        },
+      );
+      ws.addEventListener("open", () => {
+        ws.send(JSON.stringify({ type: "hello", browserStt: true }));
+        this.set({ sttWhere: "browser" });
+      });
+      void stt.load().catch(() => {});
     }
     ws.onmessage = (e) => {
       if (typeof e.data !== "string") {
@@ -296,10 +340,14 @@ class CallStore {
         if (this.state.phase === "dialing") this.set({ phase: "live", liveAt: Date.now() });
       }
       if (m.type === "failed") this.set({ notice: m.text });
+      if (m.type === "copilot" && side === "staff") this.set({ aiOn: !!m.on, copilot: !!m.on });
       if (m.type === "ended") this.finish();
     };
-    ws.onclose = () => side === "staff" && this.state.phase === "live" && this.finish();
-    this.lines[side] = { ws, mic };
+    ws.onclose = () => {
+      this.lines[side]?.ears?.flush();
+      if (side === "staff" && this.state.phase === "live") this.finish();
+    };
+    this.lines[side] = { ws, mic, ears };
   }
 
   /** The scripted staff member or guest says a line on a Co-Pilot call (recordings). Resolves when it's said. */
@@ -435,13 +483,20 @@ class CallStore {
     this.set({ guestSeen: true });
   }
 
+  clearNotice() {
+    this.set({ notice: "" });
+  }
+
   async action(screen: "desk" | "guest", text: string, form?: Record<string, unknown>) {
     if (!this.state.callId) return;
-    await fetch("/dashboard/burn/action", {
+    const r = await fetch("/dashboard/burn/action", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ call: this.state.callId, screen, text, form }),
-    });
+    }).catch(() => null);
+    // After the call there's nobody to act on a tap (except Co-Pilot, for staff): say so rather than look sent
+    if (r && r.status === 409) this.set({ notice: "This call has ended, so that can't be done from this screen. Call the guest back, or open the booking in Bookings." });
+    else if (!r || !r.ok) this.set({ notice: "That tap didn't go through. Check the connection and try again." });
   }
 
   /** The guest answered the push prompt: PIN sent (right or wrong), cancelled, or it timed out. */
@@ -638,6 +693,8 @@ class CallStore {
       deposit: null,
       activity: [],
       copilotCall: false,
+      aiOn: false,
+      sttWhere: "server",
       copilotSaid: [],
       talkingAs: "staff",
       liveAt: 0,

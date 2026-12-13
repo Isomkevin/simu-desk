@@ -10,6 +10,7 @@ const payApp = (b: { mpesa_checkout_id: string | null }) => {
 import type { Hono } from "hono";
 import { BookingError, cancelBooking, changeBooking, confirmBooking, createHold, getBooking, setClosedUnits } from "../../booking";
 import { finalizeBooking, notifyChange } from "../../flows";
+import { refundIfPaid, settleForBooking } from "../../tasks";
 import { sendSms } from "../../channels/sms";
 import { roomTypes } from "../../repo";
 import { escapeHtml as h, normalizePhone, prettyDate, today } from "../../lib/util";
@@ -180,15 +181,19 @@ ${filterBar("blist", "Search name, phone or reference", chips.filter(([v, , n]) 
     try {
       if (op === "confirm") {
         const done = await finalizeBooking(id);
+        settleForBooking(id, "confirm");
         return go(c, p, to, { msg: `${done.ref} confirmed. ${done.guest_name} has been sent the details.` });
       }
       if (op === "cancel") {
-        cancelBooking(id, "cancelled by owner");
+        const cancelled = cancelBooking(id, "cancelled by owner");
+        settleForBooking(id, "cancel");
+        refundIfPaid(cancelled, "staff");
         if (f.notify) await sendSms(b.guest_phone, `${p?.name ?? "Lodge"}: booking ${b.ref} has been cancelled. We hope to host you another time.`, b.property_id, "guest-cancel");
         return go(c, p, to, { msg: `${b.ref} cancelled. The room is back on sale.` });
       }
       if (op === "change") {
         const after = changeBooking(id, { checkIn: String(f.check_in), checkOut: String(f.check_out), roomTypeId: Number(f.room), guests: Number(f.guests) });
+        settleForBooking(id, "change");
         if (f.notify) await notifyChange(after, b);
         return go(c, p, `/dashboard/bookings/${id}`, { msg: `Saved. ${after.ref} is now ${prettyDate(after.check_in)} – ${prettyDate(after.check_out)}, ${kes(p!, after.total)}.` });
       }

@@ -40,6 +40,12 @@ export interface Property {
   voice_tier?: string;
   /** Owner alerts: "sms" (default), "app" (phone notification first, SMS if none reaches a device) or "both". */
   owner_alerts?: string;
+  /** What guests are told when they cancel (src/rules.ts). Empty: the cancellation FAQ answer is used. */
+  cancellation_policy?: string;
+  /** JSON: which booking actions the receptionist may finish on its own and which wait for the owner (src/rules.ts). */
+  approvals?: string;
+  /** Map pin link (Google Maps, Apple Maps, Bing, OpenStreetMap…) sent with directions. */
+  map_link?: string;
   created_at: string;
 }
 
@@ -419,6 +425,29 @@ function migrate(db: Database) {
   addColumn("properties", "voice_tier", "TEXT NOT NULL DEFAULT 'standard'");
   // Owner alerts as free phone notifications (src/notify).
   addColumn("properties", "owner_alerts", "TEXT NOT NULL DEFAULT 'sms'");
+  // Lodge rules: cancellation policy, what needs the owner's OK, and a map pin (src/rules.ts).
+  addColumn("properties", "cancellation_policy", "TEXT NOT NULL DEFAULT ''");
+  addColumn("properties", "approvals", "TEXT NOT NULL DEFAULT ''");
+  addColumn("properties", "map_link", "TEXT NOT NULL DEFAULT ''");
+  // The owner's to-do list: guests to call back and requests waiting for approval (src/tasks.ts).
+  db.exec(`
+CREATE TABLE IF NOT EXISTS owner_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  guest_phone TEXT NOT NULL DEFAULT '',
+  guest_name TEXT NOT NULL DEFAULT '',
+  booking_id INTEGER,
+  detail TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '{}',
+  source TEXT NOT NULL DEFAULT '',
+  session_id TEXT NOT NULL DEFAULT '',
+  outcome TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_owner_tasks_open ON owner_tasks(property_id, status);`);
   db.exec(`
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

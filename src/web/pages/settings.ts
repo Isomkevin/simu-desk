@@ -9,6 +9,7 @@ import { isUiLang, UI_LANGS } from "../../i18n/catalog";
 import { LANG_COOKIE, ownerLang, setOwnerLang, uiLang } from "../../i18n/owner";
 import { alertsPanelBody } from "./alerts";
 import { shownBaseUrl, shownUrl } from "../../lib/origin";
+import { localStt, lodgeFallback, setLodgeFallback } from "../../ai/localstt";
 import { copyField, field, href, icon, input, layout, pageHead, panel, sheet } from "../ui";
 
 export function registerSettings(r: Hono) {
@@ -66,6 +67,33 @@ ${field("Language for this lodge", `<select name="lang">${UI_LANGS.map((l) => op
 <p class="field-h" data-install-other>In Chrome or Edge, use the install icon in the address bar or the browser menu.</p>
 </div>`;
 
+    // Where this lodge's calls are written down, and what happens if this server's speech server is down
+    const stt = localStt();
+    const mine = lodgeFallback(p.id);
+    const pick = (v: string, label: string, hint: string) =>
+      `<label class="radio-row"><input type="radio" name="fallback" value="${v}"${(mine ?? "default") === v ? " checked" : ""}><span><b>${label}</b><span class="field-h">${hint}</span></span></label>`;
+    const transcription = stt.on
+      ? `<p class="prose small">${
+          stt.scope === "all"
+            ? "Calls are transcribed on your own server, including the AI receptionist's calls, so the audio isn't sent to an AI provider to be written down."
+            : "Calls made from the desk phone (Co-Pilot) are transcribed on your own server, so the audio isn't sent to an AI provider to be written down."
+        }</p>
+<form method="post" action="${href("/dashboard/settings/transcription", p)}" class="form stack" style="gap:8px;margin-top:10px">
+<p class="field-l" style="margin:0">If your speech server is down</p>
+${pick("default", stt.fallback === "none" ? "Use the server's choice (don't send audio out)" : "Use the server's choice (fall back to the cloud)", "Set by whoever runs your Simu Desk server.")}
+${pick("cloud", "Fall back to the cloud", "The usual cloud service transcribes instead, so nothing is missed.")}
+${pick("none", "Never send call audio out", "That part of the call isn't transcribed.")}
+<div class="form-foot"><button class="btn">Save</button></div></form>`
+      : `<p class="prose small">Calls are transcribed by the cloud AI service your receptionist uses. Whoever runs your Simu Desk server can switch transcription to the server itself, in its admin settings.</p>`;
+
+    // Whisper in this browser: per computer, so the widget is drawn by the page (burn-ui/stt/settings.ts)
+    const host = process.env.BROWSER_STT_MODEL_HOST?.trim();
+    const browserStt = `<div class="sub-sec" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line,#E3E8E5)">
+<p class="field-l" style="margin:0 0 6px">On this computer</p>
+<div id="browser-stt"><p class="field-h">Loading…</p></div>
+<noscript><p class="field-h">Turn on JavaScript to transcribe in this browser.</p></noscript>
+${host ? `<script>window.__BROWSER_STT_HOST__=${JSON.stringify(host).replace(/</g, "\\u003c")}</script>` : ""}<script type="module" src="/dashboard/burn/assets/browser-stt.js"></script></div>`;
+
     const body = `${pageHead("Settings", "Lodge details, the links your phone provider needs, and your lodges.")}
 <div class="grid g-main">
 <div class="stack">
@@ -81,6 +109,7 @@ ${field("Language for this lodge", `<select name="lang">${UI_LANGS.map((l) => op
  )}
  ${panel("Install the app", install, { sub: "Open the dashboard from your home screen." })}
  ${panel("Phone alerts", await alertsPanelBody(p), { id: "alerts", sub: "How Simu Desk tells you about bookings and calls." })}
+ ${panel("Call transcription", transcription + browserStt, { id: "transcription", sub: "Where your calls are written down." })}
  ${panel("More settings", `<div class="list">${[
    ["/dashboard/receptionist", "receptionist", "Receptionist", "On/off, numbers, missed calls"],
    ["/dashboard/knowledge", "knowledge", "What it knows", "Lodge facts and answers"],
@@ -99,6 +128,15 @@ ${field("Language for this lodge", `<select name="lang">${UI_LANGS.map((l) => op
       { sub: "One dashboard for several properties. Each gets its own receptionist, rooms and number." },
     );
     return c.html(layout({ title: "Settings", p, active: "settings", body, after }));
+  });
+
+  r.post("/dashboard/settings/transcription", async (c) => {
+    const p = current(c);
+    if (!p) return c.redirect("/dashboard");
+    const f = await c.req.parseBody();
+    const v = String(f.fallback ?? "");
+    setLodgeFallback(p.id, v === "cloud" || v === "none" ? v : null);
+    return go(c, p, "/dashboard/settings#transcription", { msg: "Transcription setting saved." });
   });
 
   r.post("/dashboard/settings/language", async (c) => {

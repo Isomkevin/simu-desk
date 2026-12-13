@@ -1,6 +1,7 @@
 // The receptionist "brain": one conversation per call session, Gemini function calling over the booking tools.
 // Turn-based voice sends the caller's recorded audio straight in (the model listens and answers in one step);
 // the web console sends text. Realtime calls use the same tools through ./live.ts.
+import { withLiveRules } from "../rules";
 import { hasGeminiKey } from "./keys";
 import { config } from "../config";
 import type { Property } from "../db";
@@ -113,7 +114,7 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
   let guestText = input.text ?? "";
 
   if (input.audio && !direct) {
-    stt = await transcribeAudio(input.audio, { lang: lang.current, candidates: lang.enabled, vocabulary: vocabulary(ctx) });
+    stt = await transcribeAudio(input.audio, { propertyId: ctx.property.id, lang: lang.current, candidates: lang.enabled, vocabulary: vocabulary(ctx) });
     guestText = stt?.text ?? "";
     observation = lang.observeGuest(guestText, stt?.lang ? { lang: stt.lang, confidence: stt.confidence ?? 0.6 } : undefined);
   } else if (!input.audio && input.text && !written) {
@@ -152,7 +153,7 @@ export async function runTurn(session: Session, input: TurnInput): Promise<TurnR
     : Promise.resolve(stt);
 
   const request = (): GenerateRequest => ({
-    systemInstruction: { parts: [{ text: systemPrompt(ctx.property, ctx.channel, ctx.callerPhone, ctx.callContext) }] },
+    systemInstruction: { parts: [{ text: systemPrompt(withLiveRules(ctx.property), ctx.channel, ctx.callerPhone, ctx.callContext) }] },
     contents: session.history,
     tools: [{ functionDeclarations: toolDeclarations(ctx.channel) }],
     generationConfig: {
