@@ -9,6 +9,7 @@ deploy
 docs
 scripts
 !scripts/brain-test.ts
+!scripts/burn-build.ts
 .github
 *.cmd
 showcase*
