@@ -19,3 +19,8 @@ graphify-out/.graphify_*
 src/web/assets/burn/
 record/out/
 record/voice/
+
+# Rendered videos and voice-over audio: kept on disk, not in git
+video-production/**/*.mp4
+video-production/**/*.wav
+record/
