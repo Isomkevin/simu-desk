@@ -9,6 +9,7 @@ import { notifyOwner } from "./notify/owner";
 import { phrase } from "./lang/phrases";
 import { properties, roomTypes } from "./repo";
 import { approvals, fresh } from "./rules";
+import { inTest } from "./lib/testscope";
 import { log, money, normalizePhone, prettyDate } from "./lib/util";
 
 export type TaskKind = "callback" | "book" | "change" | "cancel" | "refund";
@@ -35,9 +36,12 @@ export interface OwnerTask {
 
 export const ownerTasks = {
   open: (propertyId: number) =>
-    db.query<OwnerTask, [number]>("SELECT * FROM owner_tasks WHERE property_id = ? AND status = 'open' ORDER BY id").all(propertyId),
+    db.query<OwnerTask, [number]>("SELECT * FROM owner_tasks WHERE property_id = ? AND status = 'open' AND is_test = 0 ORDER BY id").all(propertyId),
   closed: (propertyId: number, limit = 30) =>
-    db.query<OwnerTask, [number, number]>("SELECT * FROM owner_tasks WHERE property_id = ? AND status != 'open' ORDER BY closed_at DESC, id DESC LIMIT ?").all(propertyId, limit),
+    db.query<OwnerTask, [number, number]>("SELECT * FROM owner_tasks WHERE property_id = ? AND status != 'open' AND is_test = 0 ORDER BY closed_at DESC, id DESC LIMIT ?").all(propertyId, limit),
+  /** What Simulator test calls left for the owner (shown on the Simulator page, never on To do). */
+  tests: (propertyId: number, limit = 20) =>
+    db.query<OwnerTask, [number, number]>("SELECT * FROM owner_tasks WHERE property_id = ? AND is_test = 1 ORDER BY id DESC LIMIT ?").all(propertyId, limit),
   byId: (propertyId: number, id: number) =>
     db.query<OwnerTask, [number, number]>("SELECT * FROM owner_tasks WHERE id = ? AND property_id = ?").get(id, propertyId) ?? null,
   openFor: (bookingId: number, kind?: TaskKind) =>
@@ -49,8 +53,8 @@ export const ownerTasks = {
   create(t: Pick<OwnerTask, "property_id" | "kind"> & Partial<Omit<OwnerTask, "id" | "status" | "created_at" | "closed_at">>): OwnerTask {
     const row = db
       .query<{ id: number }, any>(
-        `INSERT INTO owner_tasks (property_id, kind, guest_phone, guest_name, booking_id, detail, payload, source, session_id, created_at)
-         VALUES ($p, $kind, $phone, $name, $booking, $detail, $payload, $source, $session, $now) RETURNING id`,
+        `INSERT INTO owner_tasks (property_id, kind, guest_phone, guest_name, booking_id, detail, payload, source, session_id, created_at, is_test)
+         VALUES ($p, $kind, $phone, $name, $booking, $detail, $payload, $source, $session, $now, $test) RETURNING id`,
       )
       .get({
         p: t.property_id,
@@ -63,6 +67,7 @@ export const ownerTasks = {
         source: t.source ?? "",
         session: t.session_id ?? "",
         now: nowIso(),
+        test: inTest() ? 1 : 0,
       })!;
     return ownerTasks.byId(t.property_id, row.id)!;
   },
@@ -75,7 +80,7 @@ export const ownerTasks = {
 };
 
 const dashboardLink = (p: Property) => `${config.publicBaseUrl}/dashboard/requests?p=${encodeURIComponent(p.slug)}`;
-const testNote = (source: string) => (source === "test" ? " (test in Try it out)" : "");
+const testNote = (source: string) => (source === "test" && !inTest() ? " (test in Try it out)" : "");
 
 // ── Call-backs ──
 
@@ -99,10 +104,10 @@ export async function requestCallback(p: Property, ask: CallbackAsk): Promise<Ow
   const reason = ask.reason.trim().slice(0, 300) || "asked for the owner";
   const since = new Date(Date.now() - 30 * 60_000).toISOString();
   const same = db
-    .query<OwnerTask, [number, string, string]>(
-      "SELECT * FROM owner_tasks WHERE property_id = ? AND kind = 'callback' AND status = 'open' AND guest_phone = ? AND created_at >= ? ORDER BY id DESC",
+    .query<OwnerTask, [number, string, string, number]>(
+      "SELECT * FROM owner_tasks WHERE property_id = ? AND kind = 'callback' AND status = 'open' AND guest_phone = ? AND created_at >= ? AND is_test = ? ORDER BY id DESC",
     )
-    .get(p.id, phone, since);
+    .get(p.id, phone, since, inTest() ? 1 : 0);
   if (same) {
     if (!same.detail.includes(reason)) ownerTasks.addDetail(same.id, reason);
     return ownerTasks.byId(p.id, same.id)!;

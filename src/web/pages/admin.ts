@@ -55,7 +55,7 @@ const go = (c: any, path: string, flash: { msg?: string; err?: string } = {}) =>
 function monthStats(p: Property) {
   const since = periodStart("month");
   const r = db
-    .query<{ n: number; booked: number }, [number, string]>("SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test'")
+    .query<{ n: number; booked: number }, [number, string]>("SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test' AND is_test = 0")
     .get(p.id, since)!;
   return { calls: r.n, booked: r.booked ?? 0 };
 }

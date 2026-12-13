@@ -10,7 +10,7 @@ import { DeskPhone } from "./DeskPhone";
 import { Screen } from "./Screen";
 import { numberOn } from "./sim/networks";
 
-const boot = (window as any).__BURN__ as { lodge: { name: string; slug: string; number: string; location: string }; caller: string; watch?: string };
+const boot = (window as any).__BURN__ as { lodge: { name: string; slug: string; number: string; line?: string; location: string }; caller: string; watch?: string };
 
 interface CallRow {
   id: string;
@@ -144,11 +144,23 @@ function App() {
               <div className="phone-caption">
                 Guest's phone · {s.sim.net.flag} {s.sim.net.carrier} · {caller}
               </div>
+              {s.phase === "ended" && <TestDone />}
             </>
           )}
         </section>
       </div>
     </ThemeProvider>
+  );
+}
+
+/** After a call from the on-screen phone: it was a test, and one real call is still worth making. */
+function TestDone() {
+  return (
+    <div className="test-done" role="status">
+      <b>Test call done.</b> Its booking, texts and alerts are kept with your tests, out of your records. Before guests call, ring your real number once
+      {boot.lodge.line ? ` (${boot.lodge.line})` : ""} from your own phone: real texts, M-Pesa prompts and phone-line sound can only be checked on a real call.{" "}
+      <a href={`/dashboard/simulator?p=${encodeURIComponent(boot.lodge.slug)}`}>Simulator</a>
+    </div>
   );
 }
 

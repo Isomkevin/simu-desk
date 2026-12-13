@@ -22,6 +22,7 @@ export const PAGES = [
   "/dashboard/messages",
   "/dashboard/receptionist",
   "/dashboard/requests",
+  "/dashboard/simulator",
   "/dashboard/receptionist-calls",
   "/dashboard/rooms",
   "/dashboard/settings",
@@ -63,6 +64,13 @@ export async function seedLodges(): Promise<{ ke: number; rw: number; empty: num
     task("callback", "done");
     task("refund", "declined", held.id);
     db.query("UPDATE properties SET approvals = ? WHERE id = ?").run(JSON.stringify({ book: "owner", change: "auto", cancel: "owner", refund: "policy" }), pid);
+    // A Simulator test call, with a test booking and the texts it made.
+    calls.start(`sim-${pid}`, pid, "+254712000111", "web-call", "web-call");
+    calls.appendLine(`sim-${pid}`, "guest", "Habari");
+    calls.end(`sim-${pid}`, { status: "completed", duration: 40 });
+    const t = createHold({ propertyId: pid, roomTypeId: room.id, guestName: "Amina Otieno", guestPhone: "+254712000111", checkIn: addDays(today(), 30), checkOut: addDays(today(), 31), guests: 1 });
+    db.query("UPDATE bookings SET is_test = 1 WHERE id = ?").run(t.id);
+    db.query("INSERT INTO messages (property_id, to_phone, body, kind, status, created_at, is_test) VALUES (?, '+254712000111', 'SD-TEST', 'sms', 'emulator', ?, 1)").run(pid, now);
     calls.start(`wa-${pid}`, pid, "+4915112345678", "whatsapp", "chat", "whatsapp");
     calls.appendLine(`wa-${pid}`, "guest", "Hallo");
     calls.appendLine(`wa-${pid}`, "system", "Guest, in English: Hello");

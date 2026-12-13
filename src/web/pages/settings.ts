@@ -111,6 +111,7 @@ ${host ? `<script>window.__BROWSER_STT_HOST__=${JSON.stringify(host).replace(/</
  ${panel("Phone alerts", await alertsPanelBody(p), { id: "alerts", sub: "How Simu Desk tells you about bookings and calls." })}
  ${panel("Call transcription", transcription + browserStt, { id: "transcription", sub: "Where your calls are written down." })}
  ${panel("More settings", `<div class="list">${[
+   ["/dashboard/simulator", "calls", "Simulator", "Test calls on an on-screen phone"],
    ["/dashboard/receptionist", "receptionist", "Receptionist", "On/off, numbers, missed calls"],
    ["/dashboard/knowledge", "knowledge", "What it knows", "Lodge facts and answers"],
    ["/dashboard/rooms", "rooms", "Rooms & rates", "Room types, prices, deposit"],

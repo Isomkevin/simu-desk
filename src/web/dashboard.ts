@@ -25,6 +25,7 @@ import { registerSettings } from "./pages/settings";
 import { registerAlerts } from "./pages/alerts";
 import { registerForms } from "./pages/forms";
 import { registerRequests } from "./pages/requests";
+import { registerSimulator } from "./pages/simulator";
 
 export const dashboardRoutes = new Hono();
 
@@ -47,6 +48,7 @@ dashboardRoutes.get("/api/state", (c) => {
               (SELECT count(*)||max(id) FROM messages WHERE property_id = $p) AS m,
               (SELECT group_concat(id||status) FROM callbacks WHERE property_id = $p) AS r,
               (SELECT group_concat(id||status) FROM owner_tasks WHERE property_id = $p) AS t,
+              (SELECT count(*)||max(id) FROM calls WHERE property_id = $p AND is_test = 1) AS s,
               (SELECT group_concat(room_type_id||date||units_closed) FROM inventory_blocks WHERE room_type_id IN (SELECT id FROM room_types WHERE property_id = $p)) AS x,
               (SELECT ai_enabled FROM properties WHERE id = $p) AS a,
               (SELECT group_concat(id||state||seen) FROM key_switches WHERE scope = 'lodge' AND property_id = $p) AS k`,
@@ -84,6 +86,7 @@ registerKeySwitchRoutes(
 );
 registerToday(dashboardRoutes);
 registerRequests(dashboardRoutes);
+registerSimulator(dashboardRoutes);
 registerBookings(dashboardRoutes);
 registerCalendar(dashboardRoutes);
 registerCalls(dashboardRoutes);

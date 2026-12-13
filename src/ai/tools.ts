@@ -1,5 +1,6 @@
 // Tools the receptionist agent can call. Each one is a thin, validated wrapper over the booking engine,
 // so the model can only do what a careful front-desk clerk could do.
+import { asTest, inTest } from "../lib/testscope";
 import {
   setBookingLanguage,
   BookingError,
@@ -286,6 +287,8 @@ function taskSource(ctx: AgentContext): TaskSource {
 }
 
 export async function executeTool(name: string, args: Record<string, any>, ctx: AgentContext): Promise<Record<string, unknown>> {
+  // On a Simulator test call, everything the tool makes is a test (src/lib/testscope.ts).
+  if (!inTest() && calls.isTest(ctx.sessionId)) return asTest(true, () => executeTool(name, args, ctx));
   const p = ctx.property;
   try {
     switch (name) {

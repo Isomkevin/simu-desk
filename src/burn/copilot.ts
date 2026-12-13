@@ -126,6 +126,8 @@ export class CopilotCall {
     this.assisting = assisting;
     const sessionId = `copilot-${crypto.randomUUID().slice(0, 12)}`;
     calls.start(sessionId, property.id, guestPhone, "copilot", "copilot", "outbound");
+    // Calling the on-screen phone is a Simulator test, not a real guest.
+    if (relayed) calls.markTest(sessionId);
     this.lang = new CallLanguage(langSettings(property));
     // The emulator's number on a relayed call; a real guest's number otherwise (texts go to the real phone)
     this.burn = createBurnCall(property, guestPhone, { kind: relayed ? "emulator" : "phone", sessionId, mode: "copilot", wallet });

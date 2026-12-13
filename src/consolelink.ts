@@ -53,7 +53,7 @@ export async function snapshot() {
     const b = budgetState(p);
     const c = db
       .query<{ n: number; booked: number; mins: number | null }, [number, string]>(
-        "SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked, SUM(duration_seconds) / 60.0 AS mins FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test'",
+        "SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked, SUM(duration_seconds) / 60.0 AS mins FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test' AND is_test = 0",
       )
       .get(p.id, month)!;
     const brains = await resolveBrains(p.id).catch(() => []);

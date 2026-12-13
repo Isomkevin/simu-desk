@@ -36,7 +36,7 @@ export function registerSpend(r: Hono) {
     const since = periodStart("month");
     const breakdown = spendBreakdown(p.id, since).filter((x) => x.cost >= 0.005);
     const stats = db
-      .query<{ n: number; booked: number }, [number, string]>("SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test'")
+      .query<{ n: number; booked: number }, [number, string]>("SELECT COUNT(*) AS n, SUM(booking_id IS NOT NULL) AS booked FROM calls WHERE property_id = ? AND started_at >= ? AND mode != 'voice-test' AND is_test = 0")
       .get(p.id, since)!;
     const booked = stats.booked ?? 0;
     const pct = b.monthPct == null ? null : Math.round(b.monthPct);

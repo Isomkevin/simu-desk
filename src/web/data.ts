@@ -16,7 +16,7 @@ import { lodgeMarket } from "../lang/settings";
 import { callbackRepo } from "../callbacks";
 import { sipStatus } from "../voice/sip/ua";
 
-const ACTIVE = `(status = 'confirmed' OR (status = 'held' AND (hold_expires_at IS NULL OR hold_expires_at > $now)))`;
+const ACTIVE = `is_test = 0 AND (status = 'confirmed' OR (status = 'held' AND (hold_expires_at IS NULL OR hold_expires_at > $now)))`;
 
 /** Bookings occupying a room type on one night. */
 export function bookingsOnNight(roomTypeId: number, night: string): Booking[] {
@@ -77,18 +77,18 @@ export function grid(propertyId: number, from: string, days: number) {
 
 export const departuresOn = (propertyId: number, date: string) =>
   db
-    .query<Booking, [number, string]>("SELECT * FROM bookings WHERE property_id = ? AND check_out = ? AND status = 'confirmed' ORDER BY id")
+    .query<Booking, [number, string]>("SELECT * FROM bookings WHERE property_id = ? AND check_out = ? AND status = 'confirmed' AND is_test = 0 ORDER BY id")
     .all(propertyId, date);
 
 export const arrivals = (propertyId: number, date: string) =>
   db
-    .query<Booking, [number, string]>("SELECT * FROM bookings WHERE property_id = ? AND check_in = ? AND status IN ('confirmed','held') ORDER BY id")
+    .query<Booking, [number, string]>("SELECT * FROM bookings WHERE property_id = ? AND check_in = ? AND status IN ('confirmed','held') AND is_test = 0 ORDER BY id")
     .all(propertyId, date);
 
 export const inHouse = (propertyId: number, date: string) =>
   db
     .query<Booking, [number, string, string]>(
-      "SELECT * FROM bookings WHERE property_id = ? AND check_in < ? AND check_out > ? AND status = 'confirmed' ORDER BY check_out",
+      "SELECT * FROM bookings WHERE property_id = ? AND check_in < ? AND check_out > ? AND status = 'confirmed' AND is_test = 0 ORDER BY check_out",
     )
     .all(propertyId, date, date);
 
@@ -97,7 +97,7 @@ export function allBookings(propertyId: number, scope: "upcoming" | "past" | "al
   const t = today();
   const where = scope === "upcoming" ? "AND check_out >= $t" : scope === "past" ? "AND check_out < $t" : "";
   const order = scope === "past" ? "check_in DESC" : "CASE status WHEN 'held' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END, check_in, id DESC";
-  return db.query<Booking, any>(`SELECT * FROM bookings WHERE property_id = $pid ${where} ORDER BY ${order} LIMIT 500`).all({ pid: propertyId, t });
+  return db.query<Booking, any>(`SELECT * FROM bookings WHERE property_id = $pid AND is_test = 0 ${where} ORDER BY ${order} LIMIT 500`).all({ pid: propertyId, t });
 }
 
 export const bookingCalls = (bookingId: number) =>
@@ -106,14 +106,14 @@ export const bookingCalls = (bookingId: number) =>
 export const messagesForPhone = (propertyId: number, phone: string, limit = 20) =>
   db
     .query<{ id: number; body: string; kind: string; status: string; created_at: string }, [number, string, number]>(
-      "SELECT id, body, kind, status, created_at FROM messages WHERE property_id = ? AND to_phone = ? ORDER BY id DESC LIMIT ?",
+      "SELECT id, body, kind, status, created_at FROM messages WHERE property_id = ? AND to_phone = ? AND is_test = 0 ORDER BY id DESC LIMIT ?",
     )
     .all(propertyId, phone, limit);
 
 export const allMessages = (propertyId: number, limit = 300) =>
   db
     .query<{ id: number; to_phone: string; body: string; kind: string; status: string; provider_ref: string; channel?: string; created_at: string }, [number, number]>(
-      "SELECT * FROM messages WHERE property_id = ? ORDER BY id DESC LIMIT ?",
+      "SELECT * FROM messages WHERE property_id = ? AND is_test = 0 ORDER BY id DESC LIMIT ?",
     )
     .all(propertyId, limit);
 
@@ -179,9 +179,10 @@ export function goLiveChecks(p: Property): Check[] {
   const rooms = roomTypes.forProperty(p.id);
   const sip = sipStatus();
   const realCalls = db
-    .query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND provider != 'web-console'")
+    .query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND provider != 'web-console' AND is_test = 0")
     .get(p.id)!.n;
   const consoleChats = db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND provider = 'web-console'").get(p.id)!.n;
+  const simCalls = db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND is_test = 1").get(p.id)!.n;
   const k = knowledgeChecks(p);
   const kDone = k.filter((x) => x.done).length;
   return [
@@ -189,11 +190,20 @@ export function goLiveChecks(p: Property): Check[] {
     { key: "rooms", done: rooms.length > 0, title: "Rooms and nightly rates", detail: rooms.length ? `${rooms.length} room type${rooms.length === 1 ? "" : "s"}, ${rooms.reduce((s, r) => s + r.total_units, 0)} rooms in total.` : "Add at least one room type with a price.", href: "/dashboard/rooms", action: "Add rooms" },
     { key: "knowledge", done: kDone === k.length, title: "What the receptionist knows", detail: `${kDone} of ${k.length} essentials filled in.`, href: "/dashboard/knowledge", action: "Fill in the gaps" },
     { key: "owner", done: !!p.owner_phone, title: "Your phone number", detail: p.owner_phone ? `Booking alerts, call summaries and the USSD menu go to ${p.owner_phone}.` : "Needed for booking alerts, call summaries and the USSD menu.", href: "/dashboard/settings", action: "Add your number" },
+    {
+      key: "try",
+      done: simCalls > 0 || consoleChats > 0 || realCalls > 0,
+      title: "Test your receptionist",
+      detail: simCalls
+        ? `${simCalls} test call${simCalls === 1 ? "" : "s"} in the Simulator. They stay out of your bookings, texts and stats.`
+        : "Call it from the on-screen phone in the Simulator before you connect a number: book a room, ask a question, try another language. Test calls stay out of your records.",
+      href: "/dashboard/simulator",
+      action: "Open the Simulator",
+    },
     { key: "number", done: !!p.at_number, title: "Simu Desk phone number", detail: p.at_number ? `Guests call ${p.at_number}.` : "The Africa's Talking number guests will call.", href: "/dashboard/receptionist", action: "Add the number" },
     { key: "at", done: !!config.at.apiKey, title: "Africa's Talking account", detail: config.at.apiKey ? `Connected as ${config.at.username}. Calls, SMS and USSD are live.` : "Add AT_USERNAME and AT_API_KEY to the server settings. Until then, text messages are only logged here.", href: "/dashboard/integrations", action: "See how" },
     { key: "ai", done: hasGeminiKey(), title: "Gemini AI key", detail: hasGeminiKey() ? "The receptionist's voice and understanding are switched on." : "Add GEMINI_API_KEY to the server settings so the receptionist can understand callers.", href: "/dashboard/integrations", action: "See how" },
-    { key: "callback", done: realCalls > 0, title: "Point your number at Simu Desk", detail: realCalls ? `${realCalls} call${realCalls === 1 ? "" : "s"} received so far. The voice link is working.` : "Paste the voice link into Africa's Talking, then call your number once to test it.", href: "/dashboard/settings#links", action: "Get the links" },
-    { key: "try", done: consoleChats > 0 || realCalls > 0, title: "Try a conversation", detail: "Chat with the receptionist the way a guest would before you share the number.", href: "/dashboard/console", action: "Open the test chat" },
+    { key: "callback", done: realCalls > 0, title: "Point your number at Simu Desk and call it once", detail: realCalls ? `${realCalls} call${realCalls === 1 ? "" : "s"} received so far. The voice link is working.` : "Paste the voice link into Africa's Talking, then call your real number once from your own phone: real texts, M-Pesa prompts and phone-line sound can only be checked on a real call.", href: "/dashboard/settings#links", action: "Get the links" },
     ...(lodgeMarket(p).autoDeposit === "mpesa"
       ? [
           {
@@ -253,7 +263,7 @@ export interface Attention {
 export { conflicts, callbackRepo, calendarFeeds };
 export const feedErrors = (propertyId: number) => calendarFeeds.forProperty(propertyId).filter((f) => f.last_status === "error");
 export const heldBookings = (propertyId: number) =>
-  db.query<Booking, any>(`SELECT * FROM bookings WHERE property_id = $pid AND status = 'held' AND (hold_expires_at IS NULL OR hold_expires_at > $now) ORDER BY id`).all({ pid: propertyId, now: nowIso() });
+  db.query<Booking, any>(`SELECT * FROM bookings WHERE property_id = $pid AND is_test = 0 AND status = 'held' AND (hold_expires_at IS NULL OR hold_expires_at > $now) ORDER BY id`).all({ pid: propertyId, now: nowIso() });
 export const failedDeposits = (propertyId: number) =>
-  db.query<Booking, [number, string]>("SELECT * FROM bookings WHERE property_id = ? AND status = 'confirmed' AND payment_status = 'failed' AND check_out >= ? ORDER BY check_in").all(propertyId, today());
+  db.query<Booking, [number, string]>("SELECT * FROM bookings WHERE property_id = ? AND is_test = 0 AND status = 'confirmed' AND payment_status = 'failed' AND check_out >= ? ORDER BY check_in").all(propertyId, today());
 export const nightsOf = eachNight;

@@ -28,7 +28,7 @@ export function guestsToCall(propertyId: number, limit = 8, day = today()): Gues
     .query<{ guest_name: string; guest_phone: string; check_in: string; check_out: string; ref: string; room: string; status: string }, any>(
       `SELECT b.guest_name, b.guest_phone, b.check_in, b.check_out, b.ref, b.status, r.name AS room
          FROM bookings b JOIN room_types r ON r.id = b.room_type_id
-        WHERE b.property_id = $pid AND b.status IN ('confirmed','held') AND b.check_out >= $day AND b.check_in <= $week
+        WHERE b.property_id = $pid AND b.is_test = 0 AND b.status IN ('confirmed','held') AND b.check_out >= $day AND b.check_in <= $week
         ORDER BY CASE WHEN b.check_in = $day THEN 0 WHEN b.check_in < $day THEN 1 ELSE 2 END, b.check_in, b.id DESC
         LIMIT 40`,
     )
@@ -48,7 +48,7 @@ export function guestsToCall(propertyId: number, limit = 8, day = today()): Gues
     .query<{ caller: string; at: string; name: string | null }, any>(
       `SELECT c.caller, MAX(c.started_at) AS at,
               (SELECT b.guest_name FROM bookings b WHERE b.property_id = $pid AND b.guest_phone = c.caller ORDER BY b.id DESC LIMIT 1) AS name
-         FROM calls c WHERE c.property_id = $pid AND c.caller != '' GROUP BY c.caller ORDER BY at DESC LIMIT 20`,
+         FROM calls c WHERE c.property_id = $pid AND c.is_test = 0 AND c.caller != '' GROUP BY c.caller ORDER BY at DESC LIMIT 20`,
     )
     .all({ pid: propertyId });
   for (const r of recent) {

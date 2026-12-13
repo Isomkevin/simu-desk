@@ -315,6 +315,9 @@ code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:v
 .note.ok{background:#E3F4EA;color:#14502F}
 .task-when{margin-right:8px;white-space:nowrap}
 .task-meta{color:var(--ink3,#6B7671);font-size:12.5px;margin-top:2px}
+.sim-steps{margin:0 0 14px;padding-left:20px;color:var(--ink2);font-size:14.5px}
+.sim-steps li+li{margin-top:8px}
+.sim-steps b{color:var(--ink)}
 .pin-row{display:flex;gap:8px;align-items:center}
 .pin-row input{flex:1}
 .rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:4px 0 12px}

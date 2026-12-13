@@ -4,6 +4,7 @@
 //   app  — a notification to each device the owner turned on; if none of them accepts it, the SMS goes out instead.
 //   both — notification and SMS.
 // Every alert is logged in `messages` (channel "push" when it went only as a notification) so the dashboard shows it.
+import { inTest } from "../lib/testscope";
 import { ownerLang, ownerText } from "../i18n/owner";
 import { tr } from "../i18n/catalog";
 import { db, nowIso, type MessageRecord, type Property } from "../db";
@@ -62,6 +63,13 @@ const TITLES: Record<string, string> = { "owner-summary": "Call summary", "owner
 
 /** Tell the owner something. Same call shape and result as sendSms(owner_phone, …) for the owner kinds. */
 export async function notifyOwner(p: Pick<Property, "id" | "slug" | "owner_phone" | "owner_alerts">, english: string, kind: "owner-alert" | "owner-summary" = "owner-alert"): Promise<MessageRecord> {
+  // A Simulator test call: nothing reaches the owner. The alert is kept with the test so the Simulator can show it.
+  if (inTest()) {
+    const r = db
+      .query("INSERT INTO messages (property_id, to_phone, body, kind, status, created_at, is_test) VALUES (?, ?, ?, ?, 'test', ?, 1)")
+      .run(p.id, normalizePhone(p.owner_phone), english, kind, nowIso());
+    return db.query<MessageRecord, [number]>("SELECT * FROM messages WHERE id = ?").get(Number(r.lastInsertRowid))!;
+  }
   const mode = ownerAlertMode(p);
   // Written in English; sent in the lodge's own language (Settings → Language).
   const lang = ownerLang(p);

@@ -1,5 +1,6 @@
 // WhatsApp Business (Meta Cloud API) for a lodge's own WhatsApp number: switching on calling over SIP, reading the
 // SIP password Meta generates, and sending guests their booking texts on WhatsApp after a WhatsApp call.
+import { inTest } from "../lib/testscope";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { config } from "../config";
 import { connections, type ConnectionWithSecrets } from "../connections";
@@ -158,8 +159,8 @@ export async function sendWhatsappText(propertyId: number, to: string, body: str
   const phone = normalizePhone(to);
   if (c?.status !== "ok" || !c.secrets.accessToken || !c.settings.phoneNumberId || !phone) return null;
   const r = db
-    .query("INSERT INTO messages (property_id, to_phone, body, kind, status, channel, created_at) VALUES (?, ?, ?, ?, 'queued', 'whatsapp', ?)")
-    .run(propertyId, phone, body, kind, nowIso());
+    .query("INSERT INTO messages (property_id, to_phone, body, kind, status, channel, created_at, is_test) VALUES (?, ?, ?, ?, 'queued', 'whatsapp', ?, ?)")
+    .run(propertyId, phone, body, kind, nowIso(), inTest() ? 1 : 0);
   const id = Number(r.lastInsertRowid);
   let status = "sent";
   let ref = "";

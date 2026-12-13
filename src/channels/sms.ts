@@ -1,4 +1,5 @@
 // Africa's Talking SMS. Every message is logged to the `messages` table so the dashboard shows what went out.
+import { inTest } from "../lib/testscope";
 import { config } from "../config";
 import { db, nowIso, type MessageRecord } from "../db";
 import { log, normalizePhone } from "../lib/util";
@@ -19,13 +20,16 @@ setAlertSender((to, body, propertyId) => {
 export async function sendSms(to: string, message: string, propertyId: number | null = null, kind = "sms"): Promise<MessageRecord> {
   const phone = normalizePhone(to);
   const r = db
-    .query("INSERT INTO messages (property_id, to_phone, body, kind, status, created_at) VALUES (?, ?, ?, ?, 'queued', ?)")
-    .run(propertyId, phone, message, kind, nowIso());
+    .query("INSERT INTO messages (property_id, to_phone, body, kind, status, created_at, is_test) VALUES (?, ?, ?, ?, 'queued', ?, ?)")
+    .run(propertyId, phone, message, kind, nowIso(), inTest() || burnBus.isEmulator(phone) ? 1 : 0);
   const id = Number(r.lastInsertRowid);
   let status = "dry-run";
   let ref = "";
   if (!phone) status = "no-recipient";
-  else if (burnBus.isEmulator(phone)) {
+  else if (inTest() && !burnBus.isEmulator(phone)) {
+    // A Simulator test whose on-screen phone has gone (a deposit landing after hang-up): never the network.
+    status = "test";
+  } else if (burnBus.isEmulator(phone)) {
     // A Burn the Chat demo call: the message goes to the on-screen phone, not the network.
     status = "emulator";
     burnBus.emit({ type: "sms", to: phone, body: message, kind });
@@ -52,12 +56,12 @@ export async function sendSms(to: string, message: string, propertyId: number | 
   }
   db.query("UPDATE messages SET status = ?, provider_ref = ? WHERE id = ?").run(status, String(ref), id);
   // A live desk watching this caller's phone call shows the text too.
-  if (phone && status !== "emulator" && !/^error/.test(status)) burnBus.emit({ type: "sms", to: phone, body: message, kind, network: true });
-  if (status !== "no-recipient" && !/^error/.test(status)) meterSms(propertyId, message, kind);
+  if (phone && status !== "emulator" && status !== "test" && !/^error/.test(status)) burnBus.emit({ type: "sms", to: phone, body: message, kind, network: true });
+  if (status !== "no-recipient" && status !== "test" && !/^error/.test(status)) meterSms(propertyId, message, kind);
   return db.query<MessageRecord, [number]>("SELECT * FROM messages WHERE id = ?").get(id)!;
 }
 
 export const recentMessages = (propertyId: number, limit = 30) =>
   db
-    .query<MessageRecord, [number, number]>("SELECT * FROM messages WHERE property_id = ? ORDER BY id DESC LIMIT ?")
+    .query<MessageRecord, [number, number]>("SELECT * FROM messages WHERE property_id = ? AND is_test = 0 ORDER BY id DESC LIMIT ?")
     .all(propertyId, limit);

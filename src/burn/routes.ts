@@ -16,10 +16,11 @@
 //   GET  /s/:token                        the guest screen, live while they talk
 //   GET  /s/:token/events                 its server-sent events (guest screen and deposit only)
 //   POST /s/:token/action                 a tap on it → note to the receptionist
+import { asTest } from "../lib/testscope";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { join } from "node:path";
-import { properties } from "../repo";
+import { calls, properties } from "../repo";
 import { normalizePhone } from "../lib/util";
 import { handlePaymentResult } from "../flows";
 import { getBookingByRef, setPayment } from "../booking";
@@ -46,7 +47,7 @@ burnRoutes.get("/dashboard/burn", async (c) => {
   const daraja = await darajaFor(p).catch(() => null);
   const payTo = daraja && daraja !== "demo" ? { type: daraja.type, number: daraja.type === "till" ? daraja.partyB : daraja.shortcode } : { type: "paybill", number: process.env.BURN_PAYBILL || "522533" };
   const boot = {
-    lodge: { name: p.name, slug: p.slug, number: process.env.BURN_LODGE_NUMBER || p.at_number || "+254 20 000 0000", location: p.location, currency: p.currency, country: p.country, payTo },
+    lodge: { name: p.name, slug: p.slug, line: p.at_number, number: process.env.BURN_LODGE_NUMBER || p.at_number || "+254 20 000 0000", location: p.location, currency: p.currency, country: p.country, payTo },
     caller: DEFAULT_CALLER,
     watch: c.req.query("call") ?? "",
   };
@@ -290,7 +291,7 @@ burnRoutes.post("/s/:token/action", async (c) => {
     // The call is over: nobody can act on the tap now, so it goes on the owner's call-back list instead of nowhere.
     const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
     const queued = text && call.phone
-      ? await requestCallback(call.property, { phone: call.phone, reason: `tapped "${text}" on their screen after the call ended`, source: "screen", sessionId: call.sessionId }).then(() => true, () => false)
+      ? await asTest(calls.isTest(call.sessionId), () => requestCallback(call.property, { phone: call.phone, reason: `tapped "${text}" on their screen after the call ended`, source: "screen", sessionId: call.sessionId })).then(() => true, () => false)
       : false;
     return c.json({ ok: false, ended: true, queued, lodge: call.property.name, owner: call.property.owner_name, phone: call.property.at_number }, 409);
   }

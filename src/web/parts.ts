@@ -104,7 +104,7 @@ export const outcomeBadge = (o: CallOutcome) => badge(OUTCOME[o].tone, OUTCOME[o
 export function callRow(call: CallRecord, p: Property): string {
   const o = callOutcome(call);
   const lang = callLanguage(call);
-  const dir = call.origin === "callback" ? "Ring-back" : call.provider === "web-console" ? "Test chat" : call.mode === "realtime-sip" || call.mode === "realtime" ? "Realtime voice" : "Phone call";
+  const dir = call.is_test ? "Test call" : call.origin === "callback" ? "Ring-back" : call.provider === "web-console" ? "Test chat" : call.mode === "realtime-sip" || call.mode === "realtime" ? "Realtime voice" : "Phone call";
   const summary = call.summary || (o === "live" ? "Conversation in progress…" : o === "silent" ? "The caller hung up before saying anything." : "No summary yet.");
   const tags = [o, call.origin, call.mode, call.provider, call.status].join(" ");
   return `<a class="row c-row" href="${href(`/dashboard/calls/${call.id}`, p)}" data-search="${h([call.caller, call.summary, call.mode, lang].join(" "))}" data-tags="${h(tags)}">

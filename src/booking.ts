@@ -1,5 +1,6 @@
 // Booking engine: availability, quotes, holds, confirmation, changes and owner closures.
 // Pure database logic so the voice agent, USSD menu, dashboard and tests all share one source of truth.
+import { inTest } from "./lib/testscope";
 import { config } from "./config";
 import { db, nowIso, type Booking, type PaymentStatus, type RoomType } from "./db";
 import { properties, roomTypes } from "./repo";
@@ -13,7 +14,7 @@ export class BookingError extends Error {
 }
 
 /** Bookings that occupy inventory: confirmed ones plus unexpired holds. */
-const OCCUPYING = `(status = 'confirmed' OR (status = 'held' AND (hold_expires_at IS NULL OR hold_expires_at > $now)))`;
+const OCCUPYING = `(is_test = 0 AND (status = 'confirmed' OR (status = 'held' AND (hold_expires_at IS NULL OR hold_expires_at > $now))))`;
 
 export function expireStaleHolds(): number {
   const r = db
@@ -141,9 +142,9 @@ export function createHold(input: HoldInput): Booking {
     const r = db
       .query(
         `INSERT INTO bookings (ref, property_id, room_type_id, guest_name, guest_phone, check_in, check_out, units, guests,
-          nights, total, deposit, status, source, call_id, notes, hold_expires_at, created_at, updated_at)
+          nights, total, deposit, status, source, call_id, notes, hold_expires_at, created_at, updated_at, is_test)
          VALUES ($ref, $pid, $rt, $name, $phone, $in, $out, $units, $guests, $nights, $total, $deposit, 'held',
-          $source, $call, $notes, $exp, $now, $now)`,
+          $source, $call, $notes, $exp, $now, $now, $test)`,
       )
       .run({
         ref,
@@ -163,6 +164,7 @@ export function createHold(input: HoldInput): Booking {
         notes: input.notes ?? "",
         exp: holdExpires,
         now: nowIso(),
+        test: inTest() || (input.callId ? !!db.query<{ t: number }, [number]>("SELECT is_test AS t FROM calls WHERE id = ?").get(input.callId)?.t : false) ? 1 : 0,
       });
     return getBooking(Number(r.lastInsertRowid))!;
   });
@@ -181,11 +183,12 @@ export function getBookingByRef(ref: string): Booking | null {
 
 export function bookingsForPhone(propertyId: number, phone: string): Booking[] {
   return db
-    .query<Booking, [number, string, string]>(
+    .query<Booking, [number, string, string, number]>(
       `SELECT * FROM bookings WHERE property_id = ? AND guest_phone = ? AND status IN ('confirmed','held') AND check_out >= ?
-       ORDER BY check_in`,
+       AND is_test = ? ORDER BY check_in`,
     )
-    .all(propertyId, normalizePhone(phone), today());
+    // A test call finds its own test bookings; a real caller only real ones.
+    .all(propertyId, normalizePhone(phone), today(), inTest() ? 1 : 0);
 }
 
 export function confirmBooking(id: number): Booking {
@@ -289,7 +292,7 @@ export function closedUnits(roomTypeId: number, date: string) {
 export function bookingsForProperty(propertyId: number, opts: { from?: string; limit?: number } = {}): Booking[] {
   return db
     .query<Booking, any>(
-      `SELECT * FROM bookings WHERE property_id = $pid AND ($from IS NULL OR check_out >= $from)
+      `SELECT * FROM bookings WHERE property_id = $pid AND is_test = 0 AND ($from IS NULL OR check_out >= $from)
        ORDER BY CASE status WHEN 'held' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END, check_in, id DESC LIMIT $limit`,
     )
     .all({ pid: propertyId, from: opts.from ?? null, limit: opts.limit ?? 200 });
@@ -298,7 +301,7 @@ export function bookingsForProperty(propertyId: number, opts: { from?: string; l
 export function arrivalsOn(propertyId: number, date: string): Booking[] {
   return db
     .query<Booking, [number, string]>(
-      "SELECT * FROM bookings WHERE property_id = ? AND check_in = ? AND status = 'confirmed' ORDER BY id",
+      "SELECT * FROM bookings WHERE property_id = ? AND check_in = ? AND status = 'confirmed' AND is_test = 0 ORDER BY id",
     )
     .all(propertyId, date);
 }

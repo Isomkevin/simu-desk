@@ -28,6 +28,7 @@ These guides take you from "the code is on my laptop" to **a published AT Market
 | 20 | [The lodge's own language](20-owner-language.md) | Dashboard, alerts, summaries and USSD in English, French, Swahili or Kinyarwanda | 5 min |
 | 21 | [How much AI a lodge needs](21-ai-capacity-and-options.md) | Why a free Gemini key isn't enough, paid keys, spare keys, other brains, and what runs locally | 8 min |
 | 22 | [To do, rules and the map pin](22-to-do-and-rules.md) | Call-backs and approvals for the owner, the cancellation policy, what needs the owner's OK, map links in texts | 5 min |
+| 23 | [Simulator](23-simulator.md) | Test calls on an on-screen phone, kept out of real records; then one real call | 3 min |
 
 ## The road to the finish line
 

@@ -40,7 +40,10 @@ ${tabsFor("outgoing")}
 ${t.body}`;
       return c.html(layout({ title: "Receptionist calls", p, active: "calls", body, after: t.sheets, live: true }));
     }
-    const all = calls.recent(p.id, 300).filter((x) => (tests ? x.provider === "web-console" : x.provider !== "web-console"));
+    // Tests: "Try it out" chats and Simulator calls; everything else is a real call.
+    const all = tests
+      ? [...calls.recent(p.id, 300).filter((x) => x.provider === "web-console"), ...calls.tests(p.id, 300)].sort((a, b) => b.id - a.id)
+      : calls.recent(p.id, 300).filter((x) => x.provider !== "web-console");
     const n = (o: string) => all.filter((x) => callOutcome(x) === o).length;
     const ringbacks = all.filter((x) => x.origin === "callback").length;
     const chips: [string, string, number][] = [

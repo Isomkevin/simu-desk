@@ -1,4 +1,5 @@
 // Small data-access layer for properties, FAQs and call records.
+import { inTest, TEST_PROVIDERS } from "./lib/testscope";
 import { db, nowIso, type CallRecord, type Faq, type Property, type RoomType, type TranscriptLine } from "./db";
 import { normalizePhone } from "./lib/util";
 
@@ -82,10 +83,18 @@ export const calls = {
   bySession: (sessionId: string) =>
     db.query<CallRecord, [string]>("SELECT * FROM calls WHERE session_id = ?").get(sessionId) ?? null,
   byId: (id: number) => db.query<CallRecord, [number]>("SELECT * FROM calls WHERE id = ?").get(id) ?? null,
+  /** Real calls, newest first (Simulator test calls are listed with tests: `tests`). */
   recent: (propertyId: number, limit = 50) =>
     db
-      .query<CallRecord, [number, number]>("SELECT * FROM calls WHERE property_id = ? ORDER BY id DESC LIMIT ?")
+      .query<CallRecord, [number, number]>("SELECT * FROM calls WHERE property_id = ? AND is_test = 0 ORDER BY id DESC LIMIT ?")
       .all(propertyId, limit),
+  /** Simulator test calls, newest first. */
+  tests: (propertyId: number, limit = 50) =>
+    db
+      .query<CallRecord, [number, number]>("SELECT * FROM calls WHERE property_id = ? AND is_test = 1 ORDER BY id DESC LIMIT ?")
+      .all(propertyId, limit),
+  markTest: (sessionId: string) => db.query("UPDATE calls SET is_test = 1 WHERE session_id = ?").run(sessionId),
+  isTest: (sessionId: string) => !!db.query<{ t: number }, [string]>("SELECT is_test AS t FROM calls WHERE session_id = ?").get(sessionId)?.t,
   /** The most recent call from this number to this lodge. */
   lastFrom: (propertyId: number, phone: string) =>
     db
@@ -95,8 +104,8 @@ export const calls = {
     const existing = calls.bySession(sessionId);
     if (existing) return existing;
     db.query(
-      "INSERT INTO calls (session_id, property_id, caller, provider, mode, started_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(sessionId, propertyId, normalizePhone(caller), provider, mode, nowIso(), origin);
+      "INSERT INTO calls (session_id, property_id, caller, provider, mode, started_at, origin, is_test) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(sessionId, propertyId, normalizePhone(caller), provider, mode, nowIso(), origin, TEST_PROVIDERS.has(provider) || inTest() ? 1 : 0);
     return calls.bySession(sessionId)!;
   },
   transcript(call: CallRecord): TranscriptLine[] {

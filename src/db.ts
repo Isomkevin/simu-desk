@@ -63,6 +63,8 @@ export type BookingStatus = "held" | "confirmed" | "cancelled" | "expired";
 export type PaymentStatus = "none" | "pending" | "paid" | "failed" | "demo_paid";
 
 export interface Booking {
+  /** Made on a Simulator test call: kept out of the lodge's records (src/lib/testscope.ts). */
+  is_test?: number;
   id: number;
   ref: string;
   property_id: number;
@@ -107,6 +109,8 @@ export interface TranscriptLine {
 }
 
 export interface CallRecord {
+  /** A Simulator test call (the phone emulator). */
+  is_test?: number;
   id: number;
   session_id: string;
   property_id: number;
@@ -429,6 +433,10 @@ function migrate(db: Database) {
   addColumn("properties", "cancellation_policy", "TEXT NOT NULL DEFAULT ''");
   addColumn("properties", "approvals", "TEXT NOT NULL DEFAULT ''");
   addColumn("properties", "map_link", "TEXT NOT NULL DEFAULT ''");
+  // Simulator test calls and what they made (src/lib/testscope.ts): kept out of the lodge's real records.
+  addColumn("calls", "is_test", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("bookings", "is_test", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("messages", "is_test", "INTEGER NOT NULL DEFAULT 0");
   // The owner's to-do list: guests to call back and requests waiting for approval (src/tasks.ts).
   db.exec(`
 CREATE TABLE IF NOT EXISTS owner_tasks (
@@ -448,6 +456,7 @@ CREATE TABLE IF NOT EXISTS owner_tasks (
   closed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_owner_tasks_open ON owner_tasks(property_id, status);`);
+  addColumn("owner_tasks", "is_test", "INTEGER NOT NULL DEFAULT 0");
   db.exec(`
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

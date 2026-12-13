@@ -1,5 +1,6 @@
 // Business flows shared by every channel: what happens when a booking is confirmed, changed, cancelled or paid,
 // and what the owner hears about after a call.
+import { asTest, inTest } from "./lib/testscope";
 import { directionsForText } from "./rules";
 import { bookingByCheckoutId, confirmBooking, getBooking, setPayment } from "./booking";
 import { burnBus } from "./burn/bus";
@@ -170,6 +171,16 @@ export async function requestDeposit(b: Booking, payer = b.guest_phone): Promise
   const p = properties.byId(b.property_id)!;
   const method = payMethodFor(p, payer);
   if (burnBus.isEmulator(payer)) return promptOnEmulator(b, p, method, payer);
+  // A Simulator test booking whose on-screen phone has gone: never a real payment request. Behave like a guest
+  // who approves it a few seconds later.
+  if (b.is_test || inTest()) {
+    const checkoutId = `test-${b.ref}-${Date.now()}`;
+    setPayment(b.id, "pending", { checkoutId });
+    setTimeout(() => {
+      handlePaymentResult({ checkoutRequestId: checkoutId, success: true, resultDesc: "Simulator payment", receipt: "TEST" + b.ref.slice(3) }, true).catch((e) => log.error("test payment", e));
+    }, 6_000);
+    return {};
+  }
   if (method === "mtn_momo" || method === "airtel_money") return requestMobileMoney(b, p, method, payer);
   if (isGateway(method)) return requestThroughGateway(b, p, method, payer);
   if (method !== "mpesa") return {};
@@ -351,6 +362,8 @@ export function resumeDepositWatch(): number {
 export async function handlePaymentResult(cb: StkCallback, demo = false): Promise<Booking | null> {
   const b = bookingByCheckoutId(cb.checkoutRequestId);
   if (!b) return null;
+  // A deposit on a Simulator test booking: its texts and owner alert stay with the test.
+  if (b.is_test && !inTest()) return asTest(true, () => handlePaymentResult(cb, demo));
   const p = properties.byId(b.property_id)!;
   const via = cb.via ?? "M-Pesa";
   // Operators repeat callbacks: act once per outcome. A success may still follow a failure (paid late).
@@ -398,6 +411,8 @@ export async function sendOwnerCallSummary(sessionId: string, summarize: (id: st
   if (!call) return;
   const p = properties.byId(call.property_id);
   const summary = await summarize(sessionId);
+  // A Simulator test call keeps its summary for the Simulator page; the owner isn't texted.
+  if (call.is_test) return void calls.setSummary(sessionId, summary);
   calls.setSummary(sessionId, summary);
   const spoke = calls.transcript(call).some((l) => l.role === "guest");
   if (p?.owner_phone && spoke) {
